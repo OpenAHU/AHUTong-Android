@@ -10,6 +10,9 @@ interface ChaoxingStore {
 
     fun works(): List<Work>
 
+    /** 雨课堂作业缓存：与学习通登录数据分开存放，[works] 读到的是两边的合并视图。 */
+    fun saveRainWorks(list: List<Work>)
+
     fun courses(): List<Course>
 
     fun courseProgress(): List<CourseProgress>

@@ -11,7 +11,13 @@ import com.ahu.ahutong.data.xuexiaotong.CustomEvent
 import com.ahu.ahutong.data.xuexiaotong.RemindSetting
 import com.ahu.ahutong.data.xuexiaotong.Store
 import com.ahu.ahutong.data.xuexiaotong.Work
+import com.ahu.ahutong.data.yuketang.RainClassroomApi
+import com.ahu.ahutong.data.yuketang.RainClassroomSync
+import com.ahu.ahutong.personalization.action.ActionSource
+import com.ahu.ahutong.personalization.action.AppActionId
+import com.ahu.ahutong.personalization.runtime.BehaviorRuntimeEntryPoint
 import com.ahu.ahutong.reminder.ReminderScheduler
+import dagger.hilt.android.EntryPointAccessors
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -88,10 +94,37 @@ class AppChaoxingSession @Inject constructor() : ChaoxingSession {
 }
 
 @Singleton
+class AppRainClassroomSync @Inject constructor() : RainClassroomSync {
+
+    private val api by lazy { RainClassroomApi() }
+
+    override fun hasSession(): Boolean = Store.hasRainCookie()
+
+    override fun saveSession(cookieHeader: String) {
+        Store.saveRainCookie(cookieHeader)
+        runCatching {
+            EntryPointAccessors.fromApplication(
+                AppEnvironmentHolder.context().applicationContext,
+                BehaviorRuntimeEntryPoint::class.java
+            ).behaviorPredictionRuntime().recordActionIntentAsync(
+                AppActionId.SYNC_YUKETANG_HOMEWORK,
+                ActionSource.ORGANIC
+            )
+        }
+    }
+
+    override fun clearSession() = Store.clearRainCookie()
+
+    override suspend fun syncFutureHomework(): List<Work> = api.fetchFutureHomework()
+}
+
+@Singleton
 class AppChaoxingStore @Inject constructor() : ChaoxingStore {
 
 
     override fun works(): List<Work> = Store.getWorks()
+
+    override fun saveRainWorks(list: List<Work>) = Store.saveRainWorks(list)
 
     override fun courses(): List<Course> = Store.getCourses()
 

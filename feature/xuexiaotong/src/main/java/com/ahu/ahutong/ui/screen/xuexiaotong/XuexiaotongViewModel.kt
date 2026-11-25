@@ -15,12 +15,17 @@ import com.ahu.ahutong.data.xuexiaotong.CustomEvent
 import com.ahu.ahutong.data.xuexiaotong.RemindSetting
 import com.ahu.ahutong.data.xuexiaotong.Work
 import com.ahu.ahutong.data.xuexiaotong.XuexiaotongSyncMode
+import com.ahu.ahutong.data.yuketang.RainClassroomSessionExpired
+import com.ahu.ahutong.data.yuketang.RainClassroomSync
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,10 +42,51 @@ class XuexiaotongViewModel @Inject constructor(
     private val store: ChaoxingStore,
     private val reminders: ChaoxingReminders,
     private val syncService: ChaoxingSyncService,
+    private val rain: RainClassroomSync,
     @XuexiaotongDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
     fun cookieHeader(): String = session.cookieHeader()
+
+    private val _rainMessages = Channel<String>(Channel.BUFFERED)
+
+    /** 雨课堂同步的一次性提示：只走独立 toast，不占学习通页面的任何状态位。 */
+    val rainMessages: Flow<String> = _rainMessages.receiveAsFlow()
+
+    /** WebView 里登录完成、交来会话 Cookie：存下后立刻同步这一轮。 */
+    fun onRainClassroomLoggedIn(cookieHeader: String) = afterRestore {
+        rain.saveSession(cookieHeader)
+        syncRainClassroom()
+    }
+
+    fun clearRainClassroomData() {
+        rain.clearSession()
+        store.saveRainWorks(emptyList())
+        reminders.rescheduleAll()
+        refreshState()
+        viewModelScope.launch { _rainMessages.send("雨课堂数据已清除") }
+    }
+
+    private fun syncRainClassroom() {
+        viewModelScope.launch {
+            _rainMessages.send("正在同步雨课堂作业")
+            try {
+                store.saveRainWorks(rain.syncFutureHomework())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RainClassroomSessionExpired) {
+                _rainMessages.send("登录已过期，请重新登录")
+                return@launch
+            } catch (_: Exception) {
+                // 同步失败不动旧数据
+                _rainMessages.send("雨课堂作业同步失败")
+                return@launch
+            }
+            reminders.rescheduleAll()
+            refreshState()
+            _rainMessages.send("雨课堂作业同步完成")
+        }
+    }
 
     private val _loggedIn = MutableStateFlow(false)
     val loggedIn: StateFlow<Boolean> = _loggedIn.asStateFlow()

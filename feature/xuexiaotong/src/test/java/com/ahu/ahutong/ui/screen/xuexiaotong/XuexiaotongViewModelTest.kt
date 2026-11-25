@@ -4,10 +4,13 @@ import com.ahu.ahutong.data.xuexiaotong.Course
 import com.ahu.ahutong.data.xuexiaotong.CustomEvent
 import com.ahu.ahutong.data.xuexiaotong.RemindSetting
 import com.ahu.ahutong.data.xuexiaotong.Work
+import com.ahu.ahutong.data.yuketang.RainClassroomSessionExpired
 import com.ahu.ahutong.testing.FakeChaoxingReminders
 import com.ahu.ahutong.testing.FakeChaoxingSession
 import com.ahu.ahutong.testing.FakeChaoxingSyncService
 import com.ahu.ahutong.testing.FakeChaoxingStore
+import com.ahu.ahutong.testing.FakeRainClassroomSync
+import kotlinx.coroutines.flow.first
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -17,11 +20,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 
 /**
  * 学习通 ViewModel 的契约测试：三个协作方都是 fake，因此不连学习通、不碰存储、不需要设备。
@@ -48,12 +53,14 @@ class XuexiaotongViewModelTest {
         session: FakeChaoxingSession,
         store: FakeChaoxingStore,
         reminders: FakeChaoxingReminders,
-        dispatcher: kotlinx.coroutines.CoroutineDispatcher
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        rain: FakeRainClassroomSync = FakeRainClassroomSync()
     ) = XuexiaotongViewModel(
         session,
         store,
         reminders,
         FakeChaoxingSyncService(session, store, reminders),
+        rain,
         dispatcher
     )
 
@@ -209,5 +216,120 @@ class XuexiaotongViewModelTest {
 
         assertEquals("账号或密码错误", error.message)
         assertFalse(subject.loggedIn.value)
+    }
+
+    @Test
+    fun `a yuketang login saves the cookie and syncs once into the shared calendar`() = runTest(dispatcher) {
+        val store = FakeChaoxingStore(works = listOf(Work(title = "作业一")))
+        val reminders = FakeChaoxingReminders()
+        val rain = FakeRainClassroomSync(
+            works = listOf(Work(workId = "ykt_1", title = "大作业", source = Work.SOURCE_YUKETANG))
+        )
+        val subject = viewModel(FakeChaoxingSession(), store, reminders, dispatcher, rain)
+        advanceUntilIdle()
+
+        subject.onRainClassroomLoggedIn("sessionid=abc; csrftoken=xyz")
+        advanceUntilIdle()
+
+        assertEquals("sessionid=abc; csrftoken=xyz", rain.savedCookie)
+        assertEquals(1, rain.syncCount)
+        assertEquals(listOf("作业一", "大作业"), subject.works.value.map { it.title })
+        assertEquals(1, reminders.rescheduleCount)
+        assertEquals(
+            listOf("正在同步雨课堂作业", "雨课堂作业同步完成"),
+            drainRainMessages(subject)
+        )
+    }
+
+    @Test
+    fun `a failed yuketang sync keeps the previously synced homework`() = runTest(dispatcher) {
+        val old = listOf(Work(workId = "ykt_1", title = "旧作业", source = Work.SOURCE_YUKETANG))
+        val rain = FakeRainClassroomSync(works = old)
+        val reminders = FakeChaoxingReminders()
+        val subject = viewModel(FakeChaoxingSession(), FakeChaoxingStore(), reminders, dispatcher, rain)
+        advanceUntilIdle()
+        subject.onRainClassroomLoggedIn("sessionid=abc")
+        advanceUntilIdle()
+        assertEquals(old, subject.works.value)
+
+        rain.failure = IllegalStateException("网络连接失败")
+        subject.onRainClassroomLoggedIn("sessionid=def")
+        advanceUntilIdle()
+
+        assertEquals(old, subject.works.value)
+        assertEquals(1, reminders.rescheduleCount)
+        assertEquals(
+            "雨课堂作业同步失败",
+            drainRainMessages(subject).last()
+        )
+    }
+
+    @Test
+    fun `an expired yuketang session asks to log in again and keeps the cookie slot`() = runTest(dispatcher) {
+        val rain = FakeRainClassroomSync(failure = RainClassroomSessionExpired())
+        val subject = viewModel(
+            FakeChaoxingSession(), FakeChaoxingStore(), FakeChaoxingReminders(), dispatcher, rain
+        )
+        advanceUntilIdle()
+
+        subject.onRainClassroomLoggedIn("sessionid=stale")
+        advanceUntilIdle()
+
+        assertEquals(0, rain.clearSessionCount)
+        assertEquals("登录已过期，请重新登录", drainRainMessages(subject).last())
+    }
+
+    @Test
+    fun `clearing yuketang data drops its cookie and homework but keeps chaoxing works`() = runTest(dispatcher) {
+        val store = FakeChaoxingStore(works = listOf(Work(title = "作业一")))
+        val rain = FakeRainClassroomSync(
+            works = listOf(Work(workId = "ykt_1", title = "大作业", source = Work.SOURCE_YUKETANG))
+        )
+        val reminders = FakeChaoxingReminders()
+        val subject = viewModel(FakeChaoxingSession(), store, reminders, dispatcher, rain)
+        advanceUntilIdle()
+        subject.onRainClassroomLoggedIn("sessionid=abc")
+        advanceUntilIdle()
+
+        subject.clearRainClassroomData()
+        advanceUntilIdle()
+
+        assertEquals(1, rain.clearSessionCount)
+        assertEquals(listOf("作业一"), subject.works.value.map { it.title })
+        assertEquals(2, reminders.rescheduleCount)
+        assertEquals("雨课堂数据已清除", drainRainMessages(subject).last())
+    }
+
+    @Test
+    fun `leaving chaoxing keeps the yuketang cookie and homework`() = runTest(dispatcher) {
+        val store = FakeChaoxingStore(works = listOf(Work(title = "作业一")))
+        val rain = FakeRainClassroomSync(
+            works = listOf(Work(workId = "ykt_1", title = "大作业", source = Work.SOURCE_YUKETANG))
+        )
+        val subject = viewModel(
+            FakeChaoxingSession(), store, FakeChaoxingReminders(), dispatcher, rain
+        )
+        advanceUntilIdle()
+        subject.onRainClassroomLoggedIn("sessionid=abc")
+        advanceUntilIdle()
+
+        subject.logout()
+        advanceUntilIdle()
+
+        assertEquals(0, rain.clearSessionCount)
+        assertTrue(rain.hasSession)
+        assertEquals(listOf("大作业"), store.rainWorks.map { it.title })
+    }
+
+    /** 取空通道里已有的雨课堂提示；没有则收尾，不卡住测试的虚拟时间。 */
+    private suspend fun drainRainMessages(subject: XuexiaotongViewModel): List<String> = buildList {
+        while (true) {
+            val message = try {
+                withTimeout(1_000) { subject.rainMessages.first() }
+            } catch (_: TimeoutCancellationException) {
+                null
+            } ?: break
+            add(message)
+        }
     }
 }

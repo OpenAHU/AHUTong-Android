@@ -196,6 +196,16 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
     var showAddEvent by remember { mutableStateOf(false) }
     var pendingDeleteEvent by remember { mutableStateOf<Work?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showRainLogin by remember { mutableStateOf(false) }
+    var showRainBrowse by remember { mutableStateOf(false) }
+    var showClearRainConfirm by remember { mutableStateOf(false) }
+
+    // 雨课堂同步的进度只走独立 toast，不占学习通页面的任何状态位
+    LaunchedEffect(viewModel) {
+        viewModel.rainMessages.collect { message ->
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     val today = Calendar.getInstance()
     var year by remember { mutableIntStateOf(today.get(Calendar.YEAR)) }
     var month by remember { mutableIntStateOf(today.get(Calendar.MONTH) + 1) }
@@ -611,8 +621,28 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     openWorkInChaoxingApp(context, work)
                     selectedWork = null
                 }
+            } else null,
+            onOpenRainClassroom = if (work.isFromYuketang && !isDemoWork) {
+                {
+                    showRainBrowse = true
+                    selectedWork = null
+                }
             } else null
         )
+    }
+
+    // 雨课堂网页版：「更多」里的登录并同步，与作业详情里的「前往雨课堂」共用一个弹窗
+    if (showRainLogin) {
+        RainClassroomWebViewDialog(
+            onDismiss = { showRainLogin = false },
+            onLoggedIn = { cookie ->
+                showRainLogin = false
+                viewModel.onRainClassroomLoggedIn(cookie)
+            }
+        )
+    }
+    if (showRainBrowse) {
+        RainClassroomWebViewDialog(onDismiss = { showRainBrowse = false })
     }
 
     // 作业题目查看（WebView 只读弹窗）
@@ -662,6 +692,22 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                 AppDialogAction("全部删除", style = AppDialogActionStyle.Danger, onClick = {
                     viewModel.clearCustomEvents()
                     showClearConfirm = false
+                })
+            )
+        )
+    }
+
+    // 清除雨课堂数据确认弹窗
+    if (showClearRainConfirm) {
+        AppDialog(
+            title = "清除雨课堂数据",
+            onDismiss = { showClearRainConfirm = false },
+            content = { Text("确定清除雨课堂登录状态与已同步的雨课堂作业吗？") },
+            actions = listOf(
+                AppDialogAction("取消", onClick = { showClearRainConfirm = false }),
+                AppDialogAction("清除", style = AppDialogActionStyle.Danger, onClick = {
+                    viewModel.clearRainClassroomData()
+                    showClearRainConfirm = false
                 })
             )
         )
@@ -737,6 +783,14 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     onSelect = { viewModel.setFullSyncEnabled(it) }
                 )
                 Spacer(Modifier.height(8.dp))
+                XxtSettingActionRow(
+                    title = "雨课堂同步",
+                    onClick = { sideMenuOpen = false; showRainLogin = true }
+                )
+                XxtSettingActionRow(
+                    title = "清除雨课堂数据",
+                    onClick = { sideMenuOpen = false; showClearRainConfirm = true }
+                )
                 XxtSettingActionRow(
                     title = "清空自建日程",
                     onClick = { sideMenuOpen = false; showClearConfirm = true }

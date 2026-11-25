@@ -47,6 +47,7 @@ fun WorkDetailDialog(
     onDelete: (() -> Unit)? = null,
     onViewQuestions: (() -> Unit)? = null,
     onOpenInChaoxing: (() -> Unit)? = null,
+    onOpenRainClassroom: (() -> Unit)? = null,
     actionsEnabled: Boolean = true
 ) {
     val isCustom = work.workId.startsWith("event_")
@@ -107,6 +108,17 @@ fun WorkDetailDialog(
                             style = AppDialogActionStyle.Primary,
                             enabled = actionsEnabled,
                             modifier = Modifier.tourTarget("work_questions_btn")
+                        )
+                    )
+                }
+                // 雨课堂作业没有学习通详情页：整页打开雨课堂网页版
+                onOpenRainClassroom?.let {
+                    add(
+                        AppDialogAction(
+                            label = "前往雨课堂",
+                            onClick = it,
+                            style = AppDialogActionStyle.Primary,
+                            enabled = actionsEnabled
                         )
                     )
                 }
@@ -181,6 +193,27 @@ fun WorkDetailDialog(
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = formatFullTime(it),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        // 来源：只有雨课堂作业标注，学习通作业不标
+        if (work.isFromYuketang) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.width(28.dp))
+                Text(
+                    text = "来源",
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "雨课堂",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )

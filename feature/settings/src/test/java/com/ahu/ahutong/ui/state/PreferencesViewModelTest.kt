@@ -418,6 +418,7 @@ private class FakeChaoxingStore : com.ahu.ahutong.data.xuexiaotong.ChaoxingStore
         com.ahu.ahutong.data.xuexiaotong.RemindSetting()
 
     override fun works() = emptyList<com.ahu.ahutong.data.xuexiaotong.Work>()
+    override fun saveRainWorks(list: List<com.ahu.ahutong.data.xuexiaotong.Work>) = Unit
     override fun courses() = emptyList<com.ahu.ahutong.data.xuexiaotong.Course>()
     override fun courseProgress() = emptyList<com.ahu.ahutong.data.xuexiaotong.CourseProgress>()
     override fun lastSync() = 0L

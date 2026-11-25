@@ -40,7 +40,8 @@ data class Work(
     val rawStart: String = "",
     val rawEnd: String = "",
     val colorBg: String = "#FFE0CC",
-    val colorText: String = "#B3451E"
+    val colorText: String = "#B3451E",
+    val source: String = SOURCE_CHAOXING
 ) {
     val isDone: Boolean
         get() = when (status) {
@@ -48,6 +49,12 @@ data class Work(
             else -> false
         }
     val remainMs: Long get() = (endTs ?: 0L) - System.currentTimeMillis()
+    val isFromYuketang: Boolean get() = source == SOURCE_YUKETANG
+
+    companion object {
+        const val SOURCE_CHAOXING = "chaoxing"
+        const val SOURCE_YUKETANG = "yuketang"
+    }
 }
 
 @Serializable

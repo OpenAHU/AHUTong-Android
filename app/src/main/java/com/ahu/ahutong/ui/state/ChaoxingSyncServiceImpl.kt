@@ -183,14 +183,14 @@ class ChaoxingSyncServiceImpl @Inject constructor(
         lastMiniRefreshAt = now
         miniJob = scope.launch {
             try {
-                val candidate = WorkStatusRefresh.pickMostUrgent(Store.getWorks(), now) ?: return@launch
+                val candidate = WorkStatusRefresh.pickMostUrgent(Store.getChaoxingWorks(), now) ?: return@launch
                 if (!session.hasSession()) return@launch
                 val course = Store.getCourses().firstOrNull { it.courseId == candidate.courseId }
                     ?: return@launch
                 val refreshed = session.refreshWorkStatus(course, candidate.workId) ?: return@launch
                 // 全量同步正好在跑时让位，避免两侧各写一份缓存
                 if (_state.value.worksRunning) return@launch
-                val current = Store.getWorks()
+                val current = Store.getChaoxingWorks()
                 val merged = WorkStatusRefresh.merge(current, refreshed)
                 if (merged == current) return@launch
                 Store.saveWorks(merged)

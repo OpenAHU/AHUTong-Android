@@ -7,6 +7,7 @@ import com.ahu.ahutong.testing.FakeChaoxingReminders
 import com.ahu.ahutong.testing.FakeChaoxingSession
 import com.ahu.ahutong.testing.FakeChaoxingStore
 import com.ahu.ahutong.testing.FakeChaoxingSyncService
+import com.ahu.ahutong.testing.FakeRainClassroomSync
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -54,6 +55,7 @@ class PageEntryThreadTest {
                     storage,
                     reminders,
                     FakeChaoxingSyncService(session, storage, reminders),
+                    FakeRainClassroomSync(),
                     Dispatchers.IO
                 )
                 viewModels.put("learning", vm)

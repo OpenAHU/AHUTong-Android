@@ -62,7 +62,7 @@ object ReminderScheduler {
         val reminded = store.getRemindedMap().toMutableMap()
         val plan = ReminderPlan.build(
             setting = setting,
-            hasSession = store.hasCookie(),
+            hasSession = store.hasCookie() || store.hasRainCookie(),
             works = store.getWorks(),
             events = store.getCustomEvents(),
             nowMillis = System.currentTimeMillis()

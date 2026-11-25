@@ -97,9 +97,25 @@ object Store : ChaoxingReminderStore {
     fun getCourses(): List<Course> = readJson("cx_courses") { emptyList() }
 
     fun saveWorks(list: List<Work>) {
-        putString("cx_works", json.encodeToString(list))
+        // 雨课堂作业另有键保存；[getWorks] 是合并视图，写回时剔除以免重复落盘。
+        putString("cx_works", json.encodeToString(list.filterNot { it.isFromYuketang }))
     }
-    override fun getWorks(): List<Work> = readJson("cx_works") { emptyList() }
+
+    fun getChaoxingWorks(): List<Work> = readJson("cx_works") { emptyList() }
+
+    fun saveRainWorks(list: List<Work>) {
+        putString("cx_rain_works", json.encodeToString(list.filter { it.isFromYuketang }))
+    }
+
+    fun getRainWorks(): List<Work> = readJson("cx_rain_works") { emptyList() }
+
+    /** 学习通与雨课堂作业的合并视图：日历、首页与提醒读它，两边按截止时间同池。 */
+    override fun getWorks(): List<Work> = getChaoxingWorks() + getRainWorks()
+
+    fun saveRainCookie(cookie: String) = putString("ykt_cookie", cookie)
+    fun getRainCookie(): String = getString("ykt_cookie")
+    override fun hasRainCookie(): Boolean = getRainCookie().contains("sessionid=")
+    fun clearRainCookie() = remove("ykt_cookie")
 
     fun saveLastSync(ts: Long) = putLong("cx_last_sync", ts)
     fun getLastSync(): Long = getLong("cx_last_sync", 0)

@@ -426,7 +426,7 @@ class ChaoxingApi(private val context: Context) {
         val eligible = courses.filter { it.isInSemesterRange(semesterRange) }
         onCourseListKnown?.invoke(eligible.count { !it.isEnded() })
         val eligibleIds = eligible.mapTo(mutableSetOf()) { it.courseId }
-        val existing = Store.getWorks()
+        val existing = Store.getChaoxingWorks()
         val existingByCourse = existing.groupBy { it.courseId }.mapValues { (_, v) ->
             v.associateBy { it.workId }
         }
@@ -503,7 +503,7 @@ class ChaoxingApi(private val context: Context) {
             listener?.onProgress(done, pendingDetails.size, "正在同步作业 $done/${pendingDetails.size}")
         }
 
-        if (allWorks.isEmpty() && Store.getWorks().isNotEmpty()) {
+        if (allWorks.isEmpty() && Store.getChaoxingWorks().isNotEmpty()) {
             throw IOException("同步结果为空，已保留本地数据，请稍后重试")
         }
 

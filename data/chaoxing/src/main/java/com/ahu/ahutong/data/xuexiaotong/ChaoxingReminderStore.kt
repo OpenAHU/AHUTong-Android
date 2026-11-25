@@ -28,4 +28,7 @@ interface ChaoxingReminderStore {
 
     /** 本机有没有学习通登录态：没有就不排提醒。 */
     fun hasCookie(): Boolean
+
+    /** 雨课堂作业的提醒只看雨课堂自己的登录态，与学习通是否登录无关。 */
+    fun hasRainCookie(): Boolean
 }

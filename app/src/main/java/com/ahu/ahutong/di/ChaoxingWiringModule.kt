@@ -8,9 +8,11 @@ import com.ahu.ahutong.data.xuexiaotong.XuexiaotongSemesterRangeProvider
 import com.ahu.ahutong.data.xuexiaotong.ChaoxingReminderStore
 import com.ahu.ahutong.data.xuexiaotong.Store
 import com.ahu.ahutong.data.schedule.AppXuexiaotongSemesterRangeProvider
+import com.ahu.ahutong.data.yuketang.RainClassroomSync
 import com.ahu.ahutong.ui.state.AppChaoxingReminders
 import com.ahu.ahutong.ui.state.AppChaoxingSession
 import com.ahu.ahutong.ui.state.AppChaoxingStore
+import com.ahu.ahutong.ui.state.AppRainClassroomSync
 import com.ahu.ahutong.ui.state.ChaoxingSyncServiceImpl
 import com.ahu.ahutong.ui.screen.xuexiaotong.XuexiaotongDispatcher
 import dagger.Binds
@@ -38,6 +40,10 @@ abstract class ChaoxingWiringModule {
     @Binds
     @Singleton
     abstract fun bindChaoxingStore(implementation: AppChaoxingStore): ChaoxingStore
+
+    @Binds
+    @Singleton
+    abstract fun bindRainClassroomSync(implementation: AppRainClassroomSync): RainClassroomSync
 
     @Binds
     @Singleton

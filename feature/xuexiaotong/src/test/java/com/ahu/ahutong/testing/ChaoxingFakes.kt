@@ -8,6 +8,7 @@ import com.ahu.ahutong.data.xuexiaotong.CourseProgress
 import com.ahu.ahutong.data.xuexiaotong.CustomEvent
 import com.ahu.ahutong.data.xuexiaotong.RemindSetting
 import com.ahu.ahutong.data.xuexiaotong.Work
+import com.ahu.ahutong.data.yuketang.RainClassroomSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -174,7 +175,15 @@ class FakeChaoxingStore(
     var savedRemindSetting: RemindSetting? = null
         private set
 
-    override fun works(): List<Work> = works
+    /** 与真实 Store 一致：works() 是学习通与雨课堂的合并视图。 */
+    var rainWorks: List<Work> = emptyList()
+        private set
+
+    override fun works(): List<Work> = works + rainWorks
+
+    override fun saveRainWorks(list: List<Work>) {
+        rainWorks = list
+    }
     override fun courses(): List<Course> = courses
     override fun courseProgress(): List<CourseProgress> = courseProgress
     override fun lastSync(): Long = lastSync
@@ -216,6 +225,38 @@ class FakeChaoxingStore(
         courseProgress = emptyList()
         lastSync = 0L
         customEvents = emptyList()
+    }
+}
+
+class FakeRainClassroomSync(
+    var hasSession: Boolean = false,
+    var works: List<Work> = emptyList(),
+    var failure: Exception? = null
+) : RainClassroomSync {
+
+    var savedCookie: String? = null
+        private set
+    var clearSessionCount = 0
+        private set
+    var syncCount = 0
+        private set
+
+    override fun hasSession(): Boolean = hasSession
+
+    override fun saveSession(cookieHeader: String) {
+        savedCookie = cookieHeader
+        hasSession = true
+    }
+
+    override fun clearSession() {
+        clearSessionCount++
+        hasSession = false
+    }
+
+    override suspend fun syncFutureHomework(): List<Work> {
+        syncCount++
+        failure?.let { throw it }
+        return works
     }
 }
 
