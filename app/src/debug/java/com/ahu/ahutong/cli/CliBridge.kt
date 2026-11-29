@@ -71,6 +71,15 @@ internal class CliBridge(private val context: Context) {
 
     private val operations by lazy { buildOperations().associateBy { it.name } }
 
+    internal fun canRunInParallel(request: JsonObject): Boolean {
+        if (!CliConcurrencyPolicy.allows(request)) return false
+        val name = request.get("command").asString
+        if (name == "status") return true
+        // If a tool later becomes a write/confirmation action, fall back to exclusive.
+        val spec = capabilities.find(name)?.spec ?: return false
+        return spec.kind == AssistantCapabilityKind.READ && !spec.requiresConfirmation && !spec.requiresPaymentPassword
+    }
+
     suspend fun dispatch(request: JsonObject): Any {
         if (request.get("version")?.asInt != 1) return failure("protocol_version", "Expected protocol version 1")
         val name = request.get("command")?.asString ?: return failure("invalid_request", "Missing command")
@@ -131,6 +140,8 @@ internal class CliBridge(private val context: Context) {
 
     private fun catalog(): Map<String, Any?> = mapOf(
         "protocol" to 1, "version" to BuildConfig.VERSION_NAME, "transport" to "adb-debug-companion",
+        "parallelReadLimit" to CliRequestScheduler.READ_LIMIT,
+        "parallelReadCandidates" to CliConcurrencyPolicy.commands(),
         "commands" to capabilities.all.map { capability ->
             mapOf("name" to capability.spec.id, "description" to capability.spec.description,
                 "schema" to capability.spec.parameters, "write" to capability.spec.requiresConfirmation,

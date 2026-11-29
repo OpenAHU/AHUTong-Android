@@ -63,6 +63,16 @@ ahu ai-configure --baseUrl https://your-provider.example/v1 --model your-model
 
 Provider 仅编译进 Debug，使用 `android.permission.DUMP`，代码内再次验证调用者为 shell/root；不新增监听端口。已授权 ADB 是管理员访问能力，只授权可信电脑。请求不记日志，host 子进程参数不包含请求正文。
 
+## 手机端并发诊断
+
+经审查的查询最多 3 项实际并发：`status`、`get_schedule`、`get_grades`、`get_exams`、`get_balance`、`get_bills`、`get_electricity`、`get_attendance`、`get_program_completion`、`get_weather`、`get_phone_book`、`get_lost_found`。工具还必须保持只读、无需确认和密码，才能进入并发通道。
+
+其他命令默认独占，包括登录/退出、所有写请求及 prepare、邮箱、文件交换、资料索引、通知同步和教评会话。`write=false` 不是并发安全证明。独占请求会等待已运行查询全部结束，后到查询不会越过它；排队也包含在原有 120 秒请求时限内。取消会归还已经获得的槽位；阻塞 IO 结束前不会提前归还槽位。
+
+不改变 `SessionRefreshCoordinator` 的分服务续期锁及账号代号检查。CLI 身份操作与所有 CLI 查询互斥；App 界面发生账号切换时，原有 generation 检查继续拒绝过期结果。文件描述符打开通过独占调度，已有描述符的二进制流不计入查询并发槽位。
+
+原始协议响应增加 `scheduling` 元数据（执行方式、开始/结束单调时钟、开始时读并发数），用于验证手机端重叠；不包含参数或业务数据。`catalog` 提供并发上限及候选命令列表。成功响应只代表调用完成，缓存回退或缺少业务前置条件不能据此判断上游实时正常。
+
 ## 测试
 
 ```sh
