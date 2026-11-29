@@ -70,6 +70,7 @@ internal class CliBridge(private val context: Context) {
     )
 
     private val operations by lazy { buildOperations().associateBy { it.name } }
+    private val diagnostics by lazy { CliDiagnostics() }
 
     internal fun canRunInParallel(request: JsonObject): Boolean {
         if (!CliConcurrencyPolicy.allows(request)) return false
@@ -198,6 +199,11 @@ internal class CliBridge(private val context: Context) {
             mapOf("package" to context.packageName, "version" to BuildConfig.VERSION_NAME,
                 "loggedIn" to SessionStore.isLoggedIn(), "user" to SessionStore.currentUser(),
                 "session" to DefaultAhuSession.state.value.toString())
+        }
+        listOf("schedule", "notices", "electricity").forEach { feature ->
+            op("diagnose_$feature", "Live read-only $feature probe; returns health evidence without business payloads") { _, _ ->
+                diagnostics.execute(feature)
+            }
         }
         op("open", "Request an Android page; this does not execute the page's business action", "route:string") { a, _ -> open(a.string("route")) }
         op("accounts", "List account names and IDs, never credentials") { _, _ -> SavedAccounts.accounts() }

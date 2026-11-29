@@ -73,6 +73,27 @@ Provider 仅编译进 Debug，使用 `android.permission.DUMP`，代码内再次
 
 原始协议响应增加 `scheduling` 元数据（执行方式、开始/结束单调时钟、开始时读并发数），用于验证手机端重叠；不包含参数或业务数据。`catalog` 提供并发上限及候选命令列表。成功响应只代表调用完成，缓存回退或缺少业务前置条件不能据此判断上游实时正常。
 
+## 全量检查的在线诊断
+
+`diagnose_schedule`、`diagnose_notices`、`diagnose_electricity` 均接受 `arguments={}`，只读、独占，无需确认。通过通用命令入口调用，例如 `ahu call diagnose_schedule`。诊断成功执行仍使用普通 envelope，业务健康必须读取 `data.result`：
+
+| 字段 | 含义 |
+| --- | --- |
+| `schemaVersion` / `feature` | `1`；`schedule`、`notices` 或 `electricity` |
+| `scope` | `current_account_schedule`、`enabled_notice_sources`、`service_directory` 或 `sample_room` |
+| `status` | `ok`、`partial`、`unavailable`、`unknown` 或 `needs_setup` |
+| `attempted` / `requestSucceeded` | 本次是否尝试请求、本次目标范围内是否全部成功；不是旧缓存状态 |
+| `fromCache` | 本诊断不回退业务缓存，为 `false` |
+| `sampleTarget` / `step` | 实际检查的样本和执行阶段，不含账户、余额、课程明细或房间 ID |
+| `errorCode` | 脱敏错误码，成功时为空或省略 |
+| `startedAtMillis` / `finishedAtMillis` | 本次检查的设备时间，不是缓存时间 |
+
+课表诊断直接请求当前账号的教务协议，绕过本地课表配置、非教学周及零课程的展示分支；本科使用当前学期页面及课表接口，研究生强制刷新学期及课表。不会用 SDK 缓存回退判断在线健康。`sampleTarget.kind=current_account_schedule`，不输出课程和账号。
+
+通知诊断等待本次强制同步的真实结果，不补学籍资料、不发系统通知。`sources` 列出每源的 `sourceId/status/attempted/requestSucceeded/fromCache/errorCode/fetchedAt`；禁用或未匹配源为 `not_applicable`，本次失败没有成功时间。单源 20 秒协作式时限，超时不以旧通知替代成功；同步阻塞操作仍可能晚于时限返回。根结果只在所有适用源本次成功时为 `ok`，部分成功为 `partial`；范围仅为启用的来源。`sampleTarget.sourceIds` 列出本次尝试的来源。
+
+电费诊断读取当前电控类型，使用目录返回的首个有效选项逐级选择样本，不保存、切换原有房间或电控类型，不创建订单或充值。`sampleTarget` 仅含 `controller/campus/building/floor/room` 名称（不适用层级省略），不能称随机房间。目录失败的 `scope=service_directory`、`step=campuses/buildings/floors/rooms`；选出样本后查询房间为 `scope=sample_room,step=room`。目录成功不代表房间查询成功，样本成功也不保证用户自己的房间正常。单查 `get_electricity` 仍使用用户已保存的房间。
+
 ## 测试
 
 ```sh

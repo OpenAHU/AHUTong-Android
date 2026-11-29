@@ -3,6 +3,8 @@ package com.ahu.ahutong.data.notice
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,6 +17,53 @@ class CampusNoticeSyncEngineTest {
     private fun notice(source: String, id: String) = CampusNotice(
         source, id, "公告$id", "2026-09-25", "https://www.ahu.edu.cn/2026/0925/$id/page.htm", 0, false
     )
+
+    @Test fun `diagnostics evidence belongs to this run even when failed source has old data`() = runTest {
+        val good = FakeSource("university", emptyList())
+        val bad = FakeSource("jwc", listOf(notice("jwc", "old")))
+        val disabled = FakeSource("college", emptyList())
+        val engine = CampusNoticeSyncEngine(listOf(good, bad, disabled), MemoryStore(), FakeFence("student-a"),
+            isSourceEnabled = { source, _ -> source.sourceId != "college" },
+            today = { today }, nowMillis = { 123L })
+        engine.sync("student-a", force = true)
+        bad.failure = IOException("private error must not leave device")
+        val result = engine.sync("student-a", force = true)
+        assertTrue(result.snapshot!!.notices.any { it.articleId == "old" })
+        assertEquals(123L, result.snapshot.sourceStatuses["jwc"]!!.lastSuccessfulSyncAtMillis)
+        assertEquals(listOf(true, true, false), result.attempts.map { it.attempted })
+        assertEquals(listOf(true, false, false), result.attempts.map { it.requestSucceeded })
+        assertEquals("network", result.attempts[1].errorCode)
+        assertNull(result.attempts[1].fetchedAt)
+        assertEquals("source_disabled", result.attempts[2].errorCode)
+        val cached = engine.sync("student-a")
+        assertFalse(cached.attempts.first().attempted)
+        assertEquals("not_due", cached.attempts.first().errorCode)
+    }
+
+    @Test fun `source timeout is recorded but outer cancellation propagates`() = runTest {
+        val source = object : CampusNoticeSource {
+            override val sourceId = "university"
+            override suspend fun fetchSince(seenIds: Set<String>, firstSync: Boolean): List<CampusNotice> {
+                delay(100)
+                return emptyList()
+            }
+        }
+        val engine = engine(listOf(source), MemoryStore(), FakeFence("student-a"))
+        val result = engine.sync("student-a", force = true, sourceTimeoutMillis = 10)
+        assertTrue(result.attempts.single().attempted)
+        assertFalse(result.attempts.single().requestSucceeded)
+        assertEquals("timeout", result.attempts.single().errorCode)
+        assertNull(result.snapshot!!.sourceStatuses["university"]!!.lastSuccessfulSyncAtMillis)
+        val cancelled = object : CampusNoticeSource {
+            override val sourceId = "jwc"
+            override suspend fun fetchSince(seenIds: Set<String>, firstSync: Boolean): List<CampusNotice> =
+                throw CancellationException("cancelled")
+        }
+        try {
+            engine(listOf(cancelled), MemoryStore(), FakeFence("student-a")).sync("student-a", true)
+            throw AssertionError("Cancellation swallowed")
+        } catch (_: CancellationException) { }
+    }
 
     @Test fun `first sync creates a read baseline and next new item becomes unread`() = runTest {
         val source = FakeSource("university", listOf(notice("university", "one")))

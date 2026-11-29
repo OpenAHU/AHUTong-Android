@@ -133,7 +133,8 @@ class CliRequestSchedulerTest {
             JsonParser.parseString("""{"version":1,"command":"$name","arguments":{}}""").asJsonObject)) }
         listOf("get_mail", "mail-folders", "mail-detail", "mail-draft-send", "resources", "get_notices",
             "get_evaluation_tasks", "file-upload", "file-info", "file-close", "calendar-export", "payment-qr",
-            "login", "logout", "account-forget", "setting-set", "ask", "catalog", "future-read-tool").forEach { name ->
+            "login", "logout", "account-forget", "setting-set", "ask", "catalog", "future-read-tool",
+            "diagnose_schedule", "diagnose_notices", "diagnose_electricity").forEach { name ->
             assertFalse(name, CliConcurrencyPolicy.allows(JsonParser.parseString(
                 """{"version":1,"command":"$name","arguments":{}}""").asJsonObject))
         }
