@@ -111,6 +111,7 @@ import com.ahu.ahutong.data.schedule.ScheduleCalendarSync
 import com.ahu.ahutong.data.schedule.forDate
 import com.ahu.ahutong.data.schedule.customCourseId
 import com.ahu.ahutong.data.schedule.ScheduleUiPrefs
+import com.ahu.ahutong.data.schedule.isSharedCourse
 import com.ahu.ahutong.data.schedule.scheduleVisibleWeekdays
 import com.ahu.ahutong.data.schedule.ScheduleSemester
 import com.ahu.ahutong.data.debug.DebugClock
@@ -153,6 +154,7 @@ import com.ahu.ahutong.ui.screen.main.schedule.isExam
 import com.ahu.ahutong.ui.screen.main.schedule.cardCapsuleText
 import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import com.ahu.ahutong.ui.state.ScheduleViewModel
+import com.ahu.ahutong.ui.state.SharedScheduleOverlayViewModel
 import com.ahu.ahutong.ui.theme.LiquidGlassSurfaceLevel
 import com.kyant.capsule.ContinuousCapsule
 import com.kyant.monet.LocalTonalPalettes
@@ -309,7 +311,18 @@ fun Schedule(
         if (isSemesterPreview) courses else courses + examCourses
     }
     val customCourseList by scheduleViewModel.customCourses.observeAsState(emptyList())
+    val sharedOverlayViewModel: SharedScheduleOverlayViewModel = hiltViewModel()
+    val sharedOverlayState by sharedOverlayViewModel.state.collectAsState()
+    val overlayCourses by sharedOverlayViewModel.overlayCourses.collectAsState()
     val context = LocalContext.current
+
+    // 并列课表与总览课表互斥：并列开着时总览一律让位（从共享课表页回来、进程重建都一样），并提示
+    LaunchedEffect(sharedOverlayState.overlayEnabled) {
+        if (sharedOverlayState.overlayEnabled && isOverviewSchedule) {
+            isOverviewSchedule = false
+            Toast.makeText(context, "已关闭总览课表", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val account = if (isGraduate) graduateAccountId else scheduleViewModel.currentAccountId
     var calendarSyncEnabled by remember {
@@ -481,9 +494,10 @@ fun Schedule(
     val courseColors = remember(baseCourseColors, examCourses, examColor) {
         baseCourseColors + examCourses.associate { it.name to examColor }
     }
-    val courseGroupsByWeek = remember(schedule, weekCount, visibleDays) {
+    val scheduleWithOverlay = if (overlayCourses.isEmpty()) schedule else schedule + overlayCourses
+    val courseGroupsByWeek = remember(scheduleWithOverlay, weekCount, visibleDays) {
         List(weekCount) { pageIndex ->
-            weeklyCourseGroups(schedule, pageIndex + 1, visibleDays)
+            weeklyCourseGroups(scheduleWithOverlay, pageIndex + 1, visibleDays)
         }
     }
     val overviewCourseGroups = remember(schedule, visibleDays) {
@@ -736,6 +750,7 @@ fun Schedule(
                         CourseCardSpec.cellSpacing * (dayCount + 2)
                 ) / dayCount
         val cellHeight = 48.dp
+        val sharedCourseColor = Color(0xFFFFD1F5)
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxWidth()
@@ -829,6 +844,7 @@ fun Schedule(
                             GroupedCourseCard(
                                 courses = sameTimeCourses,
                                 colors = courseColors,
+                                sharedColor = sharedCourseColor,
                                 cellWidth = cellWidth,
                                 cellHeight = cellHeight,
                                 dayIndex = dayIndex,
@@ -853,6 +869,7 @@ fun Schedule(
                                 GroupedCourseCard(
                                     courses = courses,
                                     colors = courseColors,
+                                    sharedColor = sharedCourseColor,
                                     cellWidth = cellWidth,
                                     cellHeight = cellHeight,
                                     dayIndex = dayIndex,
@@ -871,7 +888,11 @@ fun Schedule(
                                 val course = courses.first()
                                 CourseCard(
                                     course = course,
-                                    color = courseColors.getOrElse(course.name) { 50.a1 },
+                                    color = if (course.isSharedCourse()) {
+                                        sharedCourseColor
+                                    } else {
+                                        courseColors.getOrElse(course.name) { 50.a1 }
+                                    },
                                     cellWidth = cellWidth,
                                     cellHeight = cellHeight,
                                     dayIndex = dayIndex,
@@ -1198,6 +1219,10 @@ fun Schedule(
                 }
             },
             onOverviewChange = { enabled ->
+                if (enabled && sharedOverlayState.overlayEnabled) {
+                    sharedOverlayViewModel.setOverlayEnabled(false)
+                    Toast.makeText(context, "已关闭并列课表", Toast.LENGTH_SHORT).show()
+                }
                 val oldValue = isOverviewSchedule
                 isOverviewSchedule = enabled
                 behaviorRecorder.reportCommittedMutation(
@@ -1710,6 +1735,7 @@ private fun ScheduleSettingsDialog(
 private fun GroupedCourseCard(
     courses: List<Course>,
     colors: Map<String, Color>,
+    sharedColor: Color,
     cellWidth: Dp,
     cellHeight: Dp,
     dayIndex: Int,
@@ -1724,14 +1750,15 @@ private fun GroupedCourseCard(
     val startPeriod = courses.minOf { it.startTime }
     val periodCount = courses.maxOf { it.startTime + it.length } - startPeriod
     val fullHeight = cellHeight * periodCount + cellSpacing * (periodCount - 1)
-    val isConflict = remember(courses) { hasCourseConflict(courses) }
+    // 冲突只看本人的课；并列进来的他人课程不算冲突，只参与平分高度
+    val isConflict = remember(courses) { hasCourseConflict(courses.filterNot { it.isSharedCourse() }) }
     val conflictHeaderHeight = if (isConflict) 12.dp else 0.dp
     val slotHeight = (fullHeight - conflictHeaderHeight - (courses.size - 1).dp) / courses.size
     val contentPadding = if (slotHeight < 28.dp) 2.dp else 4.dp
     val showPeriods = courses.any { it.startTime != startPeriod || it.length != periodCount }
     val sortedCourses = remember(courses) {
         courses.sortedWith(
-            compareBy<Course> { it.startTime }
+            compareBy<Course>({ it.isSharedCourse() }, { it.startTime })
                 .thenBy { it.startWeek }
                 .thenBy { it.endWeek }
                 .thenBy { it.name ?: "" }
@@ -1760,7 +1787,11 @@ private fun GroupedCourseCard(
             sortedCourses.forEachIndexed { index, item ->
                 val isCurrentWeek = currentWeek in item.weekIndexes
                 val courseHoliday = holidayName?.takeUnless { item.isExam() }
-                val color = colors.getOrElse(item.name) { 50.a1 }
+                val color = if (item.isSharedCourse()) {
+                    sharedColor
+                } else {
+                    colors.getOrElse(item.name) { 50.a1 }
+                }
                 val tonalPalettes = remember(color) {
                     courseTonalPalettes(color)
                 }

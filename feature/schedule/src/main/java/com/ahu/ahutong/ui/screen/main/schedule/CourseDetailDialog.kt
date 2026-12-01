@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.schedule.ScheduleSectionTimes
 import com.ahu.ahutong.data.schedule.isCustomCourse
+import com.ahu.ahutong.data.schedule.isSharedCourse
 import com.ahu.ahutong.ui.components.AppDialogSurface
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
@@ -71,6 +72,14 @@ fun CourseDetailDialog(
                 if (isCustom) {
                     Text(
                         text = "自定义课程 · 仅保存在本机",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (course.isSharedCourse()) {
+                    Text(
+                        text = "共享课表 只读",
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold

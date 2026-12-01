@@ -3,6 +3,7 @@ package com.ahu.ahutong.ui.state
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.data.schedule.ScheduleShareApi
 import com.ahu.ahutong.data.schedule.ScheduleShareLimitException
+import com.ahu.ahutong.data.schedule.ScheduleShareNotFoundException
 import com.ahu.ahutong.data.schedule.ScheduleSharePayload
 import com.ahu.ahutong.data.schedule.ScheduleSharePort
 import java.io.IOException
@@ -26,6 +27,15 @@ class RepositoryScheduleSharePort @Inject constructor(
         }
         response.body()?.code?.trim()?.takeIf { it.isNotBlank() }
             ?: throw IOException("empty schedule share code")
+    }
+
+    override suspend fun fetchShare(code: String): ScheduleSharePayload = withContext(Dispatchers.IO) {
+        val response = ScheduleShareApi.API.fetch(code)
+        when {
+            response.code() == 404 -> throw ScheduleShareNotFoundException()
+            !response.isSuccessful -> throw IOException("schedule share http ${response.code()}")
+        }
+        response.body()?.schedule ?: ScheduleSharePayload()
     }
 
     /** 本机匿名 token：首次用到时生成并落盘（与任何身份无关，清 App 数据即失效）。 */

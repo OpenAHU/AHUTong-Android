@@ -3,8 +3,10 @@ package com.ahu.ahutong.data.schedule
 import com.ahu.ahutong.data.network.AhuHttp
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Path
 
 /**
  * 课表分享服务端接口（inchangejiang.cn，经 Caddy 反代；数据只在服务端内存中转 30 分钟，不落盘）。
@@ -17,6 +19,9 @@ interface ScheduleShareApi {
         @Body body: ScheduleSharePayload,
         @Header("X-Reporter-Token") reporterToken: String
     ): Response<ScheduleShareCreated>
+
+    @GET("/api/schedule-share/{code}")
+    suspend fun fetch(@Path("code") code: String): Response<ScheduleShareFetched>
 
     companion object {
         const val BASE_URL = "https://inchangejiang.cn/"

@@ -8,6 +8,7 @@ import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.express.ExpressStore
 import com.ahu.ahutong.data.notice.CampusNoticeRepository
 import com.ahu.ahutong.data.session.AhuSession
+import com.ahu.ahutong.data.schedule.SharedScheduleStore
 import com.ahu.ahutong.data.update.ApkUpdateSkipStore
 import com.ahu.ahutong.data.xuexiaotong.ChaoxingReminders
 import com.ahu.ahutong.data.xuexiaotong.ChaoxingSession
@@ -35,7 +36,8 @@ class DeviceDataReset @Inject constructor(
     private val session: AhuSession,
     private val updateSkipStore: ApkUpdateSkipStore,
     private val chaoxingSession: ChaoxingSession,
-    private val chaoxingReminders: ChaoxingReminders
+    private val chaoxingReminders: ChaoxingReminders,
+    private val sharedSchedules: SharedScheduleStore
 ) : AppDataReset {
 
     private val context: Context get() = AppEnvironmentHolder.context()
@@ -62,6 +64,7 @@ class DeviceDataReset @Inject constructor(
         PersistentCookieJar.clearPersisted(context)
         ExpressStore.clearAll()
         AHUCache.clearAll()
+        sharedSchedules.clear()
         RustSDK.initSafe("")
         CookieManager.cookieJar.clear()
         CookieManager.cookieJar.clearSession()

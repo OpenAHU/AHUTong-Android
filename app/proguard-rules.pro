@@ -313,6 +313,14 @@
 -keep class com.ahu.ahutong.data.schedule.CustomCourse { *; }
 -keep class com.ahu.ahutong.data.schedule.CustomCourseSlot { *; }
 
+# 共享课表：分享载荷经 Retrofit(Gson) 收发并以 Gson 持久化（courses: List<ScheduleShareCourse>），
+# 同样必须保住泛型签名；SharedSchedule.courses: List<Course> 同理。
+-keep class com.ahu.ahutong.data.schedule.ScheduleSharePayload { *; }
+-keep class com.ahu.ahutong.data.schedule.ScheduleShareCourse { *; }
+-keep class com.ahu.ahutong.data.schedule.SharedSchedule { *; }
+-keep class com.ahu.ahutong.data.schedule.SharedScheduleState { *; }
+-keep class com.ahu.ahutong.data.schedule.ScheduleShareFetched { *; }
+
 # Payment view models contain a small number of file-local wire DTOs. Keep only the DTO naming
 # families rather than the ViewModels themselves, so R8 can still optimize the screen logic while
 # Gson retains concrete constructors and field contracts in Review/Release builds.

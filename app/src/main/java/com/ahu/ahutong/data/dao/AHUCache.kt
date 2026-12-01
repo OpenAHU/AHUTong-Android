@@ -9,6 +9,7 @@ import com.ahu.ahutong.data.crawler.model.jwxt.StudentInfo
 import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.DormitoryInfo
 import com.ahu.ahutong.data.schedule.CustomCourse
+import com.ahu.ahutong.data.schedule.SharedScheduleState
 import com.ahu.ahutong.data.model.ElectricityChargeInfo
 import com.ahu.ahutong.data.model.ElectricityController
 import com.ahu.ahutong.data.model.ElectricityDepositHistoryItem
@@ -297,6 +298,14 @@ object AHUCache {
 
     fun saveCustomCourses(semesterKey: String, courses: List<CustomCourse>) {
         userPutString("$semesterKey.customCourses", Gson().toJson(courses))
+    }
+
+    /** 导入的他人课表（共享课表）：放全局加密箱、不按账号，随 [clearAll] 一起清空。 */
+    fun getSharedSchedule(): SharedScheduleState? =
+        SecureBoxStore.get("sharedSchedule")?.let { Gson().fromJson(it, SharedScheduleState::class.java) }
+
+    fun saveSharedSchedule(state: SharedScheduleState) {
+        SecureBoxStore.put("sharedSchedule", Gson().toJson(state))
     }
 
     /**
