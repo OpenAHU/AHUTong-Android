@@ -98,8 +98,8 @@ android {
         applicationId = "com.ahu.ahutong"
         minSdk = 26
         targetSdk = 36
-        versionCode = 305001
-        versionName = "3.5.1-beta1"
+        versionCode = 305002
+        versionName = "3.5.1-beta2"
         providers.gradleProperty("release.versionCode").orNull?.let { versionCode = it.toInt() }
         providers.gradleProperty("release.versionName").orNull?.let { versionName = it }
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
