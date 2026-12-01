@@ -730,7 +730,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // 顶部一排状态图标：与课表「更多」抽屉同一套容器与选中态，切换时 toast 提示
+                // 顶部一排：左侧三个状态图标，右侧「雨」入口（雨课堂同步）；与课表「更多」抽屉同一套容器与选中态
                 val context = LocalContext.current
                 Row(
                     modifier = Modifier
@@ -775,6 +775,13 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                    Spacer(Modifier.weight(1f))
+                    AppTitleIconButton(
+                        onClick = { sideMenuOpen = false; showRainLogin = true },
+                        contentDescription = "雨课堂同步"
+                    ) {
+                        Text("雨", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    }
                 }
                 XxtSettingSwitchRow(
                     title = "全量抓取",
@@ -784,16 +791,14 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                 )
                 Spacer(Modifier.height(8.dp))
                 XxtSettingActionRow(
-                    title = "雨课堂同步",
-                    onClick = { sideMenuOpen = false; showRainLogin = true }
-                )
-                XxtSettingActionRow(
-                    title = "清除雨课堂数据",
-                    onClick = { sideMenuOpen = false; showClearRainConfirm = true }
-                )
-                XxtSettingActionRow(
                     title = "清空自建日程",
                     onClick = { sideMenuOpen = false; showClearConfirm = true }
+                )
+                // 清雨课堂数据与退出登录同为破坏性操作，放在相邻位置并同样标红
+                XxtSettingActionRow(
+                    title = "清除雨课堂数据",
+                    danger = true,
+                    onClick = { sideMenuOpen = false; showClearRainConfirm = true }
                 )
                 // 未登录时置灰不可点
                 XxtSettingActionRow(
@@ -808,10 +813,6 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
     }
 }
 
-/**
- * 与课表设置同款开关行：整行可点，开关本体保留原生交互（点按与玻璃主题拖动）。
- * 回调按目标值设置而非翻转，重复触发也只会落在同一个值上。
- */
 /** 抽屉顶部的状态图标钮：选中时主题色图标 + 浅主题色圆底，未选中与普通标题栏按钮一致。 */
 @Composable
 private fun XxtStateIcon(
@@ -830,6 +831,10 @@ private fun XxtStateIcon(
     )
 }
 
+/**
+ * 与课表设置同款开关行：整行可点，开关本体保留原生交互（点按与玻璃主题拖动）。
+ * 回调按目标值设置而非翻转，重复触发也只会落在同一个值上。
+ */
 @Composable
 private fun XxtSettingSwitchRow(
     title: String,
