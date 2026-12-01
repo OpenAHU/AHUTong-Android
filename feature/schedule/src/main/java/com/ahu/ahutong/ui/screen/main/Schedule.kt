@@ -194,6 +194,7 @@ fun Schedule(
     isActive: Boolean = true,
     onOpenCustomCourses: () -> Unit = {},
     onEditCustomCourse: (String) -> Unit = {},
+    onOpenScheduleShare: () -> Unit = {},
     exams: List<Exam> = emptyList(),
     onLoadExams: (Boolean) -> Unit = {}
 ) {
@@ -1110,6 +1111,16 @@ fun Schedule(
                         value = "保存",
                         onClick = ::exportScheduleImage
                     )
+                    if (!isGraduate) {
+                        ScheduleSettingEntryRow(
+                            title = "共享课表",
+                            value = "分享",
+                            onClick = {
+                                isSettingsVisible = false
+                                onOpenScheduleShare()
+                            }
+                        )
+                    }
                 }
                 if (!isGraduate) {
                     if (isSemesterPreview) {

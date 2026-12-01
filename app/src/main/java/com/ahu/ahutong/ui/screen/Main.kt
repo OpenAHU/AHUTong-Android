@@ -92,6 +92,7 @@ import com.ahu.ahutong.ui.screen.main.Repository
 import com.ahu.ahutong.ui.screen.main.RepositoryDownloads
 import com.ahu.ahutong.ui.screen.main.Schedule
 import com.ahu.ahutong.ui.screen.main.schedule.CustomCoursesScreen
+import com.ahu.ahutong.ui.screen.main.schedule.ScheduleShareScreen
 import com.ahu.ahutong.ui.screen.main.REPOSITORY_DIRECTORY_ROUTE
 import com.ahu.ahutong.ui.screen.main.REPOSITORY_PATH_ARG
 import com.ahu.ahutong.ui.screen.main.REPOSITORY_ROUTE
@@ -626,7 +627,8 @@ fun Main(
                         onOpenCustomCourses = { navController.navigate("custom_courses") },
                         onEditCustomCourse = { id ->
                             navController.navigate("custom_courses?editId=${Uri.encode(id)}")
-                        }
+                        },
+                        onOpenScheduleShare = { navController.navigate("schedule_share") }
                     )
                 }
             }
@@ -644,6 +646,9 @@ fun Main(
                     initialEditId = backStackEntry.arguments?.getString("editId"),
                     onBack = { navController.popBackStack() }
                 )
+            }
+            animatedComposable("schedule_share") {
+                ScheduleShareScreen(onBack = { navController.popBackStack() })
             }
             animatedComposable("tools") {
                 // IA 统一后小工具页只存在于「主页-更多」二级路由；旧 tools 深链一律转 widgets

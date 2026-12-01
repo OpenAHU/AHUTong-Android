@@ -4,6 +4,7 @@ import android.content.Context
 import com.ahu.ahutong.data.schedule.ScheduleCalendarSync
 import com.ahu.ahutong.data.schedule.ScheduleSource
 import com.ahu.ahutong.data.schedule.ScheduleReadModel
+import com.ahu.ahutong.data.schedule.ScheduleSharePort
 import com.ahu.ahutong.data.schedule.ScheduleHolidaySource
 import com.ahu.ahutong.data.schedule.CustomCourseStore
 import com.ahu.ahutong.data.calendar.RepositoryScheduleHolidaySource
@@ -13,6 +14,7 @@ import com.ahu.ahutong.ui.state.CacheScheduleReadModel
 import com.ahu.ahutong.ui.state.RepositoryCustomCourseStore
 import com.ahu.ahutong.data.schedule.ScheduleWeekConfig
 import com.ahu.ahutong.ui.state.RepositoryScheduleSource
+import com.ahu.ahutong.ui.state.RepositoryScheduleSharePort
 import com.ahu.ahutong.ui.state.RepositoryScheduleWeekConfig
 import com.ahu.ahutong.ui.state.ScheduleDispatcher
 import dagger.Binds
@@ -60,6 +62,12 @@ abstract class ScheduleWiringModule {
     @Binds
     @Singleton
     abstract fun bindScheduleReadModel(implementation: CacheScheduleReadModel): ScheduleReadModel
+
+    @Binds
+    @Singleton
+    abstract fun bindScheduleSharePort(
+        implementation: RepositoryScheduleSharePort
+    ): ScheduleSharePort
 
     @Binds
     @Singleton

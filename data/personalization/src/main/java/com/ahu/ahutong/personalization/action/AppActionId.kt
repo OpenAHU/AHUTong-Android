@@ -79,7 +79,8 @@ enum class AppActionId(val stableId: String) {
     OPEN_SCANNER("OPEN_SCANNER"),
     OPEN_THEME_COLORS("OPEN_THEME_COLORS"),
     OPEN_AI_SETTINGS("OPEN_AI_SETTINGS"),
-    VIEW_EXPRESS_PICKUP("VIEW_EXPRESS_PICKUP");
+    VIEW_EXPRESS_PICKUP("VIEW_EXPRESS_PICKUP"),
+    OPEN_SCHEDULE_SHARE("OPEN_SCHEDULE_SHARE");
 
     companion object {
         private val byStableId = entries.associateBy(AppActionId::stableId)

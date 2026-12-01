@@ -162,7 +162,8 @@ object AppActionCatalog {
         // 新功能进入 next-action 训练：只训练不主动推荐
         spec(AppActionId.VIEW_XUEXIAOTONG, ActionFamily.ACADEMIC, "xuexiaotong", "学习通日程", prefetch = PrefetchPolicy.NETWORK_READ_ONLY, sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, suggestible = false),
         spec(AppActionId.OPEN_AI_ASSISTANT, ActionFamily.NAVIGATION, null, "AI 助手", sideEffect = SideEffect.READ_ONLY, suggestible = false),
-        spec(AppActionId.VIEW_EXPRESS_PICKUP, ActionFamily.CAMPUS_SERVICE, "express_pickup", "快递取件码", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
+        spec(AppActionId.VIEW_EXPRESS_PICKUP, ActionFamily.CAMPUS_SERVICE, "express_pickup", "快递取件码", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.OPEN_SCHEDULE_SHARE, ActionFamily.ACADEMIC, "schedule_share", "共享课表", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false)
     )
 
     private val specById = specs.associateBy(AppActionSpec::id)
@@ -269,7 +270,7 @@ object AppActionCatalog {
         "electricity_recent_rooms", "electricity_alert_settings", "xuexiaotong", "widgets",
         "splash", "onboarding", "campus_notices", "student_mail", "program_completion", "identity_code", "pdd_identity_code",
         "canteen_ranking", "canteen_footprint", "attendance_records", "laundry",
-        "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup",
+        "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share",
         "plugin/{pluginId}", "settings__early_access", "settings__privacy_policy", "settings__privacy_general", "settings__ai_privacy",
         "settings__theme_lab", "settings__theme_color", "settings__ai", "settings__ai_official_trial",
         "scan", "camera", "billing", "billing_stats"
