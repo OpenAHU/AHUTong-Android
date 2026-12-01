@@ -20,6 +20,7 @@ import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.Exam
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
+import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
 import com.ahu.ahutong.data.schedule.ScheduleSemester
 import com.ahu.ahutong.data.server.model.SchoolCalendarYearsResponse
 import okhttp3.ResponseBody
@@ -46,6 +47,8 @@ class MockDataSource : BaseDataSource {
     override suspend fun getAllCampus(): AhuResult<AllCampus> = unavailable()
 
     override suspend fun getAllLostFoundType(): AhuResult<AllLostFoundType> = unavailable()
+
+    override suspend fun getSchoolBus(): AhuResult<SchoolBusFeed> = unavailable()
 
     override suspend fun getLostFoundList(
         pageNo: Int,
