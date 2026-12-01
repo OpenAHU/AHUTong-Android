@@ -165,7 +165,8 @@ object AppActionCatalog {
         spec(AppActionId.VIEW_EXPRESS_PICKUP, ActionFamily.CAMPUS_SERVICE, "express_pickup", "快递取件码", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.OPEN_SCHEDULE_SHARE, ActionFamily.ACADEMIC, "schedule_share", "共享课表", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
         // 雨课堂手动同步只留记录：输出 ABI 冻结在 v2，新增可学习动作要等下一次升版
-        spec(AppActionId.SYNC_YUKETANG_HOMEWORK, ActionFamily.DATA_OPERATION, null, "同步雨课堂作业", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false)
+        spec(AppActionId.SYNC_YUKETANG_HOMEWORK, ActionFamily.DATA_OPERATION, null, "同步雨课堂作业", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.VIEW_SCHOOL_BUS, ActionFamily.CAMPUS_SERVICE, "school_bus", "校车时刻表", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
     )
 
     private val specById = specs.associateBy(AppActionSpec::id)

@@ -12,6 +12,7 @@ enum class WidgetCategory(val title: String) {
     PAYMENT("缴费充值"),
     ACADEMIC("学业教务"),
     CAMPUS("校园生活"),
+    THIRD_PARTY("第三方服务"),
     PLUGIN("插件")
 }
 
@@ -149,7 +150,7 @@ object HomeWidgetRegistry {
             route = "weather",
             iconId = R.drawable.ic_weather,
             tint = Color(0xFFFFB300),
-            category = WidgetCategory.CAMPUS
+            category = WidgetCategory.THIRD_PARTY
         ),
         HomeWidgetSpec(
             id = "campus_notices",
@@ -165,7 +166,7 @@ object HomeWidgetRegistry {
             route = "campus_circle",
             iconId = R.drawable.ic_campus_wall,
             tint = Color.Unspecified,
-            category = WidgetCategory.CAMPUS
+            category = WidgetCategory.THIRD_PARTY
         ),
         HomeWidgetSpec(
             id = "express_pickup",
@@ -173,7 +174,7 @@ object HomeWidgetRegistry {
             route = "express_pickup",
             iconId = R.drawable.ic_express_pickup,
             tint = Color.Unspecified,
-            category = WidgetCategory.CAMPUS
+            category = WidgetCategory.THIRD_PARTY
         ),
         HomeWidgetSpec(
             id = "canteen_ranking",
@@ -189,7 +190,7 @@ object HomeWidgetRegistry {
             route = "laundry",
             iconId = R.drawable.ic_laundry,
             tint = Color(0xFF3E8EDE),
-            category = WidgetCategory.CAMPUS
+            category = WidgetCategory.THIRD_PARTY
         ),
         HomeWidgetSpec(
             id = "student_mail",
@@ -221,7 +222,7 @@ object HomeWidgetRegistry {
             route = "identity_code",
             iconId = R.drawable.ic_identity_code,
             tint = Color(0xFFFF5000), // 淘宝橙
-            category = WidgetCategory.CAMPUS
+            category = WidgetCategory.THIRD_PARTY
         ),
         HomeWidgetSpec(
             id = "pdd_identity_code",
@@ -229,7 +230,7 @@ object HomeWidgetRegistry {
             route = "pdd_identity_code",
             iconId = R.drawable.ic_identity_code,
             tint = Color(0xFFFF0000), // 正红
-            category = WidgetCategory.CAMPUS
+            category = WidgetCategory.THIRD_PARTY
         ),
         HomeWidgetSpec(
             id = "school_bus",
