@@ -171,7 +171,7 @@ class CrawlerLoginFlowTest {
         .setHeader("Location", server.url(path).toString())
 
     private object FixedCaptchaSolver : CaptchaSolver {
-        override suspend fun solve(imageBytes: ByteArray): String = "1234"
+        override suspend fun solve(imageBytes: ByteArray, attempt: Int): String = "1234"
     }
 
     private companion object {

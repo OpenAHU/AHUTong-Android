@@ -15,7 +15,10 @@ import com.ahu.ahutong.data.crawler.api.jwxt.JwxtApi
 import com.ahu.ahutong.data.crawler.api.one.QinshiInfoApi
 import com.ahu.ahutong.data.crawler.configs.Constants
 import com.ahu.ahutong.data.crawler.login.AhuTongCaptchaSolver
+import com.ahu.ahutong.data.crawler.login.CaptchaSolver
+import com.ahu.ahutong.data.crawler.login.CompositeCaptchaSolver
 import com.ahu.ahutong.data.crawler.login.WisdomLoginFlow
+import com.ahu.ahutong.data.crawler.login.captcha.LocalCaptchaSolver
 import com.ahu.ahutong.data.crawler.login.AcademicLoginFlow
 import com.ahu.ahutong.data.crawler.login.AcademicPortalLogin
 import com.ahu.ahutong.data.crawler.login.AcademicPortalHttp
@@ -551,9 +554,17 @@ object AHURepository {
         }
     }
 
+    /**
+     * 端上模型优先、云端 OCR 兜底的识别器（"端端云云"）。
+     * 只构造一次：端上模型要解析 357 KiB 的 assets，重试循环里反复建是浪费。
+     */
+    private val captchaSolver: CaptchaSolver by lazy {
+        CompositeCaptchaSolver(local = LocalCaptchaSolver(), remote = AhuTongCaptchaSolver)
+    }
+
     private fun wisdomLoginFlow() = WisdomLoginFlow(
         fetchCaptcha = { AdwmhApi.LOGIN_API.getAuthCode().use { it.bytes() } },
-        solveCaptcha = AhuTongCaptchaSolver::solve,
+        solveCaptcha = captchaSolver::solve,
         submitLogin = { account, secret, captcha ->
             AdwmhApi.LOGIN_API.loginWithCaptcha(account, secret, 0, captcha).use { it.string() }
         }

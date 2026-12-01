@@ -11,6 +11,11 @@ package com.ahu.ahutong.data.crawler.login
  */
 internal interface CaptchaSolver {
 
-    /** 识别给定验证码图片。实现可以抛异常，调用方的重试循环会按登录失败处理。 */
-    suspend fun solve(imageBytes: ByteArray): String
+    /**
+     * 识别给定验证码图片。实现可以抛异常，调用方的重试循环会按登录失败处理。
+     *
+     * @param attempt 本次是登录循环里的第几次尝试（从 0 开始）。识别策略需要它来决定
+     * 走端上还是云端，例如 [CompositeCaptchaSolver] 的"端端云云"。
+     */
+    suspend fun solve(imageBytes: ByteArray, attempt: Int = 0): String
 }

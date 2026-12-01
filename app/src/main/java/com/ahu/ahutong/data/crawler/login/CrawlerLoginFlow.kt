@@ -189,7 +189,7 @@ internal class CrawlerLoginFlow(
         while (failedTimes < CAPTCHA_RETRY_LIMIT) {
             Log.d(TAG, "ADWMH login attempt " + (failedTimes + 1))
             val captchaBytes = adwmh.getAuthCode().bytes()
-            val captcha = captchaSolver.solve(captchaBytes)
+            val captcha = captchaSolver.solve(captchaBytes, failedTimes)
             info = adwmh.loginWithCaptcha(username, password, 0, captcha).use { body ->
                 Gson().fromJson(body.string(), Info::class.java)
             }

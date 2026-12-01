@@ -18,7 +18,7 @@ class WisdomLoginFlowTest {
         val requests = mutableListOf<List<String>>()
         val flow = WisdomLoginFlow(
             fetchCaptcha = { byteArrayOf(1, 2) },
-            solveCaptcha = { "ABCD" },
+            solveCaptcha = { _, _ -> "ABCD" },
             submitLogin = { account, secret, captcha ->
                 requests += listOf(account, secret, captcha)
                 SUCCESS
@@ -55,7 +55,7 @@ class WisdomLoginFlowTest {
         var fetched = 0
         val flow = WisdomLoginFlow(
             fetchCaptcha = { byteArrayOf((++fetched).toByte()) },
-            solveCaptcha = { it.single().toString() },
+            solveCaptcha = { bytes, _ -> bytes.single().toString() },
             submitLogin = { _, _, captcha ->
                 if (captcha == "1") CAPTCHA_FAILURE else SUCCESS
             }
@@ -66,11 +66,11 @@ class WisdomLoginFlowTest {
     }
 
     @Test
-    fun repeatedCaptchaFailureStopsAfterFiveAttempts() = runTest {
+    fun repeatedCaptchaFailureStopsAfterFourAttempts() = runTest {
         var requests = 0
         val response = flow { requests++; CAPTCHA_FAILURE }.login("G20260001", "secret")
 
-        assertEquals(5, requests)
+        assertEquals(4, requests)
         assertFalse(response.isSuccess)
         assertEquals("验证码错误", response.message())
     }
@@ -105,7 +105,7 @@ class WisdomLoginFlowTest {
     fun blankCredentialsDoNotSendAnyRequest() = runTest {
         val flow = WisdomLoginFlow(
             fetchCaptcha = { error("Should not request a captcha") },
-            solveCaptcha = { error("Should not run OCR") },
+            solveCaptcha = { _, _ -> error("Should not run OCR") },
             submitLogin = { _, _, _ -> error("Should not submit credentials") }
         )
 
@@ -129,13 +129,13 @@ class WisdomLoginFlowTest {
         var submits = 0
         val flow = WisdomLoginFlow(
             fetchCaptcha = { byteArrayOf((++fetches).toByte()) },
-            solveCaptcha = { "" },
+            solveCaptcha = { _, _ -> "" },
             submitLogin = { _, _, _ -> submits++; CAPTCHA_FAILURE }
         )
 
         val response = flow.login("G20260001", "secret")
 
-        assertEquals(5, fetches)
+        assertEquals(4, fetches)
         assertEquals(0, submits)
         assertFalse(response.isSuccess)
         assertFalse(response.errorOrNull() is AhuError.Unauthorized)
@@ -149,14 +149,32 @@ class WisdomLoginFlowTest {
             """{"code":10012,"msg":"验证码错误","object":null}"""
         }.login("G20260001", "secret")
 
-        assertEquals(5, requests)
+        assertEquals(4, requests)
         assertFalse(response.isSuccess)
         assertFalse(response.errorOrNull() is AhuError.Unauthorized)
     }
 
+    @Test
+    fun captchaAttemptsAreNumberedSoTheSolverCanPickLocalOrCloud() = runTest {
+        val attempts = mutableListOf<Int>()
+        val flow = WisdomLoginFlow(
+            fetchCaptcha = { byteArrayOf(1) },
+            solveCaptcha = { _, attempt ->
+                attempts += attempt
+                "ABCD"
+            },
+            submitLogin = { _, _, _ -> CAPTCHA_FAILURE }
+        )
+
+        flow.login("G20260001", "secret")
+
+        // 识别器靠这个序号决定走端上还是云端：0、1 端上，2、3 云端。
+        assertEquals(listOf(0, 1, 2, 3), attempts)
+    }
+
     private fun flow(response: suspend () -> String) = WisdomLoginFlow(
         fetchCaptcha = { byteArrayOf(1) },
-        solveCaptcha = { "ABCD" },
+        solveCaptcha = { _, _ -> "ABCD" },
         submitLogin = { _, _, _ -> response() }
     )
 

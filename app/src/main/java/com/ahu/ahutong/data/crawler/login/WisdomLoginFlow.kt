@@ -12,7 +12,7 @@ import com.google.gson.Gson
  */
 internal class WisdomLoginFlow(
     private val fetchCaptcha: suspend () -> ByteArray,
-    private val solveCaptcha: suspend (ByteArray) -> String,
+    private val solveCaptcha: suspend (ByteArray, Int) -> String,
     private val submitLogin: suspend (String, String, String) -> String
 ) {
     suspend fun login(username: String, password: String): AhuResult<User> {
@@ -22,7 +22,7 @@ internal class WisdomLoginFlow(
         }
 
         repeat(CAPTCHA_ATTEMPTS) { attempt ->
-            val captcha = solveCaptcha(fetchCaptcha()).trim()
+            val captcha = solveCaptcha(fetchCaptcha(), attempt).trim()
             if (captcha.isEmpty()) {
                 // 识别失败时不要把空验证码提交上去：校方对空 imgcode 的响应可能是风控
                 // 失败码，甚至被当成"账号密码错误"，把一次 OCR 抖动放大成登出。
@@ -70,6 +70,11 @@ internal class WisdomLoginFlow(
     private companion object {
         const val SUCCESS_CODE = 10000
         const val INVALID_CREDENTIALS_CODE = 10012
-        const val CAPTCHA_ATTEMPTS = 5
+
+        /**
+         * 4 次 = 端端云云：前两次交给端上模型，后两次交给云端 OCR（见 [CompositeCaptchaSolver]）。
+         * 每次重试都重新拉一张图，四次独立抽样后仍全败约 0.07^4 ≈ 1/4 万。
+         */
+        const val CAPTCHA_ATTEMPTS = 4
     }
 }
