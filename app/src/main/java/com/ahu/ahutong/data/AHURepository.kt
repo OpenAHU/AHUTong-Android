@@ -2,6 +2,7 @@ package com.ahu.ahutong.data
 
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
 import com.ahu.ahutong.core.common.map
 import com.ahu.ahutong.data.model.LoginOutcome
 import android.util.Log
@@ -943,6 +944,13 @@ object AHURepository {
         withContext(Dispatchers.IO) {
             trackedCampusCall(StatusEndpoint.AHU_ADWMH, "getAllLostFoundType") {
                 dataSource.getAllLostFoundType()
+            }
+        }
+
+    suspend fun getSchoolBus(): AhuResult<SchoolBusFeed> =
+        withContext(Dispatchers.IO) {
+            trackedCampusCall(StatusEndpoint.AHU_ADWMH, "getSchoolBus") {
+                dataSource.getSchoolBus()
             }
         }
 

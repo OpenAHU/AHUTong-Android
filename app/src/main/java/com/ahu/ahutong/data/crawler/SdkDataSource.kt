@@ -9,6 +9,8 @@ import com.ahu.ahutong.data.crawler.model.jwxt.GradeResponse
 import com.ahu.ahutong.data.crawler.api.ycard.YcardApi
 import com.ahu.ahutong.data.crawler.model.adwnh.AllCampus
 import com.ahu.ahutong.data.crawler.model.adwnh.AllLostFoundType
+import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
+import com.ahu.ahutong.data.schoolbus.SchoolBusJson
 import com.ahu.ahutong.data.crawler.model.ycard.BathroomPaymentRequest
 import com.ahu.ahutong.data.crawler.model.ycard.BathroomCurrentTimeRequest
 import com.ahu.ahutong.data.crawler.model.ycard.BathroomPayInfoRequest
@@ -285,6 +287,14 @@ class SdkDataSource : BaseDataSource {
             val typeList = AdwmhApi.API.getAlllostfoundtype()
             return AhuResult.Success(typeList)
 
+        } catch (e: Exception) {
+            return AhuResult.Failure(e.toAhuError())
+        }
+    }
+
+    override suspend fun getSchoolBus(): AhuResult<SchoolBusFeed> {
+        try {
+            return SchoolBusJson.toResult(AdwmhApi.API.getSchoolBus().string())
         } catch (e: Exception) {
             return AhuResult.Failure(e.toAhuError())
         }

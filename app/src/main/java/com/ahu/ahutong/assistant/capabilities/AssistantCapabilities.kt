@@ -1,8 +1,12 @@
 package com.ahu.ahutong.assistant.capabilities
 
 import com.ahu.ahutong.assistant.AssistantCapability
+import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.ScheduleConfigBean
+import com.ahu.ahutong.data.schoolbus.SchoolBusLine
+import com.ahu.ahutong.data.schoolbus.SchoolBusPlanner
 
 /**
  * AI 能力注册表的唯一装配点：只读能力 + 导航型动作能力。
@@ -40,6 +44,7 @@ object AssistantCapabilities {
         ConfirmHomeworkHelpCapability(),
         GetCourseTasksCapability(),
         GetWeatherCapability(),
+        QuerySchoolBusCapability(load = { schoolBusLines() }),
         WebSearchCapability(),
         RechargeCardCapability(),
         RechargeElectricityCapability(),
@@ -51,4 +56,9 @@ object AssistantCapabilities {
         SwitchElectricityConditionCapability(),
         SubmitEvaluationCapability(),
     ) + navigateCapabilities()
+
+    private suspend fun schoolBusLines(): List<SchoolBusLine> =
+        (AHURepository.getSchoolBus() as? AhuResult.Success)
+            ?.value?.let { SchoolBusPlanner.parse(it.trips) }
+            .orEmpty()
 }

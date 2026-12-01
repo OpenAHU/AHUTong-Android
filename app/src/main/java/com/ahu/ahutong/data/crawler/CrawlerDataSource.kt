@@ -11,6 +11,8 @@ import com.ahu.ahutong.data.crawler.model.adwnh.AllCampus
 import com.ahu.ahutong.data.crawler.model.adwnh.AllLostFoundType
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundPublishRequest
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundResponse
+import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
+import com.ahu.ahutong.data.schoolbus.SchoolBusJson
 import com.ahu.ahutong.data.crawler.model.jwxt.CourseTable
 import com.ahu.ahutong.data.crawler.model.jwxt.CurrentSemester
 import com.ahu.ahutong.data.crawler.model.jwxt.GradeResponse
@@ -416,6 +418,14 @@ class CrawlerDataSource(
 
             return AhuResult.Success(campusList)
 
+        } catch (e: Exception) {
+            return AhuResult.Failure(e.toAhuError())
+        }
+    }
+
+    override suspend fun getSchoolBus(): AhuResult<SchoolBusFeed> {
+        try {
+            return SchoolBusJson.toResult(adwmh.getSchoolBus().string())
         } catch (e: Exception) {
             return AhuResult.Failure(e.toAhuError())
         }

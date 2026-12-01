@@ -30,6 +30,7 @@ class AssistantCapabilitiesTest {
         "get_phone_book",
         "get_course_tasks",
         "get_weather",
+        "query_school_bus",
         "web_search",
         "search_campus_wall",
         "read_campus_topic",

@@ -63,6 +63,10 @@ interface AdwmhApi {
     @GET("/xzxcard/qrcode")
     suspend fun getQrcode(): QRcode
 
+    /** 原始响应体：原数据页要逐字展示接口返回，不在 Retrofit 层反序列化。 */
+    @GET("/schoolbus/all")
+    suspend fun getSchoolBus(): ResponseBody
+
     @GET("/lostfound/campus/all")
     suspend fun getAllcampus(): AllCampus
 

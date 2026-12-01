@@ -5,6 +5,8 @@ import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.data.base.BaseDataSource
 import com.ahu.ahutong.data.crawler.model.adwnh.AllCampus
 import com.ahu.ahutong.data.crawler.model.adwnh.AllLostFoundType
+import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
+import com.ahu.ahutong.data.schoolbus.SchoolBusJson
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundItem
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundPage
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundPublishRequest
@@ -226,6 +228,9 @@ class MockDataSource : BaseDataSource {
             it.discovery.lostFoundTypes
         }
 
+    override suspend fun getSchoolBus(): AhuResult<SchoolBusFeed> =
+        AhuResult.Success(SchoolBusFeed(rawJson = MOCK_SCHOOL_BUS, trips = SchoolBusJson.parseFeed(MOCK_SCHOOL_BUS)?.trips.orEmpty()))
+
     override suspend fun getLostFoundList(
         pageNo: Int,
         pageSize: Int,
@@ -384,3 +389,13 @@ object MockCampusData {
             .filter { buildingIds.isEmpty() || it.building.id in buildingIds }
     }
 }
+
+/** 校车演示数据：照 2026-12-02 接口快照的结构与规模截取 6 条。 */
+private const val MOCK_SCHOOL_BUS = """{"code":10000,"msg":"操作成功！","object":[
+{"routeId":"1","departureCampus":"磬苑","departureTime":"06:55","remark":"线路1：途经龙河","detils":[{"campusName":"江淮","arrivalTime":null}]},
+{"routeId":"2","departureCampus":"磬苑","departureTime":"17:10","remark":"线路5：途经龙河（节假日停开）","detils":[{"campusName":"江淮","arrivalTime":null}]},
+{"routeId":"3","departureCampus":"龙河","departureTime":"07:00","remark":"线路3：途经磬苑","detils":[{"campusName":"金寨路","arrivalTime":null}]},
+{"routeId":"4","departureCampus":"龙河","departureTime":"08:10","remark":"环线1：途经江淮、磬苑（周末、节假日及寒暑假期间停开）","detils":[{"campusName":"金寨路","arrivalTime":null}]},
+{"routeId":"5","departureCampus":"金寨路","departureTime":"11:30","remark":"环线1：途经磬苑、江淮（周末、节假日及寒暑假期间停开）","detils":[{"campusName":"龙河","arrivalTime":null}]},
+{"routeId":"6","departureCampus":"江淮","departureTime":"17:30","remark":"环线4：途经龙河、磬苑（周末、节假日、寒暑假期间停开）","detils":[{"campusName":"金寨路","arrivalTime":null}]}
+]}"""

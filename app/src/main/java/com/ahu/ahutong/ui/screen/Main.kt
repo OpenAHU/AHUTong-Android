@@ -706,6 +706,9 @@ fun Main(
             animatedComposable("attendance_records") {
                 AttendanceScreen(onBack = { navController.popBackStack() })
             }
+            animatedComposable("school_bus") {
+                com.ahu.ahutong.ui.screen.main.schoolbus.SchoolBusScreen(onBack = { navController.popBackStack() })
+            }
             animatedComposable("exam") {
                 Exam(examViewModel = examViewModel, onBack = { navController.popBackStack() })
             }

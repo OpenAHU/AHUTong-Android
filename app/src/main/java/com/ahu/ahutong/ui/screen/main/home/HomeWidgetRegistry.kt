@@ -232,6 +232,14 @@ object HomeWidgetRegistry {
             category = WidgetCategory.CAMPUS
         ),
         HomeWidgetSpec(
+            id = "school_bus",
+            title = "校车",
+            route = "school_bus",
+            iconId = R.drawable.ic_school_bus,
+            tint = Color(0xFFCF4C76),
+            category = WidgetCategory.CAMPUS
+        ),
+        HomeWidgetSpec(
             id = "repository",
             title = "学习资料",
             route = "repository",
