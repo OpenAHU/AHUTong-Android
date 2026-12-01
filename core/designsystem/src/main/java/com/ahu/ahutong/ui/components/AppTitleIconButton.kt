@@ -27,7 +27,7 @@ import com.ahu.ahutong.ui.haptics.rememberHapticAction
  *
  * 收敛自 Grade/Exam/LostFound/PhoneBook/Evaluation/Repository 的 7 份同构拷贝。
  * [icon]（drawableRes）与 [imageVector] 二选一；[loading] 时以进度圈替换图标并禁用点击；
- * 需要完全自定义内容时传 [content] 槽。
+ * 需要完全自定义内容时传 [content] 槽；[containerColor] 覆盖默认的 onSurface 6% 圆底（选中态用）。
  */
 @Composable
 fun AppTitleIconButton(
@@ -39,13 +39,14 @@ fun AppTitleIconButton(
     tint: Color? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
+    containerColor: Color? = null,
     content: (@Composable () -> Unit)? = null
 ) {
     Box(
         modifier = modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+            .background(containerColor ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
         contentAlignment = Alignment.Center
     ) {
         IconButton(onClick = rememberHapticAction(action = onClick), enabled = enabled && !loading) {

@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import androidx.annotation.DrawableRes
+import com.ahu.ahutong.ui.components.AppTitleIconButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -680,21 +684,52 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                XxtSettingSwitchRow(
-                    title = "查看已完成作业",
-                    selected = showDone,
-                    onSelect = viewModel::setShowDone
-                )
-                XxtSettingSwitchRow(
-                    title = "查看无任务点课程",
-                    selected = showEmptyCourses,
-                    onSelect = viewModel::setShowEmptyCourses
-                )
-                XxtSettingSwitchRow(
-                    title = "已完成任务置灰",
-                    selected = doneGray,
-                    onSelect = viewModel::setDoneGray
-                )
+                // 顶部一排状态图标：与课表「更多」抽屉同一套容器与选中态，切换时 toast 提示
+                val context = LocalContext.current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    XxtStateIcon(
+                        icon = R.drawable.ic_success,
+                        selected = showDone,
+                        description = "查看已完成作业"
+                    ) { enabled ->
+                        viewModel.setShowDone(enabled)
+                        Toast.makeText(
+                            context,
+                            if (enabled) "已显示已完成作业" else "已隐藏已完成作业",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    XxtStateIcon(
+                        icon = R.drawable.ic_contrast_view,
+                        selected = showEmptyCourses,
+                        description = "查看无任务点课程"
+                    ) { enabled ->
+                        viewModel.setShowEmptyCourses(enabled)
+                        Toast.makeText(
+                            context,
+                            if (enabled) "已显示无任务点课程" else "已隐藏无任务点课程",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    XxtStateIcon(
+                        icon = R.drawable.ic_contrast_view_circle,
+                        selected = doneGray,
+                        description = "已完成任务置灰"
+                    ) { enabled ->
+                        viewModel.setDoneGray(enabled)
+                        Toast.makeText(
+                            context,
+                            if (enabled) "已完成任务已置灰" else "已完成任务取消置灰",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
                 XxtSettingSwitchRow(
                     title = "全量抓取",
                     description = "开启后每次刷新都会重抓已完成作业的详情，耗时更长",
@@ -723,6 +758,24 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
  * 与课表设置同款开关行：整行可点，开关本体保留原生交互（点按与玻璃主题拖动）。
  * 回调按目标值设置而非翻转，重复触发也只会落在同一个值上。
  */
+/** 抽屉顶部的状态图标钮：选中时主题色图标 + 浅主题色圆底，未选中与普通标题栏按钮一致。 */
+@Composable
+private fun XxtStateIcon(
+    @DrawableRes icon: Int,
+    selected: Boolean,
+    description: String,
+    onToggle: (Boolean) -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    AppTitleIconButton(
+        onClick = { onToggle(!selected) },
+        contentDescription = description,
+        icon = icon,
+        tint = if (selected) primary else null,
+        containerColor = if (selected) primary.copy(alpha = 0.14f) else null
+    )
+}
+
 @Composable
 private fun XxtSettingSwitchRow(
     title: String,

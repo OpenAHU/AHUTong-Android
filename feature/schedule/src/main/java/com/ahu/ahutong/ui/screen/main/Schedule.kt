@@ -13,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import com.ahu.ahutong.ui.haptics.hapticClickable as clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -125,6 +126,7 @@ import com.ahu.ahutong.ui.components.AppToggle
 import com.ahu.ahutong.ui.components.AppSelectField
 import com.ahu.ahutong.ui.components.AppSelectOption
 import com.ahu.ahutong.ui.components.AppModalBottomSheet
+import com.ahu.ahutong.ui.components.AppTitleIconButton
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
 import com.ahu.ahutong.ui.components.GlassBackdropContainer
@@ -369,6 +371,7 @@ fun Schedule(
     // 周末列开关（持久化，默认开）：关闭后剩余列自动均分宽度。
     var showSaturday by remember { mutableStateOf(ScheduleUiPrefs.isSaturdayVisible()) }
     var showSunday by remember { mutableStateOf(ScheduleUiPrefs.isSundayVisible()) }
+    var showSectionEndTime by remember { mutableStateOf(ScheduleUiPrefs.isSectionEndTimeVisible()) }
     val visibleWeekdays = remember(showSaturday, showSunday) {
         scheduleVisibleWeekdays(showSaturday, showSunday)
     }
@@ -830,7 +833,8 @@ fun Schedule(
                     currentWeekday = currentWeekday,
                     isInSemester = scheduleConfig?.isInSemester == true,
                     isSemesterPreview = isSemesterPreview,
-                    timetable = sectionTimetable
+                    timetable = sectionTimetable,
+                    showEndTime = showSectionEndTime
                 )
                 // courses
                 if (!renderCourseCards) {
@@ -1094,6 +1098,10 @@ fun Schedule(
             )
         }
     }
+    val openSharePage: () -> Unit = {
+        isSettingsVisible = false
+        onOpenScheduleShare()
+    }
     if (isSettingsVisible) {
         ScheduleSettingsDialog(
             isOverviewSchedule = isOverviewSchedule,
@@ -1125,24 +1133,18 @@ fun Schedule(
                 )
             },
             showSemesterBrowser = !isGraduate,
+            onExportImage = if (isSemesterPreview) null else ::exportScheduleImage,
+            showSectionEndTime = showSectionEndTime,
+            onShowSectionEndTimeChange = { enabled ->
+                showSectionEndTime = enabled
+                ScheduleUiPrefs.setSectionEndTimeVisible(enabled)
+            },
+            onOpenShare = if (isSemesterPreview || isGraduate) {
+                null
+            } else {
+                openSharePage
+            },
             extraSettings = {
-                if (!isSemesterPreview) {
-                    ScheduleSettingEntryRow(
-                        title = "保存课表图片",
-                        value = "保存",
-                        onClick = ::exportScheduleImage
-                    )
-                    if (!isGraduate) {
-                        ScheduleSettingEntryRow(
-                            title = "共享课表",
-                            value = "分享",
-                            onClick = {
-                                isSettingsVisible = false
-                                onOpenScheduleShare()
-                            }
-                        )
-                    }
-                }
                 if (!isGraduate) {
                     if (isSemesterPreview) {
                         Text(
@@ -1383,9 +1385,9 @@ private fun BoxScope.ScheduleGridLabels(
     currentWeekday: Int,
     isInSemester: Boolean,
     isSemesterPreview: Boolean,
-    timetable: Map<Int, String>
+    timetable: Map<Int, String>,
+    showEndTime: Boolean = false
 ) {
-    val radiant = isRadiantUi
     val textMeasurer = rememberTextMeasurer()
     val contentColor = LocalContentColor.current
     val secondaryColor = 50.n1 withNight 80.n1
@@ -1397,18 +1399,13 @@ private fun BoxScope.ScheduleGridLabels(
     val adjustedBadgeContent = MaterialTheme.colorScheme.onTertiaryContainer
     val dayStyle = MaterialTheme.typography.labelLarge
     val secondaryStyle = MaterialTheme.typography.labelSmall
-    val dayNames = remember(radiant, visibleWeekdays) {
-        val names = if (radiant) {
-            listOf("一", "二", "三", "四", "五", "六", "日")
-        } else {
-            listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-        }
+    // 全主题同一种表头排法：短星期、只画"日"，月份画在左侧节次栏顶部
+    val dayNames = remember(visibleWeekdays) {
+        val names = listOf("一", "二", "三", "四", "五", "六", "日")
         visibleWeekdays.map { names[it - 1] }
     }
     val timeLabels = remember {
-        ScheduleSectionTimes.timetable.map { (index, time) ->
-            index.toString() to time.substringBefore("-")
-        }
+        ScheduleSectionTimes.timetable.map { (index, time) -> index.toString() to time }
     }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1430,7 +1427,7 @@ private fun BoxScope.ScheduleGridLabels(
         val spacingPx = CourseCardSpec.cellSpacing.toPx()
         val cornerRadius = CornerRadius(8.dp.toPx())
 
-        if (radiant && weekDates.firstOrNull()?.isNotBlank() == true) {
+        if (weekDates.firstOrNull()?.isNotBlank() == true) {
             val month = weekDates.first().substringBefore("-").trimStart('0')
             drawCentered(
                 text = month,
@@ -1467,7 +1464,7 @@ private fun BoxScope.ScheduleGridLabels(
                 center = Offset(centerX, mainRowHeightPx * 0.34f)
             )
             drawCentered(
-                text = if (radiant) date.substringAfter("-").trimStart('0') else date,
+                text = date.substringAfter("-").trimStart('0'),
                 style = secondaryStyle.copy(color = dateColor),
                 center = Offset(centerX, mainRowHeightPx * 0.70f)
             )
@@ -1501,16 +1498,31 @@ private fun BoxScope.ScheduleGridLabels(
         timeLabels.forEachIndexed { itemIndex, (section, time) ->
             val top = mainRowHeightPx + (cellHeightPx + spacingPx) * itemIndex + spacingPx
             val centerX = mainColumnWidthPx / 2f
+            val timeStyle = TextStyle(fontSize = 9.sp).copy(color = secondaryColor)
+            // 开了结束时间：节次号上移，开始/结束时间叠两行；没开保持原来的节次 + 开始时间
+            val sectionY: Float
+            val startTimeY: Float
+            if (showEndTime) {
+                sectionY = 0.26f
+                startTimeY = 0.56f
+                drawCentered(
+                    text = time.substringAfter("-", ""),
+                    style = timeStyle,
+                    center = Offset(centerX, top + cellHeightPx * 0.82f)
+                )
+            } else {
+                sectionY = 0.34f
+                startTimeY = 0.70f
+            }
             drawCentered(
                 text = section,
                 style = dayStyle.copy(color = contentColor),
-                center = Offset(centerX, top + cellHeightPx * 0.34f)
+                center = Offset(centerX, top + cellHeightPx * sectionY)
             )
             drawCentered(
-                text = time,
-                style = (if (radiant) TextStyle(fontSize = 9.sp) else secondaryStyle)
-                    .copy(color = secondaryColor),
-                center = Offset(centerX, top + cellHeightPx * 0.70f)
+                text = time.substringBefore("-"),
+                style = timeStyle,
+                center = Offset(centerX, top + cellHeightPx * startTimeY)
             )
         }
     }
@@ -1566,6 +1578,10 @@ private fun ScheduleSettingsDialog(
         onSemesterChange: (String) -> Unit,
         onDismiss: () -> Unit,
         showSemesterBrowser: Boolean = true,
+        showSectionEndTime: Boolean = false,
+        onShowSectionEndTimeChange: (Boolean) -> Unit = {},
+        onExportImage: (() -> Unit)? = null,
+        onOpenShare: (() -> Unit)? = null,
         extraSettings: @Composable () -> Unit = {}
     ) {
         val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.8f
@@ -1581,30 +1597,53 @@ private fun ScheduleSettingsDialog(
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                // 顶部一排：两个动作 + 三个状态开关（六/日/总），选中态用主题色字与浅主题色圆底
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    onExportImage?.let {
+                        AppTitleIconButton(
+                            onClick = it,
+                            contentDescription = "保存课表图片",
+                            icon = com.ahu.ahutong.feature.schedule.R.drawable.ic_down_picture
+                        )
+                    }
+                    onOpenShare?.let {
+                        AppTitleIconButton(
+                            onClick = it,
+                            contentDescription = "共享课表",
+                            icon = com.ahu.ahutong.feature.schedule.R.drawable.ic_share_three
+                        )
+                    }
+                    ScheduleStateIcon(
+                        icon = com.ahu.ahutong.feature.schedule.R.drawable.ic_go_end_down,
+                        selected = showSectionEndTime,
+                        description = "显示结束时间"
+                    ) {
+                        onShowSectionEndTimeChange(!showSectionEndTime)
+                    }
+                    // 动作在左，周六/周日/总览三个状态靠右
+                    Spacer(Modifier.weight(1f))
+                    ScheduleStateGlyph(text = "六", selected = showSaturday, description = "显示周六") {
+                        onShowSaturdayChange(!showSaturday)
+                    }
+                    ScheduleStateGlyph(text = "日", selected = showSunday, description = "显示周日") {
+                        onShowSundayChange(!showSunday)
+                    }
+                    ScheduleStateGlyph(text = "总", selected = isOverviewSchedule, description = "总览课表") {
+                        onOverviewChange(!isOverviewSchedule)
+                    }
+                }
                 extraSettings()
-                ScheduleSettingRow(
-                    title = "显示周六",
-                    description = "关闭后隐藏周六课程，剩余天自动均分宽度",
-                    selected = showSaturday,
-                    onSelect = onShowSaturdayChange
-                )
-                ScheduleSettingRow(
-                    title = "显示周日",
-                    description = "关闭后隐藏周日课程，剩余天自动均分宽度",
-                    selected = showSunday,
-                    onSelect = onShowSundayChange
-                )
                 ScheduleSettingRow(
                     title = "显示当前时间线",
                     description = "在课表上标记现在的时间，直观显示当前课程进度",
                     selected = showNowTimeline,
                     onSelect = onShowNowTimelineChange
-                )
-                ScheduleSettingRow(
-                    title = "总览课表",
-                    description = "显示全部周次的课程，重叠课程会平分同一块时间区域",
-                    selected = isOverviewSchedule,
-                    onSelect = onOverviewChange
                 )
                 if (showSemesterBrowser) {
                     AppSelectField(
@@ -1644,6 +1683,47 @@ private fun ScheduleSettingsDialog(
         }
     }
 
+
+    /** 抽屉顶部的状态图标钮：与 [ScheduleStateGlyph] 同一套选中态。 */
+    @Composable
+    private fun ScheduleStateIcon(
+        @DrawableRes icon: Int,
+        selected: Boolean,
+        description: String,
+        onClick: () -> Unit
+    ) {
+        val primary = MaterialTheme.colorScheme.primary
+        AppTitleIconButton(
+            onClick = onClick,
+            contentDescription = description,
+            icon = icon,
+            tint = if (selected) primary else null,
+            containerColor = if (selected) primary.copy(alpha = 0.14f) else null
+        )
+    }
+
+    /** 抽屉顶部的状态字钮：选中时主题色字 + 浅主题色圆底，未选中与普通标题栏按钮一致。 */
+    @Composable
+    private fun ScheduleStateGlyph(
+        text: String,
+        selected: Boolean,
+        description: String,
+        onClick: () -> Unit
+    ) {
+        val primary = MaterialTheme.colorScheme.primary
+        AppTitleIconButton(
+            onClick = onClick,
+            contentDescription = description,
+            containerColor = if (selected) primary.copy(alpha = 0.14f) else null
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) primary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
 
     @Composable
     private fun ScheduleSettingRow(

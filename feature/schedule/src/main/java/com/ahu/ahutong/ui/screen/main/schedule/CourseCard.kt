@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahu.ahutong.data.schedule.ScheduleSectionTimes
 import com.ahu.ahutong.data.model.Course
-import com.ahu.ahutong.ui.components.isRadiantUi
 import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import com.kyant.monet.LocalTonalPalettes
 import com.kyant.monet.PaletteStyle
@@ -74,32 +73,29 @@ fun CourseCard(
     CompositionLocalProvider(
         LocalTonalPalettes provides tonalPalettes
     ) {
-        val nameMaxLines = if (isRadiantUi) {
-            val density = LocalDensity.current
-            val textMeasurer = rememberTextMeasurer()
-            remember(course.name, course.length, capsuleText, cellWidth, cellHeight, density) {
-                val capsuleLayout = textMeasurer.measure(
-                    text = capsuleText,
-                    style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 2,
-                    constraints = Constraints(
-                        maxWidth = with(density) { (cellWidth - 12.dp).roundToPx() }
-                    )
+        // 全主题同一种卡片文字：课程名 12sp 粗体，行数按胶囊占位后的剩余高度实测算
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val nameMaxLines = remember(course.name, course.length, capsuleText, cellWidth, cellHeight, density) {
+            val capsuleLayout = textMeasurer.measure(
+                text = capsuleText,
+                style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 2,
+                constraints = Constraints(
+                    maxWidth = with(density) { (cellWidth - 12.dp).roundToPx() }
                 )
-                val nameLineHeight = textMeasurer.measure(
-                    text = "口",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                ).size.height.coerceAtLeast(1)
-                val cardHeight = with(density) {
-                    (cellHeight * course.length +
-                        CourseCardSpec.cellSpacing * (course.length - 1)).roundToPx()
-                }
-                val reservedHeight = capsuleLayout.size.height + with(density) { 20.dp.roundToPx() }
-                ((cardHeight - reservedHeight) / nameLineHeight).coerceIn(1, 8)
+            )
+            val nameLineHeight = textMeasurer.measure(
+                text = "口",
+                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            ).size.height.coerceAtLeast(1)
+            val cardHeight = with(density) {
+                (cellHeight * course.length +
+                    CourseCardSpec.cellSpacing * (course.length - 1)).roundToPx()
             }
-        } else {
-            3
+            val reservedHeight = capsuleLayout.size.height + with(density) { 20.dp.roundToPx() }
+            ((cardHeight - reservedHeight) / nameLineHeight).coerceIn(1, 8)
         }
         Box(
             modifier = with(CourseCardSpec) {
@@ -133,11 +129,7 @@ fun CourseCard(
                 fontWeight = FontWeight.Bold,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = nameMaxLines,
-                style = if (isRadiantUi) {
-                    TextStyle(fontSize = 12.sp)
-                } else {
-                    MaterialTheme.typography.labelMedium
-                }
+                style = TextStyle(fontSize = 12.sp)
             )
 
 
@@ -161,7 +153,7 @@ fun CourseCard(
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 2,
                 style = TextStyle(
-                    fontSize = if (isRadiantUi) 9.sp else 11.sp,
+                    fontSize = 9.sp,
                     color = 10.n1 withNight 90.n1,
                     fontWeight = FontWeight.Bold
                 )

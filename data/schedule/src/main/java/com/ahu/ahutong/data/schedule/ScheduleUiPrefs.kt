@@ -17,6 +17,7 @@ object ScheduleUiPrefs {
     private const val KEY_SHOW_SUNDAY = "show_sunday"
     private const val KEY_HIDE_WEEKENDS = "hide_weekends"
     private const val KEY_CALENDAR_SYNC = "calendar_sync"
+    private const val KEY_SHOW_SECTION_END_TIME = "show_section_end_time"
 
     private val prefs
         get() = AppEnvironmentHolder.context().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -32,6 +33,13 @@ object ScheduleUiPrefs {
 
     fun setCalendarSyncEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CALENDAR_SYNC, enabled).apply()
+    }
+
+    /** 节次栏是否同时显示每节的结束时间（默认关：只画开始时间）。 */
+    fun isSectionEndTimeVisible(): Boolean = prefs.getBoolean(KEY_SHOW_SECTION_END_TIME, false)
+
+    fun setSectionEndTimeVisible(visible: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_SECTION_END_TIME, visible).apply()
     }
 
     /**
