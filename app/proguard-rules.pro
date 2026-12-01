@@ -320,6 +320,9 @@
 -keep class com.ahu.ahutong.data.schedule.SharedSchedule { *; }
 -keep class com.ahu.ahutong.data.schedule.SharedScheduleState { *; }
 -keep class com.ahu.ahutong.data.schedule.ScheduleShareFetched { *; }
+# 创建接口的响应体只出现在 Response<ScheduleShareCreated> 泛型里，R8 会把它当死类整体删除
+# （2026-12-02 release 实测：usage.txt 列为 removed、APK 内 0 引用，生成分享码恒失败）。
+-keep class com.ahu.ahutong.data.schedule.ScheduleShareCreated { *; }
 
 # Payment view models contain a small number of file-local wire DTOs. Keep only the DTO naming
 # families rather than the ViewModels themselves, so R8 can still optimize the screen logic while
