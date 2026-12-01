@@ -32,6 +32,7 @@ object AssistantCapabilities {
         GetNoticesCapability(),
         SearchCampusWallCapability(),
         ReadCampusTopicCapability(),
+        QueryExpressPickupsCapability(),
         GetMailCapability(),
         GetPhoneBookCapability(),
         GetAssignmentsCapability(),

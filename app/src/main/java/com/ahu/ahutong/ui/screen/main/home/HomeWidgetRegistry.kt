@@ -168,6 +168,14 @@ object HomeWidgetRegistry {
             category = WidgetCategory.CAMPUS
         ),
         HomeWidgetSpec(
+            id = "express_pickup",
+            title = "快递取件码",
+            route = "express_pickup",
+            iconId = R.drawable.ic_express_pickup,
+            tint = Color.Unspecified,
+            category = WidgetCategory.CAMPUS
+        ),
+        HomeWidgetSpec(
             id = "canteen_ranking",
             title = "必吃榜",
             route = "canteen_ranking",

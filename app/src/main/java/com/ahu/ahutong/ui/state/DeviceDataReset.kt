@@ -5,6 +5,7 @@ import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.dao.AHUCache
+import com.ahu.ahutong.data.express.ExpressStore
 import com.ahu.ahutong.data.notice.CampusNoticeRepository
 import com.ahu.ahutong.data.session.AhuSession
 import com.ahu.ahutong.data.update.ApkUpdateSkipStore
@@ -59,6 +60,7 @@ class DeviceDataReset @Inject constructor(
         chaoxingSession.clearSession()
         Store.clearAll(context)
         PersistentCookieJar.clearPersisted(context)
+        ExpressStore.clearAll()
         AHUCache.clearAll()
         RustSDK.initSafe("")
         CookieManager.cookieJar.clear()

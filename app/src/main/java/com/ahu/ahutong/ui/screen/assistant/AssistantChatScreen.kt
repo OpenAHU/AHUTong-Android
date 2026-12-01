@@ -1297,6 +1297,7 @@ private fun routeLabel(route: String): String = when (route) {
     "campus_notices" -> "打开通知"
     "lost_found" -> "打开失物招领"
     "canteen_ranking" -> "打开必吃榜"
+    "express_pickup" -> "打开快递取件码"
     "phone_book" -> "打开电话本"
     "student_mail" -> "打开邮箱"
     "billing" -> "打开账单"

@@ -33,6 +33,7 @@ class AssistantCapabilitiesTest {
         "web_search",
         "search_campus_wall",
         "read_campus_topic",
+        "query_express_pickups",
     )
 
     private val expectedActionIds = setOf("add_calendar_event")

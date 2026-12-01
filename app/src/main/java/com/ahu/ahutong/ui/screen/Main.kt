@@ -68,6 +68,7 @@ import com.ahu.ahutong.ui.screen.main.Billing
 import com.ahu.ahutong.ui.screen.canteen.CanteenFootprintScreen
 import com.ahu.ahutong.ui.screen.canteen.CanteenRankingScreen
 import com.ahu.ahutong.ui.screen.laundry.LaundryScreen
+import com.ahu.ahutong.ui.screen.main.express.ExpressScreen
 import com.ahu.ahutong.ui.screen.attendance.AttendanceScreen
 import com.ahu.ahutong.ui.screen.main.BillingStats
 import com.ahu.ahutong.ui.screen.main.CardBalanceDeposit
@@ -1107,6 +1108,13 @@ fun Main(
                 CanteenRankingScreen(
                     onBack = { navController.popBackStack() },
                     onOpenFootprint = { navController.navigate("canteen_footprint") }
+                )
+            }
+            animatedComposable("express_pickup") {
+                ExpressScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenIdentityCode = { navController.navigate("identity_code") },
+                    onOpenPddIdentityCode = { navController.navigate("pdd_identity_code") }
                 )
             }
 
