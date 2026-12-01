@@ -29,8 +29,11 @@ object RainClassroomWeb {
     const val LOGGED_IN_PATH = "/v2/web/index"
     const val START_URL = "$BASE_URL$LOGGED_IN_PATH"
 
-    /** 网页版是 PC 排版，WebView 与接口请求用同一个桌面 UA，会话两侧一致。 */
+    /** 没有会话时直接进登录页，省得先闪一下网页版应用壳。 */
+    const val LOGIN_URL = "$BASE_URL/web"
+
+    /** 网页版与接口共用同一个手机 UA，会话两侧一致。 */
     const val UA =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/126.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/126.0.0.0 Mobile Safari/537.36"
 }

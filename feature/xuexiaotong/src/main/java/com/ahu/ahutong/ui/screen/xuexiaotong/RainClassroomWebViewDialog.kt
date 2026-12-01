@@ -11,12 +11,15 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
@@ -46,12 +49,13 @@ import com.ahu.ahutong.ui.components.AppButtonVariant
 import com.ahu.ahutong.ui.components.AppCircularProgressIndicator
 import com.ahu.ahutong.ui.haptics.HapticDialog as Dialog
 import com.ahu.ahutong.ui.haptics.HapticIconButton as IconButton
+import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import kotlinx.coroutines.delay
 
 /**
  * 长江雨课堂网页版（全屏弹窗）。
  *
- * 登录完全交给网页：这里不代填、不注入接口，只读 WebView 自己的 Cookie。
+ * 登录完全交给网页：这里不点击、不滚动、不注入脚本、不代填，只读 WebView 自己的 Cookie。
  * [onLoggedIn] 非空时是「登录并同步」：页面停在已登录首页且 Cookie 带会话即自动收尾；
  * 为空时只是打开雨课堂看作业。
  */
@@ -70,9 +74,13 @@ fun RainClassroomWebViewDialog(
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // 站点按手机 UA 提供移动端布局
             settings.userAgentString = RainClassroomWeb.UA
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                     loading = true
@@ -80,12 +88,6 @@ fun RainClassroomWebViewDialog(
 
                 override fun onPageFinished(view: WebView, url: String) {
                     loading = false
-                    if (url.contains(LOGIN_PAGE_MARKER)) {
-                        view.evaluateJavascript(LOGIN_LAYOUT_FIX_JS, null)
-                    } else if (onLoggedIn == null) {
-                        // 网页版是 PC 排版：按桌面宽度排，再整页缩放到屏宽，可双指放大
-                        view.evaluateJavascript(BROWSE_VIEWPORT_JS, null)
-                    }
                 }
 
                 override fun onReceivedError(
@@ -111,7 +113,19 @@ fun RainClassroomWebViewDialog(
                     return true
                 }
             }
-            loadUrl(RainClassroomWeb.START_URL)
+            // 登录页把卡片位置锁死在「加载时的视口高度」上，直接放进 WebView 会被它算歪。
+            // 这里用一个自己的壳页面承接：iframe 尺寸固定（950×900），页面按这个尺寸排版，
+            // 壳页面用 CSS 把 iframe 左移，让登录卡片正好落在屏幕中央；站点锁不住外壳。
+            val iframeSrc =
+                if (yuketangSessionCookie() != null) RainClassroomWeb.START_URL
+                else RainClassroomWeb.LOGIN_URL
+            loadDataWithBaseURL(
+                RainClassroomWeb.BASE_URL + "/",
+                wrapperHtml(iframeSrc),
+                "text/html",
+                "utf-8",
+                null
+            )
         }
     }
 
@@ -119,27 +133,18 @@ fun RainClassroomWebViewDialog(
         onDispose { webView.destroy() }
     }
 
-    fun sessionCookie(): String? =
-        CookieManager.getInstance().getCookie(RainClassroomWeb.BASE_URL)
-            ?.takeIf { it.contains("sessionid=") }
+    fun sessionCookie(): String? = yuketangSessionCookie()
 
-    // 登录成功后网页版会跳到首页。页面先在首页停留一小会儿再取 Cookie：
-    // 过期会话同样会先落到首页、随即被网页自己带回登录页。
+    // 登录成功后会话 Cookie 会新增/变化。壳页面里拿不到 iframe 的地址，以 Cookie 变化为准。
     if (onLoggedIn != null) {
         LaunchedEffect(Unit) {
-            var settledSince = 0L
+            val initial = sessionCookie()
             while (!captured) {
-                if (webView.url.orEmpty().contains(RainClassroomWeb.LOGGED_IN_PATH)) {
-                    val now = SystemClock.elapsedRealtime()
-                    if (settledSince == 0L) settledSince = now
-                    val cookie = sessionCookie()
-                    if (now - settledSince >= SETTLE_MILLIS && cookie != null) {
-                        captured = true
-                        onLoggedIn(cookie)
-                        break
-                    }
-                } else {
-                    settledSince = 0L
+                val cookie = sessionCookie()
+                if (cookie != null && cookie != initial) {
+                    captured = true
+                    onLoggedIn(cookie)
+                    break
                 }
                 delay(POLL_MILLIS)
             }
@@ -148,20 +153,47 @@ fun RainClassroomWebViewDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        // 键盘弹出时压缩网页视口，登录按钮才不会被键盘盖住
+        // 键盘弹出时压缩网页视口
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window) {
             window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             onDispose { }
         }
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            // 登录卡片纵向锁死在页面里，页面需要整屏高度：
+            // WebView 占满全屏，标题栏改成悬浮条，不再压缩页面高度
+            when {
+                pageError -> WebViewNotice(
+                    message = "页面加载失败，请检查网络后重试",
+                    onDismiss = onDismiss
+                )
+                else -> AndroidView(
+                    factory = { webView },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                shape = SmoothRoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -195,26 +227,33 @@ fun RainClassroomWebViewDialog(
                         Icon(Icons.Outlined.Close, contentDescription = "关闭")
                     }
                 }
-                when {
-                    pageError -> WebViewNotice(
-                        message = "页面加载失败，请检查网络后重试",
-                        onDismiss = onDismiss
-                    )
-                    else -> AndroidView(
-                        factory = { webView },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
             }
         }
     }
 }
 
-private const val LOGIN_PAGE_MARKER = "changjiang.yuketang.cn/web"
-private const val SETTLE_MILLIS = 1_500L
 private const val POLL_MILLIS = 600L
+
+/** 壳页面：固定尺寸的 iframe + CSS 平移，让登录卡片正好居中。 */
+private fun wrapperHtml(iframeSrc: String): String = """
+<!doctype html><html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+html,body{margin:0;padding:0;overflow:hidden;background:#fff}
+iframe{border:0;display:block;width:${WRAP_WIDTH}px;height:${WRAP_HEIGHT}px;
+margin-left:calc(50vw - ${WRAP_WIDTH / 2}px)}
+</style></head><body>
+<iframe src="$iframeSrc"></iframe>
+</body></html>
+""".trimIndent()
+
+private const val WRAP_WIDTH = 950
+private const val WRAP_HEIGHT = 900
+
+/** WebView 自己 Cookie 罐里的雨课堂会话（HttpOnly 也读得到）。 */
+private fun yuketangSessionCookie(): String? =
+    CookieManager.getInstance().getCookie(RainClassroomWeb.BASE_URL)
+        ?.takeIf { it.contains("sessionid=") }
 
 private val ALLOWED_HOST_SUFFIXES = listOf(
     "yuketang.cn",
@@ -223,31 +262,6 @@ private val ALLOWED_HOST_SUFFIXES = listOf(
     "qq.com",
     "hcaptcha.com"
 )
-
-/** 登录页按 950px 定宽排版，手机上一半在屏外：容器改成屏宽，并直接切到账号登录。 */
-private const val LOGIN_LAYOUT_FIX_JS = """
-(function(){
-  if(document.getElementById('ahutong-ykt-fit'))return;
-  var s=document.createElement('style');s.id='ahutong-ykt-fit';
-  s.textContent='.wrapper-inner{width:100% !important;min-width:0 !important;}' +
-    '.login-box,.agreement-box{max-width:94% !important;}.download-entry{display:none !important;}';
-  document.head.appendChild(s);
-  var n=0;
-  var t=setInterval(function(){
-    var a=document.querySelector('.account-box');
-    var f=document.querySelector('.changeImg');
-    if((a&&a.getBoundingClientRect().height>0)||!f||++n>20){clearInterval(t);return;}
-    f.click();
-  },300);
-})()
-"""
-
-private const val BROWSE_VIEWPORT_JS = """
-(function(){
-  var m=document.querySelector('meta[name=viewport]');
-  if(m){m.setAttribute('content','width=1200, user-scalable=yes');}
-})()
-"""
 
 @Composable
 private fun WebViewNotice(message: String, onDismiss: () -> Unit) {
