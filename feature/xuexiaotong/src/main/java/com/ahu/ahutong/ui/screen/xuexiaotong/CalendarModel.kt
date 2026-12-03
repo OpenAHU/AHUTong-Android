@@ -31,6 +31,21 @@ data class MonthModel(
     val noWorks: Boolean
 )
 
+/** 作业列表的分组顺序即展示顺序；已完成的永远在最后。 */
+enum class HomeworkBucket(val label: String) {
+    OVERDUE("逾期"),
+    TODAY("今天"),
+    WEEK("本周"),
+    LATER("更晚"),
+    NO_DEADLINE("无截止时间"),
+    DONE("已完成")
+}
+
+data class HomeworkGroup(
+    val bucket: HomeworkBucket,
+    val items: List<Work>
+)
+
 object CalendarModel {
 
     private const val DAY_MS = 86400000L
@@ -193,10 +208,95 @@ object CalendarModel {
         return MonthModel(rows, !hasAnyBlock)
     }
 
-    private fun startOfDay(ts: Long): Long {
-        val c = Calendar.getInstance().apply { timeInMillis = ts }
-        c.set(Calendar.HOUR_OF_DAY, 0); c.clear(Calendar.MINUTE); c.clear(Calendar.SECOND); c.clear(Calendar.MILLISECOND)
-        return c.timeInMillis
+    /**
+     * 单日条目：与 [buildMonth] 同一过滤口径（跨天任务按天铺开、未完成过滤一致）；
+     * 自建日程按月视图同样的方式适配成 Work（workId 前缀 event_）。
+     */
+    fun buildDay(
+        ts: Long,
+        works: List<Work>,
+        customEvents: List<CustomEvent>,
+        showDone: Boolean = true
+    ): List<Work> {
+        val dayStart = startOfDay(ts)
+        val filtered = if (showDone) works else works.filter { !it.isDone }
+        val result = mutableListOf<Work>()
+        filtered.forEach { w ->
+            val ws = w.startTs ?: return@forEach
+            val we = w.endTs ?: return@forEach
+            val s = maxOf(startOfDay(ws), dayStart)
+            val e = minOf(startOfDay(we), dayStart)
+            if (s > e) return@forEach
+            result += w
+        }
+        customEvents.forEach { ev ->
+            val st = if (ev.startTs > 0) ev.startTs else (parseDateTs(ev.startDate) ?: return@forEach)
+            val et = if (ev.endTs > 0) ev.endTs else (parseDateTs(ev.endDate) ?: st)
+            val s = maxOf(startOfDay(st), dayStart)
+            val e = minOf(startOfDay(et), dayStart)
+            if (s > e) return@forEach
+            result += Work(
+                workId = "event_${ev.id}",
+                courseId = "",
+                courseName = "自定义日程",
+                title = ev.title,
+                status = if (ev.done) "已完成" else "未完成",
+                startTs = st,
+                endTs = et,
+                colorBg = ev.colorBg,
+                colorText = ev.colorText
+            )
+        }
+        return result.sortedWith(compareBy({ it.startTs ?: Long.MAX_VALUE }, { it.title }))
+    }
+
+    /**
+     * 纯作业列表的分组：未完成的按截止时间落到 逾期 / 今天 / 本周（到本周日）/ 更晚，
+     * 已完成的无论截止时间一律放最后一组；没有截止时间的归入无截止时间。
+     */
+    fun buildHomework(
+        works: List<Work>,
+        showDone: Boolean = true,
+        now: Long = System.currentTimeMillis()
+    ): List<HomeworkGroup> {
+        val todayStart = startOfDay(now)
+        val tomorrowStart = startOfDayCalendar(now).apply { add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+        val weekEnd = startOfDayCalendar(now).apply {
+            val dow = get(Calendar.DAY_OF_WEEK)
+            add(Calendar.DAY_OF_MONTH, if (dow == Calendar.SUNDAY) 1 else Calendar.SATURDAY - dow + 2)
+        }.timeInMillis
+
+        val grouped = linkedMapOf<HomeworkBucket, MutableList<Work>>()
+        works.forEach { w ->
+            if (w.isDone && !showDone) return@forEach
+            val end = w.endTs
+            val bucket = when {
+                w.isDone -> HomeworkBucket.DONE
+                end == null -> HomeworkBucket.NO_DEADLINE
+                end < todayStart -> HomeworkBucket.OVERDUE
+                end < tomorrowStart -> HomeworkBucket.TODAY
+                end < weekEnd -> HomeworkBucket.WEEK
+                else -> HomeworkBucket.LATER
+            }
+            grouped.getOrPut(bucket) { mutableListOf() } += w
+        }
+
+        return HomeworkBucket.entries.mapNotNull { bucket ->
+            val list = grouped[bucket] ?: return@mapNotNull null
+            val sorted = if (bucket == HomeworkBucket.DONE) {
+                list.sortedWith(compareByDescending<Work> { it.endTs ?: 0L }.thenBy { it.title })
+            } else {
+                list.sortedWith(compareBy<Work>({ it.endTs ?: Long.MAX_VALUE }, { it.title }))
+            }
+            HomeworkGroup(bucket, sorted)
+        }
+    }
+
+    fun startOfDay(ts: Long): Long = startOfDayCalendar(ts).timeInMillis
+
+    private fun startOfDayCalendar(ts: Long): Calendar = Calendar.getInstance().apply {
+        timeInMillis = ts
+        set(Calendar.HOUR_OF_DAY, 0); clear(Calendar.MINUTE); clear(Calendar.SECOND); clear(Calendar.MILLISECOND)
     }
 
     private fun parseDateTs(date: String): Long? {

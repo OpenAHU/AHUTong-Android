@@ -167,6 +167,9 @@ object Store : ChaoxingReminderStore {
     fun getShowDone(): Boolean = sp.getBoolean("cx_show_done", true)
     fun saveShowDone(v: Boolean) = putBool("cx_show_done", v)
 
+    fun getScheduleView(): String = getString("cx_schedule_view", "month")
+    fun saveScheduleView(v: String) = putString("cx_schedule_view", v)
+
     fun getDoneGray(): Boolean = sp.getBoolean("cx_done_gray", true)
     fun saveDoneGray(v: Boolean) = putBool("cx_done_gray", v)
 

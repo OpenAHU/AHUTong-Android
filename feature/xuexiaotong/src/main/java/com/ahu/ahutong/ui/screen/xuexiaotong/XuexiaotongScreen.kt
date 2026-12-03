@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import androidx.annotation.DrawableRes
@@ -38,12 +39,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import com.ahu.ahutong.ui.haptics.HapticIconButton as IconButton
+import com.ahu.ahutong.ui.haptics.HapticTextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,6 +92,7 @@ import com.ahu.ahutong.ui.components.LocalIsLiquidGlassEnabled
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
 import com.ahu.ahutong.ui.components.AppDialogActionStyle
+import com.ahu.ahutong.ui.components.AppFilterChip
 import com.ahu.ahutong.ui.components.LocalAppUiTheme
 import com.ahu.ahutong.ui.components.isRadiantUi
 import com.ahu.ahutong.ui.components.LocalGlassEffectsReduced
@@ -130,6 +136,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
     val doneGray by viewModel.doneGray.collectAsState()
     val showEmptyCourses by viewModel.showEmptyCourses.collectAsState()
     val fullSyncEnabled by viewModel.fullSyncEnabled.collectAsState()
+    val scheduleView by viewModel.scheduleView.collectAsState()
 
     // 未登录也可直接使用日历（自建日程本地可用），仅登录/同步需进独立登录页
     var showLogin by remember { mutableStateOf(false) }
@@ -210,6 +217,54 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
     var year by remember { mutableIntStateOf(today.get(Calendar.YEAR)) }
     var month by remember { mutableIntStateOf(today.get(Calendar.MONTH) + 1) }
 
+    // 日视图锚点默认今天；导览演示固定月视图（导览目标挂在月网格的作业块上）
+    var dayTs by remember { mutableStateOf(today.timeInMillis) }
+    val view = if (tourDemo) ScheduleView.MONTH else scheduleView
+    val viewCal = remember(dayTs) { Calendar.getInstance().apply { timeInMillis = dayTs } }
+    // 年月 / 日期已经写在卡片页头里，标题栏只标明当前视图
+    val scheduleTitle = when {
+        tab != XuexiaotongSubTab.SCHEDULE -> "课程任务"
+        view == ScheduleView.HOMEWORK -> "作业列表"
+        view == ScheduleView.DAY -> "日视图"
+        else -> "月视图"
+    }
+    val onSelectView: (ScheduleView) -> Unit = { target ->
+        if (target != view) {
+            viewModel.setScheduleView(target)
+            when (target) {
+                ScheduleView.DAY -> {
+                    // 从月视图切过来：落在当前显示的月份（当月取今天，否则取 1 号）
+                    val now = Calendar.getInstance()
+                    val showingCurrentMonth =
+                        now.get(Calendar.YEAR) == year && now.get(Calendar.MONTH) + 1 == month
+                    dayTs = if (showingCurrentMonth) now.timeInMillis
+                    else Calendar.getInstance().apply {
+                        set(year, month - 1, 1, 12, 0, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                }
+                ScheduleView.MONTH -> {
+                    // 回到月视图时显示日视图所在的月份
+                    year = viewCal.get(Calendar.YEAR)
+                    month = viewCal.get(Calendar.MONTH) + 1
+                }
+                ScheduleView.HOMEWORK -> Unit
+            }
+        }
+    }
+    val onChangeDay: (Int) -> Unit = { delta ->
+        dayTs = Calendar.getInstance().apply {
+            timeInMillis = dayTs
+            add(Calendar.DAY_OF_MONTH, delta)
+        }.timeInMillis
+    }
+    val onJumpToday: () -> Unit = { dayTs = System.currentTimeMillis() }
+    val onJumpThisMonth: () -> Unit = {
+        val now = Calendar.getInstance()
+        year = now.get(Calendar.YEAR)
+        month = now.get(Calendar.MONTH) + 1
+    }
+
     if (isRadiant) {
         // Radiant：课表页同款结构——页面级 GlassBackdropContainer（一个背景层服务全部玻璃卡）+
         // 兄弟叠加：渐变标题栏 zIndex 盖在可穿透内容之上，内容上穿标题栏、下穿导航栏。
@@ -253,7 +308,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     ) {
                         // 左槽：标题 + 副标题
                         Column(modifier = Modifier.weight(1f)) {
-                            val mainTitle = if (tab == XuexiaotongSubTab.COURSE) "课程任务" else "${year}年${month}月"
+                            val mainTitle = scheduleTitle
                             Text(
                                 mainTitle,
                                 fontSize = 22.sp,
@@ -289,7 +344,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                 .padding(horizontal = 2.dp, vertical = 2.dp)
                         ) {
-                            if (tab == XuexiaotongSubTab.SCHEDULE) {
+                            if (tab == XuexiaotongSubTab.SCHEDULE && view != ScheduleView.HOMEWORK) {
                                 IconButton(
                                     modifier = Modifier.size(38.dp),
                                     onClick = { showAddEvent = true }
@@ -398,7 +453,12 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                     pageBackdrop = pageBackdrop,
                                     headerTopPadding = headerTopPadding,
                                     loggedIn = loggedIn,
-                                    onLogin = { showLogin = true }
+                                    onLogin = { showLogin = true },
+                                    view = view,
+                                    dayTs = dayTs,
+                                    onChangeDay = onChangeDay,
+                                    onJumpToday = onJumpToday,
+                                    onJumpThisMonth = onJumpThisMonth
                                 )
                             }
                             XuexiaotongSubTab.COURSE -> {
@@ -438,7 +498,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column {
-                            val mainTitle = if (tab == XuexiaotongSubTab.COURSE) "课程任务" else "${year}年${month}月"
+                            val mainTitle = scheduleTitle
                             Text(
                                 mainTitle,
                                 fontSize = 22.sp,
@@ -477,7 +537,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                             )
                     ) {
-                        if (tab == XuexiaotongSubTab.SCHEDULE) {
+                        if (tab == XuexiaotongSubTab.SCHEDULE && view != ScheduleView.HOMEWORK) {
                             IconButton(onClick = { showAddEvent = true }) {
                                 Icon(
                                     Icons.Filled.Add,
@@ -570,7 +630,12 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                     onWorkClick = { selectedWork = it },
                                     isRadiant = false,
                                     loggedIn = loggedIn,
-                                    onLogin = { showLogin = true }
+                                    onLogin = { showLogin = true },
+                                    view = view,
+                                    dayTs = dayTs,
+                                    onChangeDay = onChangeDay,
+                                    onJumpToday = onJumpToday,
+                                    onJumpThisMonth = onJumpThisMonth
                                 )
                             }
                             XuexiaotongSubTab.COURSE -> {
@@ -730,6 +795,39 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                // 日程视图三选一：月 / 日 / 作业；只在日程子页显示（课程子页切了也看不到效果）
+                if (tab == XuexiaotongSubTab.SCHEDULE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "视图",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.weight(1f))
+                        ScheduleView.entries.forEach { candidate ->
+                            AppFilterChip(
+                                selected = view == candidate,
+                                onClick = {
+                                    onSelectView(candidate)
+                                    // 选完即关抽屉，让用户直接看到切换后的视图
+                                    sideMenuOpen = false
+                                },
+                                label = { Text(candidate.label) },
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    )
+                }
                 // 顶部一排：左侧三个状态图标，右侧「雨」入口（雨课堂同步）；与课表「更多」抽屉同一套容器与选中态
                 val context = LocalContext.current
                 Row(
@@ -927,8 +1025,28 @@ private fun ScheduleTab(
     pageBackdrop: Backdrop? = null,
     headerTopPadding: Dp = 102.dp,
     loggedIn: Boolean = true,
-    onLogin: () -> Unit = {}
+    onLogin: () -> Unit = {},
+    view: ScheduleView = ScheduleView.MONTH,
+    dayTs: Long = 0L,
+    onChangeDay: (Int) -> Unit = {},
+    onJumpToday: () -> Unit = {},
+    onJumpThisMonth: () -> Unit = {}
 ) {
+    // 纯作业列表是整页 LazyColumn（条目可能很多），不套月视图那层整页竖向滚动
+    if (view == ScheduleView.HOMEWORK) {
+        HomeworkListTab(
+            works = works,
+            showDone = showDone,
+            doneGray = doneGray,
+            onWorkClick = onWorkClick,
+            isRadiant = isRadiant,
+            pageBackdrop = pageBackdrop,
+            headerTopPadding = headerTopPadding,
+            loggedIn = loggedIn,
+            onLogin = onLogin
+        )
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -938,7 +1056,22 @@ private fun ScheduleTab(
         if (isRadiant) {
             Spacer(Modifier.height(headerTopPadding))
         }
-        if (isRadiant && pageBackdrop != null) {
+        if (view == ScheduleView.DAY) {
+            ScheduleCard(isRadiant = isRadiant, pageBackdrop = pageBackdrop) {
+                ScheduleDayContent(
+                    works = works,
+                    customEvents = customEvents,
+                    showDone = showDone,
+                    doneGray = doneGray,
+                    dayTs = dayTs,
+                    onChangeDay = onChangeDay,
+                    onJumpToday = onJumpToday,
+                    onWorkClick = onWorkClick,
+                    loggedIn = loggedIn,
+                    onLogin = onLogin
+                )
+            }
+        } else if (isRadiant && pageBackdrop != null) {
             // Radiant：玻璃日历卡（课表网格卡同款材质与 32dp 圆角），卡片自身左右各缩 6dp
             // 性能开关开启时降级为纯色表面（不再实时采样模糊）
             val calendarShape = SmoothRoundedCornerShape(32.dp)
@@ -968,6 +1101,7 @@ private fun ScheduleTab(
                     year = year,
                     month = month,
                     onChangeMonth = onChangeMonth,
+                    onJumpThisMonth = onJumpThisMonth,
                     onWorkClick = onWorkClick,
                     tourTargetWorkId = tourTargetWorkId,
                     loggedIn = loggedIn,
@@ -1008,6 +1142,7 @@ private fun ScheduleTab(
                         }
                     }
             ) {
+                MonthCardHeader(year, month, onChangeMonth, onJumpThisMonth)
                 // 星期表头
                 Row(Modifier.fillMaxWidth()) {
                     listOf("日", "一", "二", "三", "四", "五", "六").forEach { day ->
@@ -1103,6 +1238,7 @@ private fun ScheduleCalendarContent(
     year: Int,
     month: Int,
     onChangeMonth: (Int) -> Unit,
+    onJumpThisMonth: () -> Unit = {},
     onWorkClick: (Work) -> Unit,
     tourTargetWorkId: String? = null,
     loggedIn: Boolean = true,
@@ -1130,6 +1266,7 @@ private fun ScheduleCalendarContent(
                 }
             }
     ) {
+        MonthCardHeader(year, month, onChangeMonth, onJumpThisMonth)
         // 星期表头
         Row(Modifier.fillMaxWidth()) {
             listOf("日", "一", "二", "三", "四", "五", "六").forEach { day ->
@@ -1360,6 +1497,452 @@ private fun WorkBlockView(
                 )
                 if (b.continueNext) {
                     Text("▸", fontSize = 8.sp, lineHeight = 11.sp, color = finalText)
+                }
+            }
+        }
+    }
+}
+
+/* ==================== 日视图 / 作业列表 ==================== */
+
+private val WEEKDAY_LABELS = listOf("日", "一", "二", "三", "四", "五", "六")
+
+private fun parseHexColor(value: String, fallback: Color): Color =
+    try { Color(android.graphics.Color.parseColor(value)) } catch (e: Exception) { fallback }
+
+private fun clockText(ts: Long): String {
+    val c = Calendar.getInstance().apply { timeInMillis = ts }
+    val hh = c.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')
+    val mm = c.get(Calendar.MINUTE).toString().padStart(2, '0')
+    return "$hh:$mm"
+}
+
+/** 单日条目的时间说明：起止都在当天显示时刻区间，跨天的只标"全天"。 */
+private fun dayTimeText(work: Work, dayStart: Long): String {
+    val start = work.startTs ?: return ""
+    val end = work.endTs ?: return ""
+    val nextDay = Calendar.getInstance().apply {
+        timeInMillis = dayStart
+        add(Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+    val sameDay = CalendarModel.startOfDay(start) >= dayStart && end < nextDay
+    return if (sameDay) "${clockText(start)}–${clockText(end)}" else "全天"
+}
+
+/** 作业列表条目的截止说明；逾期按整天数计，已完成与无截止时间各自用固定文案。 */
+private fun deadlineText(work: Work, bucket: HomeworkBucket, now: Long): String = when (bucket) {
+    HomeworkBucket.OVERDUE -> {
+        val days = ((CalendarModel.startOfDay(now) - CalendarModel.startOfDay(work.endTs ?: now)) / 86_400_000L).toInt()
+        if (days > 1) "已逾期 $days 天" else "已逾期"
+    }
+    HomeworkBucket.DONE, HomeworkBucket.NO_DEADLINE -> ""
+    else -> {
+        val end = work.endTs ?: return ""
+        val c = Calendar.getInstance().apply { timeInMillis = end }
+        val mm = (c.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
+        val dd = c.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0')
+        if (CalendarModel.startOfDay(end) == CalendarModel.startOfDay(now)) "今天 ${clockText(end)}"
+        else "$mm-$dd ${clockText(end)} 截止"
+    }
+}
+
+/** 日视图与作业列表共用的条目行：色点 + 标题 + 课程·时间，点击进详情。 */
+@Composable
+private fun WorkListRow(
+    work: Work,
+    timeText: String,
+    doneGray: Boolean,
+    timeColor: Color? = null,
+    onClick: () -> Unit
+) {
+    val dimmed = work.isDone && doneGray
+    val bg = parseHexColor(work.colorBg, Color(0xFF9E9E9E))
+    val textAlpha = if (dimmed) 0.4f else 1f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SmoothRoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(if (dimmed) bg.copy(alpha = 0.25f) else bg, CircleShape)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                work.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = textAlpha)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    work.courseName,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = textAlpha)
+                )
+                if (timeText.isNotEmpty()) {
+                    Text(
+                        " · $timeText",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        color = (timeColor ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = textAlpha)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 日视图与作业列表共用的卡片外壳：Radiant 用与月历同款的玻璃卡，其余主题用同款 Material 卡。 */
+@Composable
+private fun ScheduleCard(
+    isRadiant: Boolean,
+    pageBackdrop: Backdrop?,
+    content: @Composable () -> Unit
+) {
+    if (isRadiant && pageBackdrop != null) {
+        val shape = SmoothRoundedCornerShape(32.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp)
+                .then(
+                    if (LocalGlassEffectsReduced.current) {
+                        Modifier.clip(shape).background(MaterialTheme.colorScheme.surface)
+                    } else {
+                        Modifier.liquidGlassSurface(
+                            backdrop = pageBackdrop,
+                            shape = shape,
+                            surfaceColor = liquidGlassTint()
+                        )
+                    }
+                )
+                .padding(16.dp)
+        ) {
+            content()
+        }
+    } else {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            )
+        ) {
+            Box(Modifier.padding(12.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+/**
+ * 卡内页头底座，固定 34dp（与 AppTitleIconButton 等高）：日/月视图的导航行与作业列表的统计行共用，
+ * 三种视图的内容起点因此一致；定高也避免「今天」「本月」按钮出现时内容下跳。
+ */
+@Composable
+private fun ScheduleCardHeader(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        content()
+    }
+}
+
+/** 导航型页头：◀ 标签 [跳转按钮] ▶；日视图（今天）与月视图（本月）共用，跳转按钮只在离开当前时出现。 */
+@Composable
+private fun ScheduleCardNavHeader(
+    label: String,
+    jumpLabel: String?,
+    prevDescription: String,
+    nextDescription: String,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onJump: () -> Unit
+) {
+    ScheduleCardHeader {
+        AppTitleIconButton(
+            onClick = onPrev,
+            contentDescription = prevDescription,
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (jumpLabel != null) {
+                HapticTextButton(
+                    onClick = onJump,
+                    modifier = Modifier.height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) { Text(jumpLabel) }
+            }
+            AppTitleIconButton(
+                onClick = onNext,
+                contentDescription = nextDescription,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+}
+
+/** 月视图页头：◀ yyyy年M月 [本月] ▶。 */
+@Composable
+private fun MonthCardHeader(
+    year: Int,
+    month: Int,
+    onChangeMonth: (Int) -> Unit,
+    onJumpThisMonth: () -> Unit
+) {
+    val now = Calendar.getInstance()
+    val isThisMonth = now.get(Calendar.YEAR) == year && now.get(Calendar.MONTH) + 1 == month
+    ScheduleCardNavHeader(
+        label = "${year}年${month}月",
+        jumpLabel = if (isThisMonth) null else "本月",
+        prevDescription = "上个月",
+        nextDescription = "下个月",
+        onPrev = { onChangeMonth(-1) },
+        onNext = { onChangeMonth(1) },
+        onJump = onJumpThisMonth
+    )
+}
+
+@Composable
+private fun ScheduleDayContent(
+    works: List<Work>,
+    customEvents: List<CustomEvent>,
+    showDone: Boolean,
+    doneGray: Boolean,
+    dayTs: Long,
+    onChangeDay: (Int) -> Unit,
+    onJumpToday: () -> Unit,
+    onWorkClick: (Work) -> Unit,
+    loggedIn: Boolean,
+    onLogin: () -> Unit
+) {
+    val cal = remember(dayTs) { Calendar.getInstance().apply { timeInMillis = dayTs } }
+    val isToday = CalendarModel.startOfDay(dayTs) == CalendarModel.startOfDay(System.currentTimeMillis())
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                var accumulated = 0f
+                var started = false
+                detectHorizontalDragGestures(
+                    onDragStart = { accumulated = 0f },
+                    onDragEnd = {
+                        if (started) {
+                            if (accumulated < -40f) onChangeDay(1)
+                            else if (accumulated > 40f) onChangeDay(-1)
+                        }
+                    },
+                    onDragCancel = {}
+                ) { change, dragAmount ->
+                    change.consume()
+                    started = true
+                    accumulated += dragAmount
+                }
+            }
+    ) {
+        ScheduleCardNavHeader(
+            label = "${cal.get(Calendar.MONTH) + 1}月${cal.get(Calendar.DAY_OF_MONTH)}日 周${WEEKDAY_LABELS[cal.get(Calendar.DAY_OF_WEEK) - 1]}",
+            jumpLabel = if (isToday) null else "今天",
+            prevDescription = "前一天",
+            nextDescription = "后一天",
+            onPrev = { onChangeDay(-1) },
+            onNext = { onChangeDay(1) },
+            onJump = onJumpToday
+        )
+
+        AnimatedContent(
+            targetState = dayTs,
+            transitionSpec = {
+                if (targetState > initialState) {
+                    (slideInHorizontally { it } + fadeIn(tween(260))) togetherWith
+                        (slideOutHorizontally { -it / 2 } + fadeOut(tween(220)))
+                } else {
+                    (slideInHorizontally { -it } + fadeIn(tween(260))) togetherWith
+                        (slideOutHorizontally { it / 2 } + fadeOut(tween(220)))
+                }
+            },
+            label = "dayContent"
+        ) { ts ->
+            val items = remember(ts, works, customEvents, showDone) {
+                CalendarModel.buildDay(ts, works, customEvents, showDone)
+            }
+            val dayStart = CalendarModel.startOfDay(ts)
+            Column {
+                if (items.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            if (loggedIn) "这天没有安排" else "这天没有安排\n登录学习通同步作业列表",
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!loggedIn) {
+                            Spacer(Modifier.height(12.dp))
+                            LoginToXuexiaotongButton(onLogin = onLogin)
+                        }
+                    }
+                } else {
+                    items.forEachIndexed { index, work ->
+                        WorkListRow(
+                            work = work,
+                            timeText = dayTimeText(work, dayStart),
+                            doneGray = doneGray,
+                            onClick = { onWorkClick(work) }
+                        )
+                        if (index != items.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeworkListTab(
+    works: List<Work>,
+    showDone: Boolean,
+    doneGray: Boolean,
+    onWorkClick: (Work) -> Unit,
+    isRadiant: Boolean = false,
+    pageBackdrop: Backdrop? = null,
+    headerTopPadding: Dp = 102.dp,
+    loggedIn: Boolean = true,
+    onLogin: () -> Unit = {}
+) {
+    val groups = remember(works, showDone) { CalendarModel.buildHomework(works, showDone) }
+
+    if (groups.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = if (isRadiant) headerTopPadding else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                if (loggedIn) "暂无作业" else "登录后同步作业列表",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!loggedIn) {
+                Spacer(Modifier.height(12.dp))
+                LoginToXuexiaotongButton(onLogin = onLogin)
+            }
+        }
+        return
+    }
+
+    val now = System.currentTimeMillis()
+    val overdue = groups.firstOrNull { it.bucket == HomeworkBucket.OVERDUE }?.items?.size ?: 0
+    val done = groups.firstOrNull { it.bucket == HomeworkBucket.DONE }?.items?.size ?: 0
+    val pending = groups.sumOf { group -> group.items.count { !it.isDone } }
+    val trailingText: String? = when {
+        overdue > 0 -> "逾期 $overdue"
+        done > 0 -> "已完成 $done"
+        else -> null
+    }
+    val trailingColor = if (overdue > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+
+    // 与日视图同一张卡：同外壳、同 34dp 页头，内容起点一致
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = if (isRadiant) headerTopPadding else 0.dp, bottom = if (isRadiant) 108.dp else 60.dp)
+    ) {
+        item(key = "__homework__") {
+            ScheduleCard(isRadiant = isRadiant, pageBackdrop = pageBackdrop) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ScheduleCardHeader {
+                        Text(
+                            "待完成 $pending 项",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (trailingText != null) {
+                            Text(trailingText, style = MaterialTheme.typography.bodyMedium, color = trailingColor)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    // 组间留白、组内细分隔线
+                    groups.forEachIndexed { groupIndex, group ->
+                        if (groupIndex > 0) Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.padding(
+                                start = 10.dp, end = 10.dp,
+                                top = if (groupIndex == 0) 0.dp else 6.dp, bottom = 6.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                group.bucket.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (group.bucket == HomeworkBucket.OVERDUE) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "${group.items.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        group.items.forEachIndexed { index, work ->
+                            WorkListRow(
+                                work = work,
+                                timeText = deadlineText(work, group.bucket, now),
+                                doneGray = doneGray,
+                                timeColor = if (group.bucket == HomeworkBucket.OVERDUE) {
+                                    MaterialTheme.colorScheme.error
+                                } else null
+                            ) { onWorkClick(work) }
+                            if (index != group.items.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
         }

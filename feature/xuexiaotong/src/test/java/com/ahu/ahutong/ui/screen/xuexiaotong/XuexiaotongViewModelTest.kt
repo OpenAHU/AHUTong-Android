@@ -93,6 +93,31 @@ class XuexiaotongViewModelTest {
     }
 
     @Test
+    fun `schedule view is persisted through the store`() = runTest(dispatcher) {
+        val store = FakeChaoxingStore()
+        val subject = viewModel(FakeChaoxingSession(), store, FakeChaoxingReminders(), dispatcher)
+        advanceUntilIdle()
+
+        assertEquals(ScheduleView.MONTH, subject.scheduleView.value)
+
+        subject.setScheduleView(ScheduleView.HOMEWORK)
+
+        assertEquals(ScheduleView.HOMEWORK, subject.scheduleView.value)
+        assertEquals("homework", store.scheduleView)
+    }
+
+    @Test
+    fun `schedule view is restored from the store and unknown values fall back to month`() = runTest(dispatcher) {
+        val day = viewModel(FakeChaoxingSession(), FakeChaoxingStore(scheduleView = "day"), FakeChaoxingReminders(), dispatcher)
+        advanceUntilIdle()
+        assertEquals(ScheduleView.DAY, day.scheduleView.value)
+
+        val bogus = viewModel(FakeChaoxingSession(), FakeChaoxingStore(scheduleView = "year"), FakeChaoxingReminders(), dispatcher)
+        advanceUntilIdle()
+        assertEquals(ScheduleView.MONTH, bogus.scheduleView.value)
+    }
+
+    @Test
     fun `saving the reminder setting stores it and reschedules`() = runTest(dispatcher) {
         val store = FakeChaoxingStore()
         val reminders = FakeChaoxingReminders()

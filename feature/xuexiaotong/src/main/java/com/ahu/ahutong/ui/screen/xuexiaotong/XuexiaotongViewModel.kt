@@ -36,6 +36,18 @@ data class SyncProgress(val done: Int = 0, val total: Int = 0, val message: Stri
 @Retention(AnnotationRetention.BINARY)
 annotation class XuexiaotongDispatcher
 
+/** 日程页的三种视图：月历 / 单日 / 纯作业列表（不含自建日程）。 */
+enum class ScheduleView(val label: String, val persisted: String) {
+    MONTH("月", "month"),
+    DAY("日", "day"),
+    HOMEWORK("作业", "homework");
+
+    companion object {
+        fun fromPersisted(value: String): ScheduleView =
+            entries.firstOrNull { it.persisted == value } ?: MONTH
+    }
+}
+
 @HiltViewModel
 class XuexiaotongViewModel @Inject constructor(
     private val session: ChaoxingSession,
@@ -124,6 +136,9 @@ class XuexiaotongViewModel @Inject constructor(
     private val _showDone = MutableStateFlow(false)
     val showDone: StateFlow<Boolean> = _showDone.asStateFlow()
 
+    private val _scheduleView = MutableStateFlow(ScheduleView.MONTH)
+    val scheduleView: StateFlow<ScheduleView> = _scheduleView.asStateFlow()
+
     private val _doneGray = MutableStateFlow(false)
     val doneGray: StateFlow<Boolean> = _doneGray.asStateFlow()
 
@@ -145,6 +160,10 @@ class XuexiaotongViewModel @Inject constructor(
 
     private var stateRevision = 0L
     private val restoreJob = viewModelScope.launch { applySavedState(readSavedState()) }
+
+    private val viewJob = viewModelScope.launch {
+        _scheduleView.value = ScheduleView.fromPersisted(store.scheduleView())
+    }
 
     val fullSyncEnabled: StateFlow<Boolean> = syncService.fullSyncEnabled
 
@@ -216,6 +235,11 @@ class XuexiaotongViewModel @Inject constructor(
     fun toggleShowDone() = afterRestore { applyShowDone(!_showDone.value) }
 
     fun setShowDone(value: Boolean) = afterRestore { applyShowDone(value) }
+
+    fun setScheduleView(view: ScheduleView) {
+        _scheduleView.value = view
+        store.saveScheduleView(view.persisted)
+    }
 
     private fun applyShowDone(value: Boolean) {
         stateRevision++

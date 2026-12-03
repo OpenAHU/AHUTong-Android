@@ -167,7 +167,8 @@ class FakeChaoxingStore(
     var customEvents: List<CustomEvent> = emptyList(),
     var showDone: Boolean = false,
     var doneGray: Boolean = false,
-    var showEmptyCourses: Boolean = false
+    var showEmptyCourses: Boolean = false,
+    var scheduleView: String = "month"
 ) : ChaoxingStore {
 
     var clearLoginDataCount = 0
@@ -203,6 +204,12 @@ class FakeChaoxingStore(
 
     override fun saveShowEmptyCourses(value: Boolean) {
         showEmptyCourses = value
+    }
+
+    override fun scheduleView(): String = scheduleView
+
+    override fun saveScheduleView(view: String) {
+        scheduleView = view
     }
 
     override fun saveLastSync(at: Long) {

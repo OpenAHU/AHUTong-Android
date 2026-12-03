@@ -144,6 +144,10 @@ class AppChaoxingStore @Inject constructor() : ChaoxingStore {
 
     override fun saveShowDone(value: Boolean) = Store.saveShowDone(value)
 
+    override fun scheduleView(): String = Store.getScheduleView()
+
+    override fun saveScheduleView(view: String) = Store.saveScheduleView(view)
+
     override fun saveDoneGray(value: Boolean) = Store.saveDoneGray(value)
 
     override fun saveShowEmptyCourses(value: Boolean) = Store.saveShowEmptyCourses(value)

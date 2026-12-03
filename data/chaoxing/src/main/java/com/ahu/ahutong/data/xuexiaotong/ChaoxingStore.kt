@@ -31,6 +31,11 @@ interface ChaoxingStore {
 
     fun saveShowDone(value: Boolean)
 
+    /** 日程页视图：month / day / homework。 */
+    fun scheduleView(): String = "month"
+
+    fun saveScheduleView(view: String) {}
+
     fun saveDoneGray(value: Boolean)
 
     fun saveShowEmptyCourses(value: Boolean)
