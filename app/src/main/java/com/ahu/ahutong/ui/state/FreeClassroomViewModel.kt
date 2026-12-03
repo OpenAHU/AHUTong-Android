@@ -307,7 +307,7 @@ class FreeClassroomViewModel @Inject constructor(
             val data = if (AHUCache.getMockData()) {
                 MockCampusData.buildings(campusId)
             } else {
-                FreeClassroomGateway.buildings(campusId = campusId)
+                FreeClassroomGateway.buildingCatalog(campusId = campusId)
             }
             val sortedData = data.sortedBy { it.nameZh }
             buildingsCache[campusId] = sortedData
