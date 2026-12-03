@@ -72,6 +72,7 @@ import com.ahu.ahutong.ui.components.appLiquidGlassSurface
 import com.ahu.ahutong.ui.components.SecondarySearchState
 import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import com.ahu.ahutong.ui.state.ExamViewModel
+import com.ahu.ahutong.data.grade.PredictedExam
 import com.ahu.ahutong.core.designsystem.RefreshState
 import com.ahu.ahutong.ui.theme.LiquidGlassSurfaceLevel
 import com.kyant.monet.a1
@@ -94,8 +95,10 @@ fun Exam(
 ) {
     LaunchedEffect(Unit) {
         examViewModel.loadExam()
+        examViewModel.loadPrediction()
     }
     val exam = examViewModel.data.observeAsState().value?.valueOrNull()
+    val prediction by examViewModel.prediction.collectAsState()
     val profiles by examViewModel.studentProfiles.collectAsState()
     val isLoading by examViewModel.isLoading.collectAsState()
     val errorMessage by examViewModel.errorMessage.collectAsState()
@@ -141,8 +144,29 @@ fun Exam(
         exam.orEmpty()
     }
 
+    val predictedGroups = if (prediction.visible) {
+        groupPredictedExams(
+            prediction.items.filter {
+                !isSearchActive || searchQuery.isBlank() ||
+                    it.name.orEmpty().contains(searchQuery, ignoreCase = true)
+            }
+        )
+    } else {
+        emptyList()
+    }
+
     val pageContent: @Composable ColumnScope.() -> Unit = {
         if (isLoading != true) {
+            if (predictedGroups.isNotEmpty()) {
+                Text(
+                    text = "预测基于教务教室占用推断，个人排考以教务最终公布为准。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = 50.n1 withNight 70.n1
+                )
+                predictedGroups.forEach { group ->
+                    PredictedExamCard(group)
+                }
+            }
             if (filteredExams.isNotEmpty() || (profiles.size > 1 && searchQuery.isBlank())) {
                 if (profiles.size > 1) {
                     profiles.filter { profile ->
@@ -166,7 +190,7 @@ fun Exam(
                 } else {
                     ExamList(filteredExams)
                 }
-            } else {
+            } else if (predictedGroups.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -376,6 +400,85 @@ private fun ExamCard(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = cardContent
     )
+}
+
+
+private data class PredictedExamGroup(
+    val name: String,
+    val date: String,
+    val starts: List<String>,
+    val end: String?
+)
+
+/** 同课同日合并成一条（预测只承诺日期）；多批次时段写「最早 起多批次」。 */
+private fun groupPredictedExams(items: List<PredictedExam>): List<PredictedExamGroup> =
+    items.groupBy { it.name.orEmpty().trim() to it.date }
+        .map { (key, group) ->
+            PredictedExamGroup(
+                name = key.first,
+                date = key.second,
+                starts = group.mapNotNull { it.start?.trim()?.takeIf(String::isNotEmpty) }
+                    .distinct()
+                    .sorted(),
+                end = group.mapNotNull { it.end?.trim()?.takeIf(String::isNotEmpty) }.maxOrNull()
+            )
+        }
+        .sortedWith(compareBy({ it.date }, { it.starts.firstOrNull().orEmpty() }, { it.name }))
+
+private fun PredictedExamGroup.timeText(): String = when {
+    starts.size > 1 -> "$date ${starts.first()} 起多批次"
+    starts.size == 1 -> end?.let { "$date ${starts.first()}–$it" } ?: "$date ${starts.first()}"
+    else -> date
+}
+
+@Composable
+private fun PredictedExamCard(group: PredictedExamGroup) {
+    AppSectionCard(
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = group.name,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+                color = 0.n1 withNight 100.n1,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Row(
+                modifier = Modifier
+                    .clip(SmoothRoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "预测",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.AccessTime,
+                contentDescription = null,
+                tint = 50.n1 withNight 70.n1,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = group.timeText(),
+                color = 30.n1 withNight 90.n1,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
 }
 
 

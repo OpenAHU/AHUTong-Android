@@ -97,7 +97,7 @@ object HomeWidgetRegistry {
         ),
         HomeWidgetSpec(
             id = "exam",
-            title = "考场查询",
+            title = "考试安排",
             route = "exam",
             iconId = R.drawable.ic_exam,
             tint = Color(0xFF4CAF50),

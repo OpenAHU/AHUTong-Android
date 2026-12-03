@@ -54,6 +54,9 @@ public class Course implements Serializable {
     private String singleDouble;
     @SerializedName("courseId")
     private String courseId;
+    /** 教务课程号（如 GG61115）；courseId 存的是 lessonId，不能用于跨系统匹配。 */
+    @SerializedName("courseCode")
+    private String courseCode;
 
 
     @SerializedName("weekIndexes")
@@ -153,6 +156,14 @@ public class Course implements Serializable {
 
     public void setCourseId(String courseId) {
         this.courseId = courseId;
+    }
+
+    public String getCourseCode() {
+        return courseCode;
+    }
+
+    public void setCourseCode(String courseCode) {
+        this.courseCode = courseCode;
     }
 
     public List<Integer> getWeekIndexes() {

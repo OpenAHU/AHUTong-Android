@@ -270,6 +270,7 @@ class CrawlerDataSource(
             course.teacher = it.teacherNames.joinToString(", ")
             course.weekIndexes = sortedWeekIndexes
             course.courseId = it.lessonId.toString()
+            course.courseCode = it.courseCode.trim().ifEmpty { it.lessonCode.trim() }
 
             Log.e(TAG, "getSchedule: $course")
             courseList.add(course)

@@ -2,6 +2,7 @@ package com.ahu.ahutong.di
 
 import com.ahu.ahutong.data.grade.GradeSource
 import com.ahu.ahutong.data.grade.ExamSource
+import com.ahu.ahutong.data.grade.ExamPredictionSource
 import com.ahu.ahutong.core.common.MockDataSignals
 import com.ahu.ahutong.ui.state.RepositoryExamSource
 import com.ahu.ahutong.ui.state.RepositoryGradeSource
@@ -37,6 +38,18 @@ abstract class GradeWiringModule {
     @Binds
     @Singleton
     abstract fun bindExamSource(implementation: RepositoryExamSource): ExamSource
+
+    @Binds
+    @Singleton
+    abstract fun bindExamPredictionSource(
+        implementation: com.ahu.ahutong.ui.state.RepositoryExamPredictionSource
+    ): ExamPredictionSource
+
+    @Binds
+    @Singleton
+    abstract fun bindExamCourseCodeSource(
+        implementation: com.ahu.ahutong.ui.state.RepositoryExamCourseCodeSource
+    ): com.ahu.ahutong.data.grade.ExamCourseCodeSource
 
     companion object {
         @Provides

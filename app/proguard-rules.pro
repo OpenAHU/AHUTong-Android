@@ -324,6 +324,13 @@
 # （2026-12-02 release 实测：usage.txt 列为 removed、APK 内 0 引用，生成分享码恒失败）。
 -keep class com.ahu.ahutong.data.schedule.ScheduleShareCreated { *; }
 
+# 考试预测（服务端静态 JSON）是 Gson 契约：字段名即键名，且只出现在 Response<T> 泛型里；
+# 缺规则时 R8 会改名或整类删除（与 ScheduleShareCreated 同类事故）。
+-keep class com.ahu.ahutong.data.exam.** { *; }
+-keep class com.ahu.ahutong.data.grade.ExamPredictionSnapshot { *; }
+-keep class com.ahu.ahutong.data.grade.ExamPredictionSnapshot$Window { *; }
+-keep class com.ahu.ahutong.data.grade.PredictedExam { *; }
+
 # Payment view models contain a small number of file-local wire DTOs. Keep only the DTO naming
 # families rather than the ViewModels themselves, so R8 can still optimize the screen logic while
 # Gson retains concrete constructors and field contracts in Review/Release builds.

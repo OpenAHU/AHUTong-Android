@@ -308,6 +308,32 @@ object AHUCache {
         SecureBoxStore.put("sharedSchedule", Gson().toJson(state))
     }
 
+    /** 考试预测：服务端公开静态 JSON，全局缓存（不按账号）。 */
+    fun getExamPrediction(): com.ahu.ahutong.data.grade.ExamPredictionSnapshot? =
+        SecureBoxStore.get("examPrediction")
+            ?.let { Gson().fromJson(it, com.ahu.ahutong.data.grade.ExamPredictionSnapshot::class.java) }
+
+    fun saveExamPrediction(snapshot: com.ahu.ahutong.data.grade.ExamPredictionSnapshot) {
+        SecureBoxStore.put("examPrediction", Gson().toJson(snapshot))
+        SecureBoxStore.put("examPredictionFetchedAt", System.currentTimeMillis().toString())
+    }
+
+    fun getExamPredictionFetchedAt(): Long =
+        SecureBoxStore.get("examPredictionFetchedAt")?.toLongOrNull() ?: 0L
+
+    /** 本人课表课程（课程号 + 名称，按学期缓存，供考试预测匹配；课表主链路只有 lessonId）。 */
+    fun getExamCourses(semester: String): List<com.ahu.ahutong.data.grade.OwnCourse>? =
+        userGetString("examCourses.$semester")?.let { raw ->
+            Gson().fromJson<List<com.ahu.ahutong.data.grade.OwnCourse>>(
+                raw,
+                object : TypeToken<List<com.ahu.ahutong.data.grade.OwnCourse>>() {}.type
+            )
+        }
+
+    fun saveExamCourses(semester: String, courses: List<com.ahu.ahutong.data.grade.OwnCourse>) {
+        userPutString("examCourses.$semester", Gson().toJson(courses))
+    }
+
     /**
      * 保存成绩
      * @param grade Grade
