@@ -67,6 +67,7 @@ import com.ahu.ahutong.ui.screen.main.BathroomDeposit
 import com.ahu.ahutong.ui.screen.main.Billing
 import com.ahu.ahutong.ui.screen.canteen.CanteenFootprintScreen
 import com.ahu.ahutong.ui.screen.canteen.CanteenRankingScreen
+import com.ahu.ahutong.ui.screen.guoce.PhysicalTestScreen
 import com.ahu.ahutong.ui.screen.laundry.LaundryScreen
 import com.ahu.ahutong.ui.screen.main.express.ExpressScreen
 import com.ahu.ahutong.ui.screen.attendance.AttendanceScreen
@@ -720,6 +721,9 @@ fun Main(
             }
             animatedComposable("program_completion") {
                 ProgramCompletion(onBack = { navController.popBackStack() })
+            }
+            animatedComposable("guoce") {
+                PhysicalTestScreen(onBack = { navController.popBackStack() })
             }
             animatedComposable("lost_found") {
                 LostFound(onBack = { navController.popBackStack() })

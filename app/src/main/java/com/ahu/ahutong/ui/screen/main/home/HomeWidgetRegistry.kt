@@ -247,6 +247,14 @@ object HomeWidgetRegistry {
             iconId = R.drawable.ic_repository,
             tint = Color(0xFF8D6E63),
             category = WidgetCategory.ACADEMIC
+        ),
+        HomeWidgetSpec(
+            id = "guoce",
+            title = "体测计算器",
+            route = "guoce",
+            iconId = R.drawable.ic_sport,
+            tint = Color(0xFF2F88FF),
+            category = WidgetCategory.ACADEMIC
         )
     )
 

@@ -82,7 +82,8 @@ enum class AppActionId(val stableId: String) {
     VIEW_EXPRESS_PICKUP("VIEW_EXPRESS_PICKUP"),
     OPEN_SCHEDULE_SHARE("OPEN_SCHEDULE_SHARE"),
     SYNC_YUKETANG_HOMEWORK("SYNC_YUKETANG_HOMEWORK"),
-    VIEW_SCHOOL_BUS("VIEW_SCHOOL_BUS");
+    VIEW_SCHOOL_BUS("VIEW_SCHOOL_BUS"),
+    OPEN_PHYSICAL_TEST_CALCULATOR("OPEN_PHYSICAL_TEST_CALCULATOR");
 
     companion object {
         private val byStableId = entries.associateBy(AppActionId::stableId)
