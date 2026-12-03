@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 object ShortcutRoutes {
     const val EXTRA_ROUTE = "com.ahu.ahutong.extra.SHORTCUT_ROUTE"
 
-    private val allowed = setOf("camera", "schedule", "campus_card", "electricity_pay")
+    private val allowed = setOf("camera", "schedule", "campus_card", "electricity_pay", "annual_report")
 
     private val _pending = MutableStateFlow<String?>(null)
     val pending: StateFlow<String?> = _pending.asStateFlow()

@@ -255,6 +255,14 @@ object HomeWidgetRegistry {
             iconId = R.drawable.ic_sport,
             tint = Color(0xFF2F88FF),
             category = WidgetCategory.ACADEMIC
+        ),
+        HomeWidgetSpec(
+            id = "annual_report",
+            title = "年度报告",
+            route = "annual_report",
+            iconId = R.drawable.ic_annual_report,
+            tint = Color(0xFF7C4DFF),
+            category = WidgetCategory.CAMPUS
         )
     )
 

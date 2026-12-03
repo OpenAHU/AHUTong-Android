@@ -167,7 +167,8 @@ object AppActionCatalog {
         // 雨课堂手动同步只留记录：输出 ABI 冻结在 v2，新增可学习动作要等下一次升版
         spec(AppActionId.SYNC_YUKETANG_HOMEWORK, ActionFamily.DATA_OPERATION, null, "同步雨课堂作业", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.VIEW_SCHOOL_BUS, ActionFamily.CAMPUS_SERVICE, "school_bus", "校车时刻表", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
-        spec(AppActionId.OPEN_PHYSICAL_TEST_CALCULATOR, ActionFamily.CAMPUS_SERVICE, "guoce", "体测计算器", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
+        spec(AppActionId.OPEN_PHYSICAL_TEST_CALCULATOR, ActionFamily.CAMPUS_SERVICE, "guoce", "体测计算器", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.VIEW_ANNUAL_REPORT, ActionFamily.CAMPUS_SERVICE, "annual_report", "年度报告", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
     )
 
     private val specById = specs.associateBy(AppActionSpec::id)
@@ -277,7 +278,7 @@ object AppActionCatalog {
         "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce",
         "plugin/{pluginId}", "settings__early_access", "settings__privacy_policy", "settings__privacy_general", "settings__ai_privacy",
         "settings__theme_lab", "settings__theme_color", "settings__ai", "settings__ai_official_trial",
-        "scan", "camera", "billing", "billing_stats"
+        "scan", "camera", "billing", "billing_stats", "annual_report"
     )
 
     init {

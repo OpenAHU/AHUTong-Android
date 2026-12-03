@@ -1113,6 +1113,11 @@ fun Main(
             animatedComposable("canteen_footprint") {
                 CanteenFootprintScreen(onBack = { navController.popBackStack() })
             }
+            animatedComposable("annual_report") {
+                com.ahu.ahutong.ui.screen.annualreport.AnnualReportScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
             animatedComposable("laundry") {
                 LaundryScreen(onBack = { navController.popBackStack() })
             }

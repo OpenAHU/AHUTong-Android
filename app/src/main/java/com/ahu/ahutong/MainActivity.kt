@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.ahu.ahutong.appwidget.WidgetUpdateScheduler
+import com.ahu.ahutong.data.annualreport.AnnualUsageLedgerStore
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.notice.CampusNoticeRepository
 import com.ahu.ahutong.ext.launchSafe
@@ -284,6 +285,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         mainViewModel.onAppForeground()
         behaviorRuntime.setForeground(true, true)
+        AnnualUsageLedgerStore.recordAppOpenAsync(applicationContext)
         if (AHUCache.isPrivacyAccepted() && SessionStore.isLoggedIn()) {
             SessionStore.currentUser()?.xh?.takeIf { it.isNotBlank() }?.let {
                 CampusNoticeRepository.open(it)

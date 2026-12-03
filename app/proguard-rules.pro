@@ -455,3 +455,6 @@
 -keep class com.ahu.ahutong.data.network.StatusPage* { *; }
 -keep class com.ahu.ahutong.data.network.StatusHeartbeat* { *; }
 -keep interface com.ahu.ahutong.data.network.StatusPageRetrofitApi { *; }
+
+# Personal annual report local disk cache models are persisted via Gson reflection.
+-keep class com.ahu.ahutong.data.annualreport.** { *; }

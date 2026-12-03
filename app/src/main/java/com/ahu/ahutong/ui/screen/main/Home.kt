@@ -693,6 +693,13 @@ internal fun Home(
                 onHomeWidgetDragStopped = ::stopDrag,
                 onHomeWidgetDragCancelled = { activeDrag = null }
             )
+            if (!isEditingHome) {
+                Spacer(modifier = Modifier.height(14.dp))
+                HomeAnnualReportEntryCard(
+                    year = today.year,
+                    onClick = { navController.navigate("annual_report") { launchSingleTop = true } }
+                )
+            }
         }
 
         // 曜光固定头部（遮罩 + 日期行），全主题统一；

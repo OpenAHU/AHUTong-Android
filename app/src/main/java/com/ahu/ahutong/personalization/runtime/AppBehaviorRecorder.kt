@@ -1,5 +1,7 @@
 package com.ahu.ahutong.personalization.runtime
 
+import android.content.Context
+import com.ahu.ahutong.data.annualreport.AnnualUsageLedgerStore
 import com.ahu.ahutong.personalization.action.ActionSource
 import com.ahu.ahutong.personalization.action.AppActionId
 import com.ahu.ahutong.personalization.recorder.BehaviorRecorder
@@ -9,6 +11,7 @@ import com.ahu.ahutong.personalization.semantic.MutationId
 import com.ahu.ahutong.personalization.context.ExamDistanceBucket
 import com.ahu.ahutong.personalization.semantic.ResultCountBucket
 import com.ahu.ahutong.personalization.semantic.SemanticDomain
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,11 +21,13 @@ import javax.inject.Singleton
  */
 @Singleton
 class AppBehaviorRecorder @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val runtime: BehaviorPredictionRuntime
 ) : BehaviorRecorder {
 
     override fun recordOrganicAction(action: AppActionId) {
         runtime.recordActionIntentAsync(action, ActionSource.ORGANIC)
+        AnnualUsageLedgerStore.recordActionAsync(context, action.stableId)
     }
 
     override fun recordContentState(
