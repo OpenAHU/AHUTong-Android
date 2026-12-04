@@ -54,6 +54,7 @@ object AssistantCapabilities {
         PublishLostFoundCapability(),
         DeleteLostFoundCapability(),
         SwitchElectricityConditionCapability(),
+        CreateCustomEventCapability(),
         SubmitEvaluationCapability(),
     ) + navigateCapabilities()
 

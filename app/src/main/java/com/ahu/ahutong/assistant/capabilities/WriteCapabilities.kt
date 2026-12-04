@@ -10,6 +10,7 @@ import com.ahu.ahutong.assistant.AssistantSensitivity
 import com.ahu.ahutong.assistant.AssistantTrust
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.adapter.RepositoryElectricityDepositSource
 import com.ahu.ahutong.data.adapter.RepositoryNetworkRechargeSource
@@ -27,10 +28,16 @@ import com.ahu.ahutong.data.recharge.ElectricityDepositSource
 import com.ahu.ahutong.data.recharge.ElectricityPayment
 import com.ahu.ahutong.data.recharge.NetworkRechargeSource
 import com.ahu.ahutong.data.session.SessionStore
+import com.ahu.ahutong.data.xuexiaotong.CustomEvent
+import com.ahu.ahutong.data.xuexiaotong.Store
+import com.ahu.ahutong.reminder.ReminderScheduler
 import com.ahu.ahutong.ui.state.RepositoryBathroomDepositSource
 import com.ahu.ahutong.ui.state.RepositoryCardRechargeSource
 import com.google.gson.JsonObject
 import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -580,6 +587,131 @@ class SwitchElectricityConditionCapability(
         selection.floor?.value,
         selection.room?.value,
     ).joinToString("|") { it ?: "" }
+}
+
+/**
+ * 新建一条自定义日程：追加进本机存储并重排提醒。日期由模型按运行时注入的当前时间换算成绝对日期，
+ * 这里只做格式与先后校验；不带时刻的日程存成当天 00:00–23:59，日视图按"全天"显示。
+ */
+class CreateCustomEventCapability(
+    private val events: () -> List<CustomEvent> = Store::getCustomEvents,
+    private val save: (List<CustomEvent>) -> Unit = { Store.saveCustomEvents(it) },
+    private val reschedule: () -> Unit = { ReminderScheduler.rescheduleAll(AppEnvironmentHolder.context()) },
+    private val now: () -> Long = System::currentTimeMillis,
+) : AssistantCapability {
+
+    override val spec = AssistantCapabilitySpec(
+        id = "create_custom_event",
+        title = "新建日程",
+        description = "在日程页新建一条自定义日程（保存在本机，按提醒设置提前提醒）。只有用户明确要求添加或新建日程、" +
+            "并给出标题和日期时才能调用；相对日期（明天、下周三）先按当前时间换算成具体日期。" +
+            "date 为 yyyy-MM-dd，time 为 HH:mm；不传 time 视为当天全天。",
+        parameters = schema(
+            "title" to stringProp("日程标题，不超过 60 字"),
+            "date" to stringProp("开始日期，yyyy-MM-dd"),
+            "time" to stringProp("开始时间，HH:mm；不传视为全天"),
+            "end_date" to stringProp("结束日期，yyyy-MM-dd，默认与开始日期相同"),
+            "end_time" to stringProp("结束时间，HH:mm；不传且 time 也不传视为全天"),
+            required = listOf("title", "date"),
+        ),
+        sensitivity = AssistantSensitivity.PUBLIC,
+        kind = AssistantCapabilityKind.WRITE,
+        source = "本机日程",
+        openRoute = "xuexiaotong",
+        requiresConfirmation = true,
+        confirmationAction = "添加",
+    )
+
+    override suspend fun describe(arguments: JsonObject): String? =
+        (parse(arguments) as? Parsed.Draft)?.let { "${it.title} · ${it.label()}" }
+
+    override suspend fun execute(arguments: JsonObject): AssistantOutcome =
+        AssistantOutcome.Failure("confirmation_required", "需要本机确认后才能添加日程")
+
+    override suspend fun executeWithSecret(arguments: JsonObject, secret: String?): AssistantOutcome {
+        val draft = when (val parsed = parse(arguments)) {
+            is Parsed.Invalid -> return AssistantOutcome.Failure("invalid_arguments", parsed.message)
+            is Parsed.Draft -> parsed
+        }
+        val event = CustomEvent(
+            id = "event_${now()}_${(Math.random() * 1000).toInt()}",
+            title = draft.title,
+            startDate = draft.startDate.toString(),
+            startTime = draft.startTime?.toString() ?: "00:00",
+            endDate = draft.endDate.toString(),
+            endTime = draft.endTime?.toString() ?: "23:59",
+            startTs = draft.startTs,
+            endTs = draft.endTs,
+            done = false,
+        )
+        save(events() + event)
+        reschedule()
+        return AssistantOutcome.Success(
+            AssistantAnswer(
+                summary = "已添加日程：${draft.title}（${draft.label()}）",
+                route = spec.openRoute,
+                card = AssistantCard(
+                    kind = "custom_event",
+                    headline = "已添加",
+                    subtitle = draft.title,
+                    note = draft.label(),
+                ),
+            )
+        )
+    }
+
+    private sealed interface Parsed {
+        data class Invalid(val message: String) : Parsed
+
+        data class Draft(
+            val title: String,
+            val startDate: LocalDate,
+            val startTime: LocalTime?,
+            val endDate: LocalDate,
+            val endTime: LocalTime?,
+            val startTs: Long,
+            val endTs: Long,
+        ) : Parsed {
+            fun label(): String {
+                val start = "${startDate.monthValue}月${startDate.dayOfMonth}日"
+                val end = "${endDate.monthValue}月${endDate.dayOfMonth}日"
+                val startTimeText = startTime?.toString() ?: "00:00"
+                val endTimeText = endTime?.toString() ?: "23:59"
+                return when {
+                    startDate == endDate && startTime == null && endTime == null -> "$start 全天"
+                    startDate == endDate -> "$start $startTimeText–$endTimeText"
+                    else -> "$start $startTimeText 至 $end $endTimeText"
+                }
+            }
+        }
+    }
+
+    private fun parse(arguments: JsonObject): Parsed {
+        val title = arguments.stringArg("title") ?: return Parsed.Invalid("缺少日程标题")
+        if (title.length > MAX_TITLE_LENGTH) return Parsed.Invalid("标题不能超过 $MAX_TITLE_LENGTH 字")
+        val date = parseDate(arguments.stringArg("date")) ?: return Parsed.Invalid("开始日期格式应为 yyyy-MM-dd")
+        val time = arguments.stringArg("time")
+            ?.let { parseTime(it) ?: return Parsed.Invalid("开始时间格式应为 HH:mm") }
+        val endDate = arguments.stringArg("end_date")
+            ?.let { parseDate(it) ?: return Parsed.Invalid("结束日期格式应为 yyyy-MM-dd") }
+            ?: date
+        val endTime = arguments.stringArg("end_time")
+            ?.let { parseTime(it) ?: return Parsed.Invalid("结束时间格式应为 HH:mm") }
+        val zone = ZoneId.systemDefault()
+        val startTs = date.atTime(time ?: LocalTime.MIN).atZone(zone).toInstant().toEpochMilli()
+        val endTs = endDate.atTime(endTime ?: LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+        if (endTs < startTs) return Parsed.Invalid("结束时间需晚于开始时间")
+        return Parsed.Draft(title, date, time, endDate, endTime, startTs, endTs)
+    }
+
+    private fun parseDate(value: String?): LocalDate? =
+        value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    private fun parseTime(value: String): LocalTime? = runCatching { LocalTime.parse(value) }.getOrNull()
+
+    private companion object {
+        const val MAX_TITLE_LENGTH = 60
+    }
 }
 
 private fun paymentUncertain(action: String): AssistantOutcome.Failure =

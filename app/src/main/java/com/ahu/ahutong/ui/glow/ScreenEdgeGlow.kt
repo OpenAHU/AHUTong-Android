@@ -123,7 +123,8 @@ fun ScreenEdgeGlow(
     origin: Offset?,
     modifier: Modifier = Modifier,
 ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    // 揭示状态机不依赖 AGSL：Android 12 及以下没有 RuntimeShader，但输入栏仍要等 revealed 才出现，
+    // 所以只跳过绘制，不跳过下面的 LaunchedEffect。
     val view = LocalView.current
     val density = LocalDensity.current
     var radii by remember { mutableStateOf(floatArrayOf(0f, 0f, 0f, 0f)) }
@@ -199,6 +200,7 @@ fun ScreenEdgeGlow(
 
     val fadeValue = fade.value
     if (fadeValue <= 0.001f) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
 
     val shader = remember { RuntimeShader(GLOW_AGSL) }
     val paint = remember { Paint().apply { isAntiAlias = true } }

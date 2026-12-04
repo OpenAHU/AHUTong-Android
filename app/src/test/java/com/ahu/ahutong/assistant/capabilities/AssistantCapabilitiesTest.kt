@@ -49,6 +49,7 @@ class AssistantCapabilitiesTest {
         "publish_lost_found",
         "delete_lost_found",
         "switch_electricity_condition",
+        "create_custom_event",
     )
 
     @Test
