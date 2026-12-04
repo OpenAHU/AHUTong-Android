@@ -31,6 +31,9 @@ class CalendarModelTest {
 
     // ---------- buildDay ----------
 
+    private fun section(model: DayModel, kind: DaySectionKind): List<Work> =
+        model.sections.firstOrNull { it.kind == kind }?.items.orEmpty()
+
     @Test
     fun `buildDay keeps works overlapping the day and drops the rest`() {
         val spanning = work("span", ts(2026, 12, 1), ts(2026, 12, 3, 23, 59))
@@ -38,47 +41,76 @@ class CalendarModelTest {
 
         assertEquals(
             listOf("span"),
-            CalendarModel.buildDay(ts(2026, 12, 3), listOf(spanning, later), emptyList()).map { it.workId }
+            CalendarModel.buildDay(ts(2026, 12, 3), listOf(spanning, later), emptyList()).flatten().map { it.workId }
         )
-        assertTrue(CalendarModel.buildDay(ts(2026, 12, 4), listOf(spanning, later), emptyList()).isEmpty())
+        assertTrue(CalendarModel.buildDay(ts(2026, 12, 4), listOf(spanning, later), emptyList()).isEmpty)
     }
 
     @Test
-    fun `buildDay hides finished works unless showDone`() {
-        val done = work("done", ts(2026, 12, 3), ts(2026, 12, 3, 23, 59), status = "已完成")
-        val day = ts(2026, 12, 3)
-
-        assertTrue(CalendarModel.buildDay(day, listOf(done), emptyList(), showDone = false).isEmpty())
-        assertEquals(1, CalendarModel.buildDay(day, listOf(done), emptyList(), showDone = true).size)
-    }
-
-    @Test
-    fun `buildDay adapts custom events to event works`() {
-        val event = CustomEvent(
-            id = "e1",
-            title = "组会",
-            startTs = ts(2026, 12, 3, 14),
-            endTs = ts(2026, 12, 3, 15),
-            done = true
+    fun `buildDay splits today's nodes from work that merely spans the day`() {
+        val model = CalendarModel.buildDay(
+            ts(2026, 12, 3),
+            listOf(
+                work("spans", ts(2026, 12, 1), ts(2026, 12, 5)),
+                work("starts", ts(2026, 12, 3, 8), ts(2026, 12, 4, 23, 59)),
+                work("within", ts(2026, 12, 3, 14), ts(2026, 12, 3, 15)),
+                work("ends", ts(2026, 12, 1), ts(2026, 12, 3, 23, 59))
+            ),
+            emptyList()
         )
 
-        val item = CalendarModel.buildDay(ts(2026, 12, 3), emptyList(), listOf(event)).single()
-
-        assertEquals("event_e1", item.workId)
-        assertEquals("自定义日程", item.courseName)
-        assertTrue(item.isDone)
+        assertEquals(listOf(DaySectionKind.TODAY, DaySectionKind.ONGOING), model.sections.map { it.kind })
+        // 当日档按节点时刻排：08:00 开始、14:00 起止、23:59 截止
+        assertEquals(listOf("starts", "within", "ends"), section(model, DaySectionKind.TODAY).map { it.workId })
+        assertEquals(listOf("spans"), section(model, DaySectionKind.ONGOING).map { it.workId })
     }
 
     @Test
-    fun `buildDay sorts by start time`() {
-        val works = listOf(
-            work("late", ts(2026, 12, 3, 18), ts(2026, 12, 3, 19)),
-            work("early", ts(2026, 12, 3, 8), ts(2026, 12, 3, 9))
+    fun `buildDay pins custom events on top and sinks finished items last`() {
+        val model = CalendarModel.buildDay(
+            ts(2026, 12, 3),
+            listOf(
+                work("spans", ts(2026, 12, 1), ts(2026, 12, 5)),
+                work("todo", ts(2026, 12, 3, 8), ts(2026, 12, 3, 9)),
+                work("done", ts(2026, 12, 3, 7), ts(2026, 12, 3, 7, 30), status = "已完成")
+            ),
+            listOf(
+                CustomEvent(id = "e1", title = "组会", startTs = ts(2026, 12, 3, 14), endTs = ts(2026, 12, 3, 15)),
+                CustomEvent(id = "e2", title = "已完成的日程", startTs = ts(2026, 12, 3, 6), endTs = ts(2026, 12, 3, 7), done = true)
+            )
         )
 
         assertEquals(
-            listOf("early", "late"),
-            CalendarModel.buildDay(ts(2026, 12, 3), works, emptyList()).map { it.workId }
+            listOf(DaySectionKind.EVENTS, DaySectionKind.TODAY, DaySectionKind.ONGOING, DaySectionKind.DONE),
+            model.sections.map { it.kind }
+        )
+        val event = section(model, DaySectionKind.EVENTS).single()
+        assertEquals("event_e1", event.workId)
+        assertEquals("自定义日程", event.courseName)
+        assertEquals(listOf("todo"), section(model, DaySectionKind.TODAY).map { it.workId })
+        assertEquals(setOf("done", "event_e2"), section(model, DaySectionKind.DONE).map { it.workId }.toSet())
+    }
+
+    @Test
+    fun `buildDay hides finished items unless showDone`() {
+        val day = ts(2026, 12, 3)
+        val done = work("done", ts(2026, 12, 3), ts(2026, 12, 3, 23, 59), status = "已完成")
+        val event = CustomEvent(id = "e1", title = "x", startTs = ts(2026, 12, 3, 1), endTs = ts(2026, 12, 3, 2), done = true)
+
+        assertTrue(CalendarModel.buildDay(day, listOf(done), listOf(event), showDone = false).isEmpty)
+        assertEquals(2, CalendarModel.buildDay(day, listOf(done), listOf(event), showDone = true).flatten().size)
+    }
+
+    @Test
+    fun `buildDay sorts custom events by start time`() {
+        val events = listOf(
+            CustomEvent(id = "late", title = "b", startTs = ts(2026, 12, 3, 18), endTs = ts(2026, 12, 3, 19)),
+            CustomEvent(id = "early", title = "a", startTs = ts(2026, 12, 3, 8), endTs = ts(2026, 12, 3, 9))
+        )
+
+        assertEquals(
+            listOf("event_early", "event_late"),
+            CalendarModel.buildDay(ts(2026, 12, 3), emptyList(), events).flatten().map { it.workId }
         )
     }
 

@@ -1,9 +1,12 @@
 package com.ahu.ahutong.ui.screen.xuexiaotong
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -48,7 +51,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import com.ahu.ahutong.ui.haptics.HapticIconButton as IconButton
-import com.ahu.ahutong.ui.haptics.HapticTextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1507,6 +1509,8 @@ private fun WorkBlockView(
 
 private val WEEKDAY_LABELS = listOf("日", "一", "二", "三", "四", "五", "六")
 
+private const val DAY_MS = 86_400_000L
+
 private fun parseHexColor(value: String, fallback: Color): Color =
     try { Color(android.graphics.Color.parseColor(value)) } catch (e: Exception) { fallback }
 
@@ -1517,16 +1521,26 @@ private fun clockText(ts: Long): String {
     return "$hh:$mm"
 }
 
-/** 单日条目的时间说明：起止都在当天显示时刻区间，跨天的只标"全天"。 */
+/**
+ * 单日条目的时间说明：当天起止显示时刻区间；当天截止显示截止时刻；当天开始显示开始时刻与结束日；
+ * 只是跨越当天的进行中作业只显示结束日；起止相同视为无时刻，当天 00:00 到 23:59 视为全天。
+ */
 private fun dayTimeText(work: Work, dayStart: Long): String {
     val start = work.startTs ?: return ""
     val end = work.endTs ?: return ""
-    val nextDay = Calendar.getInstance().apply {
-        timeInMillis = dayStart
-        add(Calendar.DAY_OF_MONTH, 1)
-    }.timeInMillis
-    val sameDay = CalendarModel.startOfDay(start) >= dayStart && end < nextDay
-    return if (sameDay) "${clockText(start)}–${clockText(end)}" else "全天"
+    if (start == end) return ""
+    val s = CalendarModel.startOfDay(start)
+    val e = CalendarModel.startOfDay(end)
+    val endDate = Calendar.getInstance().apply { timeInMillis = end }
+    val endText = "${(endDate.get(Calendar.MONTH) + 1).toString().padStart(2, '0')}-" +
+        endDate.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0')
+    return when {
+        s == dayStart && e == dayStart && start == s && end - s >= DAY_MS - 2_000L -> "全天"
+        s == dayStart && e == dayStart -> "${clockText(start)}–${clockText(end)}"
+        s < dayStart && e == dayStart -> "截止 ${clockText(end)}"
+        s == dayStart -> "${clockText(start)} 开始 至 $endText"
+        else -> "至 $endText"
+    }
 }
 
 /** 作业列表条目的截止说明；逾期按整天数计，已完成与无截止时间各自用固定文案。 */
@@ -1591,7 +1605,7 @@ private fun WorkListRow(
                 )
                 if (timeText.isNotEmpty()) {
                     Text(
-                        " · $timeText",
+                        "  $timeText",
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         color = (timeColor ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = textAlpha)
@@ -1648,7 +1662,7 @@ private fun ScheduleCard(
 }
 
 /**
- * 卡内页头底座，固定 34dp（与 AppTitleIconButton 等高）：日/月视图的导航行与作业列表的统计行共用，
+ * 卡内页头底座，固定 34dp（与 AppTitleIconButton 等高）：导航型页头与作业列表的统计行共用，
  * 三种视图的内容起点因此一致；定高也避免「今天」「本月」按钮出现时内容下跳。
  */
 @Composable
@@ -1664,48 +1678,68 @@ private fun ScheduleCardHeader(content: @Composable RowScope.() -> Unit) {
     }
 }
 
-/** 导航型页头：◀ 标签 [跳转按钮] ▶；日视图（今天）与月视图（本月）共用，跳转按钮只在离开当前时出现。 */
+/**
+ * 导航型页头：◀ 居中的「文字 + 今 圆钮」 ▶。标题组叠层居中，不随两侧按钮宽度变化；
+ * 跳转钮是和箭头同款的 AppTitleIconButton，只在离开当前时出现，日视图回到今天、月视图回到本月，都用「今」。
+ */
 @Composable
 private fun ScheduleCardNavHeader(
     label: String,
     jumpLabel: String?,
+    jumpDescription: String,
     prevDescription: String,
     nextDescription: String,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onJump: () -> Unit
 ) {
-    ScheduleCardHeader {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+    ) {
         AppTitleIconButton(
             onClick = onPrev,
+            modifier = Modifier.align(Alignment.CenterStart),
             contentDescription = prevDescription,
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft
         )
-        Text(
-            label,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (jumpLabel != null) {
-                HapticTextButton(
-                    onClick = onJump,
-                    modifier = Modifier.height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                ) { Text(jumpLabel) }
-            }
-            AppTitleIconButton(
-                onClick = onNext,
-                contentDescription = nextDescription,
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            if (jumpLabel != null) {
+                Spacer(Modifier.width(6.dp))
+                AppTitleIconButton(
+                    onClick = onJump,
+                    contentDescription = jumpDescription,
+                ) {
+                    Text(
+                        jumpLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
+        AppTitleIconButton(
+            onClick = onNext,
+            modifier = Modifier.align(Alignment.CenterEnd),
+            contentDescription = nextDescription,
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight
+        )
     }
     Spacer(Modifier.height(6.dp))
 }
 
-/** 月视图页头：◀ yyyy年M月 [本月] ▶。 */
+/** 月视图页头：◀ yyyy年M月 [今] ▶。 */
 @Composable
 private fun MonthCardHeader(
     year: Int,
@@ -1717,7 +1751,8 @@ private fun MonthCardHeader(
     val isThisMonth = now.get(Calendar.YEAR) == year && now.get(Calendar.MONTH) + 1 == month
     ScheduleCardNavHeader(
         label = "${year}年${month}月",
-        jumpLabel = if (isThisMonth) null else "本月",
+        jumpLabel = if (isThisMonth) null else "今",
+        jumpDescription = "回到本月",
         prevDescription = "上个月",
         nextDescription = "下个月",
         onPrev = { onChangeMonth(-1) },
@@ -1765,7 +1800,8 @@ private fun ScheduleDayContent(
     ) {
         ScheduleCardNavHeader(
             label = "${cal.get(Calendar.MONTH) + 1}月${cal.get(Calendar.DAY_OF_MONTH)}日 周${WEEKDAY_LABELS[cal.get(Calendar.DAY_OF_WEEK) - 1]}",
-            jumpLabel = if (isToday) null else "今天",
+            jumpLabel = if (isToday) null else "今",
+            jumpDescription = "回到今天",
             prevDescription = "前一天",
             nextDescription = "后一天",
             onPrev = { onChangeDay(-1) },
@@ -1786,12 +1822,14 @@ private fun ScheduleDayContent(
             },
             label = "dayContent"
         ) { ts ->
-            val items = remember(ts, works, customEvents, showDone) {
+            val model = remember(ts, works, customEvents, showDone) {
                 CalendarModel.buildDay(ts, works, customEvents, showDone)
             }
+            // 长线任务默认折叠；切到别的日期重新折叠
+            var showOngoing by remember(ts) { mutableStateOf(false) }
             val dayStart = CalendarModel.startOfDay(ts)
             Column {
-                if (items.isEmpty()) {
+                if (model.isEmpty) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1811,18 +1849,79 @@ private fun ScheduleDayContent(
                         }
                     }
                 } else {
-                    items.forEachIndexed { index, work ->
-                        WorkListRow(
-                            work = work,
-                            timeText = dayTimeText(work, dayStart),
-                            doneGray = doneGray,
-                            onClick = { onWorkClick(work) }
-                        )
-                        if (index != items.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    // 自建日程与当日都为空：留出约一条日程的高度给出引导，下面照常接长线任务
+                    if (model.sections.none { it.kind == DaySectionKind.EVENTS || it.kind == DaySectionKind.TODAY }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "这一天没有待处理日程，去新建或者看看长线任务吧~",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                    model.sections.forEachIndexed { sectionIndex, section ->
+                        if (sectionIndex > 0) Spacer(Modifier.height(12.dp))
+                        val collapsible = section.kind == DaySectionKind.ONGOING
+                        val expanded = !collapsible || showOngoing
+                        // 标题行几何不随折叠变化：点击只切换下方条目的可见性
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(SmoothRoundedCornerShape(12.dp))
+                                .then(if (collapsible) Modifier.clickable { showOngoing = !showOngoing } else Modifier)
+                                .padding(
+                                    start = 10.dp, end = 10.dp,
+                                    top = if (sectionIndex == 0) 0.dp else 6.dp, bottom = 6.dp
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                section.kind.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "${section.items.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (collapsible) {
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    if (showOngoing) "收起" else "展开",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = expandVertically(),
+                            exit = shrinkVertically()
+                        ) {
+                            Column {
+                                section.items.forEachIndexed { index, work ->
+                                    WorkListRow(
+                                        work = work,
+                                        timeText = dayTimeText(work, dayStart),
+                                        doneGray = doneGray,
+                                        onClick = { onWorkClick(work) }
+                                    )
+                                    if (index != section.items.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

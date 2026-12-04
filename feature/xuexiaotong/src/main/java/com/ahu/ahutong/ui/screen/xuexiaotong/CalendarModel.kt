@@ -46,6 +46,24 @@ data class HomeworkGroup(
     val items: List<Work>
 )
 
+/** 日视图的档位，顺序即展示顺序：自建日程置顶，已完成的无论类型沉底。 */
+enum class DaySectionKind(val label: String) {
+    EVENTS("自建日程"),
+    TODAY("当日"),
+    ONGOING("长线任务"),
+    DONE("已完成")
+}
+
+data class DaySection(
+    val kind: DaySectionKind,
+    val items: List<Work>
+)
+
+data class DayModel(val sections: List<DaySection>) {
+    val isEmpty: Boolean get() = sections.isEmpty()
+    fun flatten(): List<Work> = sections.flatMap { it.items }
+}
+
 object CalendarModel {
 
     private const val DAY_MS = 86400000L
@@ -209,45 +227,68 @@ object CalendarModel {
     }
 
     /**
-     * 单日条目：与 [buildMonth] 同一过滤口径（跨天任务按天铺开、未完成过滤一致）；
-     * 自建日程按月视图同样的方式适配成 Work（workId 前缀 event_）。
+     * 日视图的分档：自建日程置顶；当天开始或当天截止的作业按节点时间排（开始的按开始时刻、
+     * 截止的按截止时刻）；只是跨越当天的作业单独归入"长线任务"（可折叠）；已完成的一律沉到最后一档。
+     * 与 [buildMonth] 同一覆盖口径（起止都落在当天或跨越当天）；空档不输出。
      */
     fun buildDay(
         ts: Long,
         works: List<Work>,
         customEvents: List<CustomEvent>,
         showDone: Boolean = true
-    ): List<Work> {
+    ): DayModel {
         val dayStart = startOfDay(ts)
-        val filtered = if (showDone) works else works.filter { !it.isDone }
-        val result = mutableListOf<Work>()
-        filtered.forEach { w ->
-            val ws = w.startTs ?: return@forEach
-            val we = w.endTs ?: return@forEach
-            val s = maxOf(startOfDay(ws), dayStart)
-            val e = minOf(startOfDay(we), dayStart)
-            if (s > e) return@forEach
-            result += w
+        val events = mutableListOf<Work>()
+        val today = mutableListOf<Pair<Long, Work>>()
+        val ongoing = mutableListOf<Work>()
+        val done = mutableListOf<Work>()
+
+        fun place(work: Work, asEvent: Boolean) {
+            val start = work.startTs ?: return
+            val end = work.endTs ?: return
+            val s = startOfDay(start)
+            val e = startOfDay(end)
+            if (s > dayStart || e < dayStart) return
+            when {
+                work.isDone -> done += work
+                asEvent -> events += work
+                s == dayStart || e == dayStart -> today += (if (s == dayStart) start else end) to work
+                else -> ongoing += work
+            }
+        }
+
+        works.forEach { w ->
+            if (!w.isDone || showDone) place(w, asEvent = false)
         }
         customEvents.forEach { ev ->
+            if (ev.done && !showDone) return@forEach
             val st = if (ev.startTs > 0) ev.startTs else (parseDateTs(ev.startDate) ?: return@forEach)
             val et = if (ev.endTs > 0) ev.endTs else (parseDateTs(ev.endDate) ?: st)
-            val s = maxOf(startOfDay(st), dayStart)
-            val e = minOf(startOfDay(et), dayStart)
-            if (s > e) return@forEach
-            result += Work(
-                workId = "event_${ev.id}",
-                courseId = "",
-                courseName = "自定义日程",
-                title = ev.title,
-                status = if (ev.done) "已完成" else "未完成",
-                startTs = st,
-                endTs = et,
-                colorBg = ev.colorBg,
-                colorText = ev.colorText
+            place(
+                Work(
+                    workId = "event_${ev.id}",
+                    courseId = "",
+                    courseName = "自定义日程",
+                    title = ev.title,
+                    status = if (ev.done) "已完成" else "未完成",
+                    startTs = st,
+                    endTs = et,
+                    colorBg = ev.colorBg,
+                    colorText = ev.colorText
+                ),
+                asEvent = true
             )
         }
-        return result.sortedWith(compareBy({ it.startTs ?: Long.MAX_VALUE }, { it.title }))
+
+        val byStart = compareBy<Work>({ it.startTs ?: Long.MAX_VALUE }, { it.title })
+        return DayModel(
+            listOf(
+                DaySection(DaySectionKind.EVENTS, events.sortedWith(byStart)),
+                DaySection(DaySectionKind.TODAY, today.sortedWith(compareBy({ it.first }, { it.second.title })).map { it.second }),
+                DaySection(DaySectionKind.ONGOING, ongoing.sortedWith(compareBy<Work>({ it.endTs ?: Long.MAX_VALUE }, { it.title }))),
+                DaySection(DaySectionKind.DONE, done.sortedWith(byStart))
+            ).filter { it.items.isNotEmpty() }
+        )
     }
 
     /**
