@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
@@ -41,6 +42,7 @@ fun HomeHeaderGlass(
 
 /**
  * 主页标题栏的 AI 助手入口：Radiant 用玻璃材质，Miuix/Material 用组件包原生样式。
+ * 图标是静态渐变的 sparkle（色值来自 AI 光带调色板），tint 传 Unspecified 让渐变原样透出。
  */
 @Composable
 fun HomeAssistantButton(
@@ -56,19 +58,20 @@ fun HomeAssistantButton(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_assistant_sparkle_fill),
+                painter = painterResource(R.drawable.ic_assistant_sparkle_gradient),
                 contentDescription = "AI 助手",
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurface
+                tint = Color.Unspecified
             )
         }
     } else {
         AppHeaderIconButton(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_assistant_sparkle_fill),
+            imageVector = ImageVector.vectorResource(R.drawable.ic_assistant_sparkle_gradient),
             contentDescription = "AI 助手",
             onClick = onClick,
             modifier = modifier.size(HomeHeaderControlHeight),
             backdrop = backdrop,
+            tint = Color.Unspecified,
         )
     }
 }
