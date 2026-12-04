@@ -53,28 +53,23 @@ class ExamPredictionMatcherTest {
     }
 
     @Test
-    fun `matches courses without a code by exact name`() {
+    fun `ignores timetable courses without a code`() {
         val data = snapshot(
             exam("ZJ53005", name = "电子线路"),
-            exam("ZJ53100", name = "复变函数与数理方程"),
             exam("GG61015", name = "马克思主义基本原理")
         )
 
         val matched = ExamPredictionMatcher.match(
             data,
             "2026-2027-1",
-            listOf(
-                own(null, "电子线路"),
-                own(null, "复变函数与数理方程"),
-                own("GG61015", "马克思主义基本原理")
-            )
+            listOf(own(null, "电子线路"), own("GG61015", "马克思主义基本原理"))
         )
 
-        assertEquals(listOf("GG61015", "ZJ53005", "ZJ53100"), matched.map { it.code })
+        assertEquals(listOf("GG61015"), matched.map { it.code })
     }
 
     @Test
-    fun `falls back to the course name when the jwxt code does not match`() {
+    fun `does not fall back to the course name`() {
         val data = snapshot(exam("ZJ53005", name = "电子线路"))
 
         val matched = ExamPredictionMatcher.match(
@@ -83,20 +78,23 @@ class ExamPredictionMatcherTest {
             listOf(own("ZH35004", "电子线路"))
         )
 
-        assertEquals(listOf("ZJ53005"), matched.map { it.code })
+        assertTrue(matched.isEmpty())
     }
 
     @Test
-    fun `does not match a different course with a different name`() {
-        val data = snapshot(exam("ZJ53005", name = "电子线路"))
+    fun `does not pull in another class with the same course name`() {
+        val data = snapshot(
+            exam("ZJ35052", name = "电子线路", date = "2027-01-15"),
+            exam("ZJ53005", name = "电子线路", date = "2027-01-11")
+        )
 
         val matched = ExamPredictionMatcher.match(
             data,
             "2026-2027-1",
-            listOf(own("ZH35004", "数字电路与逻辑设计"))
+            listOf(own("ZJ35052", "电子线路"))
         )
 
-        assertTrue(matched.isEmpty())
+        assertEquals(listOf("ZJ35052"), matched.map { it.code })
     }
 
     @Test
@@ -118,7 +116,7 @@ class ExamPredictionMatcherTest {
     }
 
     @Test
-    fun `returns empty when the timetable carries neither codes nor names`() {
+    fun `returns empty when the timetable carries no codes`() {
         val data = snapshot(exam("GG61115"))
         assertTrue(ExamPredictionMatcher.match(data, "2026-2027-1", emptyList()).isEmpty())
         assertTrue(ExamPredictionMatcher.match(data, "2026-2027-1", listOf(own(null, "  "))).isEmpty())

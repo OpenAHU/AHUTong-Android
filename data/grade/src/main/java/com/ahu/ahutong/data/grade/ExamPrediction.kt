@@ -49,7 +49,7 @@ interface ExamPredictionSource {
 }
 
 /**
- * 本人课表的一门课。教务课表并不总给课程号：没有号的课只能退化为按课程名匹配。
+ * 本人课表的一门课。匹配只用 [code]：教务课表不给课程号的课无法参与预测（宁漏不错）。
  */
 data class OwnCourse(
     val code: String?,
@@ -75,7 +75,10 @@ object ExamPredictionRefreshPolicy {
         cachedAtMillis <= 0L || nowMillis < cachedAtMillis || nowMillis - cachedAtMillis >= INTERVAL_MS
 }
 
-/** 预测时段 ↔ 本人课表：课程号大小写归一，同时比 code 与 baseCode；无课程号的课按课程名兜底。 */
+/**
+ * 预测时段 ↔ 本人课表：纯课程号匹配（大小写归一，同时比 code 与 baseCode）。
+ * 不做课程名兜底——同名不同号是别的教学班，宁可漏报也不把别人的考试算到本人头上。
+ */
 object ExamPredictionMatcher {
 
     fun match(
@@ -89,13 +92,10 @@ object ExamPredictionMatcher {
             return emptyList()
         }
         val codes = ownCourses.mapNotNull { normalize(it.code) }.toSet()
-        val names = ownCourses.mapNotNull { normalizeName(it.name) }.toSet()
-        if (codes.isEmpty() && names.isEmpty()) return emptyList()
+        if (codes.isEmpty()) return emptyList()
         return snapshot.items
             .filter { exam ->
-                normalize(exam.code) in codes ||
-                    (exam.baseCode?.let(::normalize) in codes) ||
-                    normalizeName(exam.name) in names
+                normalize(exam.code) in codes || (exam.baseCode?.let(::normalize) in codes)
             }
             .sortedWith(compareBy({ it.date }, { it.start.orEmpty() }, { it.code }))
     }
@@ -107,7 +107,4 @@ object ExamPredictionMatcher {
         val raw = code?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return null
         return CODE_TOKEN.find(raw)?.value ?: raw
     }
-
-    fun normalizeName(name: String?): String? =
-        name?.filterNot { it.isWhitespace() }?.takeIf { it.isNotEmpty() }
 }
