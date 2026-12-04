@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":data:personalization"))
     implementation(project(":data:chaoxing"))
     implementation(project(":data:repository-index"))
+    implementation(project(":data:announcement"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)

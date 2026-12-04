@@ -53,6 +53,7 @@ fun AboutScreen(
     appIcon: Painter,
     onBack: () -> Unit,
     onOpenServiceStatus: () -> Unit,
+    onOpenAnnouncements: () -> Unit,
     onOpenContributors: () -> Unit,
     onOpenLicense: () -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -122,6 +123,11 @@ fun AboutScreen(
                     title = "更新说明",
                     leadingPainter = painterResource(R.drawable.ic_log),
                     onClick = { showUpdateLog = true }
+                )
+                SettingsActionRow(
+                    title = "公告",
+                    leadingPainter = painterResource(R.drawable.ic_announcement),
+                    onClick = onOpenAnnouncements
                 )
                 SettingsActionRow(
                     title = "服务状态",

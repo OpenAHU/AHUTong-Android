@@ -154,6 +154,7 @@ class ModuleBoundaryTest {
             "data/chaoxing",
             "data/recharge",
             "data/update",
+            "data/announcement",
             "background",
             "feature/repository-index",
             "feature/settings",
@@ -698,9 +699,9 @@ class ModuleBoundaryTest {
             BoundaryRule(
                 id = "R27-update-data-leaf",
                 packagePrefix = "com/ahu/ahutong/",
-                modules = listOf("data/update"),
+                modules = listOf("data/update", "data/announcement"),
                 forbiddenImportPrefixes = listOf(
-                    // 更新域只认识 core 层与自己的元数据：界面、仓库、会话、缓存都不许被它依赖。
+                    // 更新与公告域只认识 core 层与自己的元数据：界面、仓库、会话、缓存都不许被它依赖。
                     "import com.ahu.ahutong.ui.",
                     "import com.ahu.ahutong.data.dao.",
                     "import com.ahu.ahutong.data.crawler.",

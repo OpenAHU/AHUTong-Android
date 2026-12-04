@@ -331,6 +331,11 @@
 -keep class com.ahu.ahutong.data.grade.ExamPredictionSnapshot$Window { *; }
 -keep class com.ahu.ahutong.data.grade.PredictedExam { *; }
 
+# 开发者公告（/api/announcements）是 Retrofit/Gson 线上契约：字段名即 JSON 键名，
+# 响应类型只出现在 Retrofit 方法签名里；类上虽有 @Keep，按仓库约定仍显式整类保留。
+-keep class com.ahu.ahutong.data.announcement.Announcement { *; }
+-keep class com.ahu.ahutong.data.announcement.AnnouncementsResponse { *; }
+
 # Payment view models contain a small number of file-local wire DTOs. Keep only the DTO naming
 # families rather than the ViewModels themselves, so R8 can still optimize the screen logic while
 # Gson retains concrete constructors and field contracts in Review/Release builds.

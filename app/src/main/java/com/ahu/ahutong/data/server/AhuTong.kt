@@ -2,6 +2,7 @@ package com.ahu.ahutong.data.server
 
 
 import com.ahu.ahutong.BuildConfig
+import com.ahu.ahutong.data.announcement.AnnouncementsResponse
 import com.ahu.ahutong.data.server.model.ApkUpdateInfo
 import com.ahu.ahutong.data.server.model.Captcha
 import com.ahu.ahutong.data.server.model.GrayFeatureDecision
@@ -33,6 +34,12 @@ interface AhuTong {
 
     @GET("/api/check_apk_update")
     suspend fun getApkUpdateInfo(@Query("subject") subject: String? = null): ApkUpdateInfo
+
+    @GET("/api/announcements")
+    suspend fun getAnnouncements(
+        @Query("app_version") appVersion: Int,
+        @Query("channel") channel: String,
+    ): AnnouncementsResponse
 
     @GET("/api/early-access")
     suspend fun getEarlyAccess(@Query("subject") subject: String): EarlyAccessMembership

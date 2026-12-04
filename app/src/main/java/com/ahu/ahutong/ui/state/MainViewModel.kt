@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import com.ahu.ahutong.BuildConfig
+import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.core.storage.SettingsStore
+import com.ahu.ahutong.data.announcement.AnnouncementCheck
+import com.ahu.ahutong.data.announcement.AnnouncementChecker
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -29,6 +32,7 @@ import kotlinx.coroutines.withContext
 class MainViewModel @Inject constructor(
     private val downloader: ApkDownloader,
     private val updateChecker: ApkUpdateChecker,
+    private val announcementChecker: AnnouncementChecker,
     private val settings: SettingsStore
 ) : ViewModel() {
 
@@ -90,6 +94,9 @@ class MainViewModel @Inject constructor(
 
     // App update UI states
     var showApkUpdateDialog = mutableStateOf(false)
+
+    /** 本次启动要弹的公告；只认启动后那次成功拉取的结果，关闭即清空并标记已读。更新弹窗在时排队。 */
+    var pendingAnnouncement = mutableStateOf<AnnouncementCheck.Pending?>(null)
     var apkUpdateInfo = mutableStateOf<ApkUpdateInfo?>(null)
     var apkDownloading = mutableStateOf(false)
     val apkDownloadFailed = mutableStateOf(false)
@@ -212,6 +219,25 @@ class MainViewModel @Inject constructor(
         if (selectedUpdate?.info?.force == true) return
         showApkUpdateDialog.value = false
         apkUpdateStripDismissedVersion.value = selectedUpdate?.info?.versionCode
+    }
+
+    /** 启动后拉一次公告：失败静默只上报；debug 包照跑，方便用 preview 渠道联调。 */
+    suspend fun checkAnnouncements() = withContext(Dispatchers.IO) {
+        when (val check = announcementChecker.check()) {
+            is AhuResult.Failure -> Log.w("Announcement", "fetch failed: ${check.error}")
+            is AhuResult.Success -> {
+                val pending = check.value
+                if (pending is AnnouncementCheck.Pending) {
+                    withContext(Dispatchers.Main) { pendingAnnouncement.value = pending }
+                }
+            }
+        }
+    }
+
+    fun dismissAnnouncement() {
+        val pending = pendingAnnouncement.value ?: return
+        pendingAnnouncement.value = null
+        viewModelScope.launch(Dispatchers.IO) { announcementChecker.markRead(pending) }
     }
 
     private fun scheduleForcedDownload() {

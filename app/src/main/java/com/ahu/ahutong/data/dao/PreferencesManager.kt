@@ -24,6 +24,7 @@ import com.ahu.ahutong.data.model.AppUiTheme
 import com.ahu.ahutong.data.model.DEFAULT_THEME_COLOR
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.onEach
@@ -58,6 +59,9 @@ object PreferencesKeys {
 
     /** 已处理过的顿（`终端码@时间`）：提交过或点过「不记得」的不再问。 */
     val CANTEEN_HANDLED_MEALS = stringSetPreferencesKey("canteen_handled_meals")
+
+    /** 已读公告的 id 集合。 */
+    val ANNOUNCEMENT_READ_IDS = stringSetPreferencesKey("announcement_read_ids")
 
     /** 已处理过的确认题（`confirm:终端@映射名`）。 */
     val CANTEEN_HANDLED_CONFIRMATIONS = stringSetPreferencesKey("canteen_handled_confirmations")
@@ -398,6 +402,16 @@ class PreferencesManager @Inject constructor(@param:ApplicationContext private v
     override suspend fun setCanteenHandledMeals(value: Set<String>) {
         editPreferences { prefs ->
             prefs[PreferencesKeys.CANTEEN_HANDLED_MEALS] = value
+        }
+    }
+
+    override suspend fun announcementReadIds(): Set<String> = preferences { prefs ->
+        prefs[PreferencesKeys.ANNOUNCEMENT_READ_IDS] ?: emptySet()
+    }.first()
+
+    override suspend fun setAnnouncementReadIds(value: Set<String>) {
+        editPreferences { prefs ->
+            prefs[PreferencesKeys.ANNOUNCEMENT_READ_IDS] = value
         }
     }
 

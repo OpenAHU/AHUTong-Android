@@ -201,6 +201,7 @@ dependencies {
     implementation(project(":data:chaoxing"))
     implementation(project(":data:recharge"))
     implementation(project(":data:update"))
+    implementation(project(":data:announcement"))
     implementation(project(":background"))
     implementation(project(":data:repository-index"))
     implementation(project(":feature:repository-index"))

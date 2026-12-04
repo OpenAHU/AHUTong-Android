@@ -115,6 +115,11 @@ interface SettingsStore {
 
     suspend fun setCanteenHandledMeals(value: Set<String>) {}
 
+    /** 已读公告的 id 集合；关闭过弹窗的公告不再弹。 */
+    suspend fun announcementReadIds(): Set<String> = emptySet()
+
+    suspend fun setAnnouncementReadIds(value: Set<String>) {}
+
     /**
      * 已处理过的「确认题」：键 `confirm:终端@映射名`。
      * 映射表改名后键就不匹配了，会重新提问。

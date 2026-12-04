@@ -29,6 +29,7 @@ import com.ahu.ahutong.ext.launchSafe
 import com.ahu.ahutong.sdk.LocalServiceClient
 import com.ahu.ahutong.sdk.RustSDK
 import com.ahu.ahutong.ui.component.ApkUpdateDialog
+import com.ahu.ahutong.ui.screen.settings.AnnouncementDialog
 import com.ahu.ahutong.ui.UnexpectedErrorDialogHost
 import com.ahu.ahutong.core.common.UserNoticeHolder
 import com.ahu.ahutong.ui.screen.Main
@@ -207,6 +208,15 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                // 更新弹窗优先；公告排在它后面，关闭即已读
+                val pendingAnnouncement = mainViewModel.pendingAnnouncement.value
+                if (pendingAnnouncement != null && !mainViewModel.showApkUpdateDialog.value) {
+                    AnnouncementDialog(
+                        announcement = pendingAnnouncement.announcement,
+                        onDismiss = mainViewModel::dismissAnnouncement,
+                    )
+                }
+
                 val downloaded = mainViewModel.downloadedApkFile.value
                 if (downloaded != null) {
                     androidx.compose.runtime.LaunchedEffect(downloaded) {
@@ -262,6 +272,8 @@ class MainActivity : ComponentActivity() {
             if (!BuildConfig.DEBUG) {
                 mainViewModel.checkApkUpdate()
             }
+            // 公告对 debug 包照常拉取，方便用 preview 渠道联调
+            mainViewModel.checkAnnouncements()
         }
     }
 
