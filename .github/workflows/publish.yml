@@ -49,7 +49,6 @@ jobs:
       version_name: ${{ steps.plan.outputs.version_name }}
     env:
       SENTRY_AUTH_TOKEN: ''
-      DEPLOY_ROOT: ${{ secrets.DEPLOY_ROOT }}
     steps:
       - name: 检出所选提交及完整历史
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -59,12 +58,10 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: 检查 Secrets 并准备 SSH 身份和主机校验
+      - name: 检查 Secrets 并准备签名临时目录
         env:
-          DEPLOY_SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
-          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT || vars.DEPLOY_SSH_PORT || '22' }}
+          DASHBOARD_CI_API_URL: ${{ secrets.DASHBOARD_CI_API_URL }}
+          DASHBOARD_CI_TOKEN: ${{ secrets.DASHBOARD_CI_TOKEN }}
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -76,45 +73,55 @@ jobs:
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
         run: |
           python3 - <<'PY'
-          import os, pathlib, re, sys, tempfile
-          sys.path.insert(0, 'scripts')
-          from ci_release import validate_deploy_root
-          required = ('DEPLOY_SSH_TARGET', 'DEPLOY_SSH_PRIVATE_KEY', 'DEPLOY_SSH_KNOWN_HOSTS',
+          import os, pathlib, tempfile, urllib.parse
+          required = ('DASHBOARD_CI_API_URL', 'DASHBOARD_CI_TOKEN',
                       'ANDROID_KEYSTORE_B64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS',
                       'ANDROID_KEY_PASSWORD', 'ANDROID_CERT_SHA256', 'CANTEEN_WRITE_KEY',
-                      'SENTRY_AUTH_TOKEN', 'DEPLOY_ROOT', 'SENTRY_ORG', 'SENTRY_PROJECT')
+                      'SENTRY_AUTH_TOKEN', 'SENTRY_ORG', 'SENTRY_PROJECT')
           missing = [key for key in required if not os.environ.get(key, '').strip()]
           if missing:
               raise SystemExit('缺少 Actions Secrets：' + ', '.join(missing))
-          try:
-              validate_deploy_root(os.environ['DEPLOY_ROOT'])
-          except ValueError as error:
-              raise SystemExit(str(error)) from error
-          if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]*@[A-Za-z0-9][A-Za-z0-9_.-]*', os.environ['DEPLOY_SSH_TARGET']):
-              raise SystemExit('DEPLOY_SSH_TARGET 必须为 用户@主机名或IPv4，不能包含 SSH 选项')
-          if not 1 <= int(os.environ['DEPLOY_SSH_PORT']) <= 65535:
-              raise SystemExit('SSH 端口必须在 1 至 65535 之间')
-          directory = pathlib.Path(tempfile.mkdtemp(prefix='ahutong-ssh-', dir=os.environ['RUNNER_TEMP']))
+          api_url = urllib.parse.urlparse(os.environ['DASHBOARD_CI_API_URL'].strip())
+          if api_url.scheme != 'https' or not api_url.netloc:
+              raise SystemExit('DASHBOARD_CI_API_URL 必须为有效的 https:// 地址')
+          directory = pathlib.Path(tempfile.mkdtemp(prefix='ahutong-sign-', dir=os.environ['RUNNER_TEMP']))
           directory.chmod(0o700)
-          for name, source in (('key', 'DEPLOY_SSH_PRIVATE_KEY'), ('known_hosts', 'DEPLOY_SSH_KNOWN_HOSTS')):
-              path = directory / name
-              path.write_text(os.environ[source].replace('\r\n', '\n').rstrip() + '\n')
-              path.chmod(0o600)
           with open(os.environ['GITHUB_ENV'], 'a') as output:
-              output.write(f'RELEASE_SSH_DIR={directory}\n')
+              output.write(f'RELEASE_SIGN_DIR={directory}\n')
           PY
 
       - name: 读取正式版和测试版状态
         env:
-          DEPLOY_SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
-          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT || vars.DEPLOY_SSH_PORT || '22' }}
+          DASHBOARD_CI_API_URL: ${{ secrets.DASHBOARD_CI_API_URL }}
+          DASHBOARD_CI_TOKEN: ${{ secrets.DASHBOARD_CI_TOKEN }}
         run: |
-          ssh -i "$RELEASE_SSH_DIR/key" -p "$DEPLOY_SSH_PORT" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$RELEASE_SSH_DIR/known_hosts" \
-            "$DEPLOY_SSH_TARGET" \
-            "python3 - state --root $DEPLOY_ROOT" \
-            < scripts/ci_remote_release.py > "$RUNNER_TEMP/release-state.json"
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          base = os.environ['DASHBOARD_CI_API_URL'].strip().rstrip('/')
+          req = urllib.request.Request(
+              f'{base}/status',
+              headers={
+                  'Authorization': f"Bearer {os.environ['DASHBOARD_CI_TOKEN'].strip()}",
+                  'Accept': 'application/json',
+              },
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              data = json.loads(resp.read().decode('utf-8'))
+          releases = data.get('releases') or {}
+          state = {}
+          for ch in ('stable', 'preview'):
+              info = releases.get(ch)
+              if isinstance(info, dict) and info.get('versionCode') and info.get('versionName'):
+                  state[ch] = {
+                      'version_code': int(info['versionCode']),
+                      'version_name': str(info['versionName']),
+                  }
+              else:
+                  state[ch] = None
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'release-state.json').write_text(
+              json.dumps(state, indent=2) + '\n', encoding='utf-8'
+          )
+          PY
 
       - name: 计算本次版本号与发布渠道
         id: plan
@@ -174,7 +181,7 @@ jobs:
           if len(unsigned) != 1:
               raise SystemExit('应当仅生成一个未签名 Release APK')
           tools = pathlib.Path(os.environ['ANDROID_HOME'], 'build-tools/37.0.0')
-          key = pathlib.Path(os.environ['RELEASE_SSH_DIR'], 'apk.keystore')
+          key = pathlib.Path(os.environ['RELEASE_SIGN_DIR'], 'apk.keystore')
           key.write_bytes(base64.b64decode(''.join(os.environ['ANDROID_KEYSTORE_B64'].split()), validate=True))
           key.chmod(0o600)
           output = pathlib.Path('build/release-sign')
@@ -231,47 +238,45 @@ jobs:
           "$cli" upload-proguard --uuid "$uuid" --require-one build/release-payload/mapping.txt
           python3 scripts/ci_sentry.py verify-mapping --manifest build/release-payload/sentry.json
 
-      - name: 备份并发布所选渠道，异常时回滚
+      - name: 通过管理面板 CI API 备份并发布所选渠道
         env:
-          DEPLOY_SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
-          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT || vars.DEPLOY_SSH_PORT || '22' }}
+          DASHBOARD_CI_API_URL: ${{ secrets.DASHBOARD_CI_API_URL }}
+          DASHBOARD_CI_TOKEN: ${{ secrets.DASHBOARD_CI_TOKEN }}
         run: |
-          python3 - <<'PY'
-          import os, pathlib, zipfile
-          names = ('ahutong.apk', 'apk_version.txt', 'apk_version_name.txt', 'apk_changelog.txt',
-                   'apk_force.txt', 'release.json', 'expected-state.json')
-          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'], 'release.zip'), 'w', compression=zipfile.ZIP_STORED) as archive:
-              for name in names:
-                  archive.write(pathlib.Path('build/release-payload', name), name)
+          BASE_URL="${DASHBOARD_CI_API_URL%/}"
+          eval "$(python3 - <<'PY'
+          import json, pathlib, shlex
+          meta = json.loads(pathlib.Path('build/release-payload/release.json').read_text(encoding='utf-8'))
+          print(f"PUB_CHANNEL={shlex.quote(str(meta['channel']))}")
+          print(f"PUB_CODE={shlex.quote(str(meta['version_code']))}")
+          print(f"PUB_NAME={shlex.quote(str(meta['version_name']))}")
+          print(f"PUB_FORCE={shlex.quote('true' if meta.get('force') else 'false')}")
+          print(f"PUB_SHA256={shlex.quote(str(meta['sha256']))}")
           PY
-          ssh_options=(-i "$RELEASE_SSH_DIR/key" -o BatchMode=yes -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$RELEASE_SSH_DIR/known_hosts")
-          remote=$(ssh "${ssh_options[@]}" -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_TARGET" \
-            "mktemp -d $DEPLOY_ROOT/.ci-upload-XXXXXXXX")
-          if [[ "${remote%/*}" != "$DEPLOY_ROOT" || ! "${remote##*/}" =~ ^\.ci-upload-[A-Za-z0-9]+$ ]]; then
-            echo '服务器返回的临时上传目录不符合预期' >&2
-            exit 1
-          fi
-          scp "${ssh_options[@]}" -P "$DEPLOY_SSH_PORT" "$RUNNER_TEMP/release.zip" "$DEPLOY_SSH_TARGET:$remote/release.zip"
-          ssh "${ssh_options[@]}" -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_TARGET" \
-            "python3 - publish --root $DEPLOY_ROOT --bundle $remote/release.zip" \
-            < scripts/ci_remote_release.py > build/release-result.json
-          if ! ssh "${ssh_options[@]}" -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_TARGET" \
-            "rm -- $remote/release.zip && rmdir -- $remote"; then
-            echo "::warning::发布成功，但服务器临时上传目录清理失败，请检查"
-          fi
+          )"
+          curl -fsS --fail-with-body --max-time 180 \
+            -X POST "${BASE_URL}/releases/publish" \
+            -H "Authorization: Bearer ${DASHBOARD_CI_TOKEN}" \
+            -F "channel=${PUB_CHANNEL}" \
+            -F "versionCode=${PUB_CODE}" \
+            -F "versionName=${PUB_NAME}" \
+            -F "force=${PUB_FORCE}" \
+            -F "sha256=${PUB_SHA256}" \
+            -F "changelog=<build/release-payload/apk_changelog.txt" \
+            -F "file=@build/release-payload/ahutong.apk" \
+            -o build/release-result.json
           python3 - <<'PY'
           import json, os, pathlib
-          result = json.loads(pathlib.Path('build/release-result.json').read_text())
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+          result = json.loads(pathlib.Path('build/release-result.json').read_text(encoding='utf-8'))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
               output.write('发布成功：' + json.dumps(result, ensure_ascii=False) + '\n')
           PY
 
-      - name: 清理临时 SSH 私钥与 APK 签名文件
+      - name: 清理临时 APK 签名文件
         if: always()
         run: |
-          if [[ -n "${RELEASE_SSH_DIR:-}" && "$RELEASE_SSH_DIR" == "$RUNNER_TEMP"/ahutong-ssh-* ]]; then
-            rm -rf -- "$RELEASE_SSH_DIR"
+          if [[ -n "${RELEASE_SIGN_DIR:-}" && "$RELEASE_SIGN_DIR" == "$RUNNER_TEMP"/ahutong-sign-* ]]; then
+            rm -rf -- "$RELEASE_SIGN_DIR"
           fi
 
   sync-published-version:
