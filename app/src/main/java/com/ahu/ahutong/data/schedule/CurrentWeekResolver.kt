@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.schedule
 
+import android.util.Log
 import com.ahu.ahutong.data.crawler.api.jwxt.JwxtApi
 import com.ahu.ahutong.data.crawler.fetchCurrentSemester
 import com.ahu.ahutong.data.dao.AHUCache
@@ -112,14 +113,29 @@ object CurrentWeekResolver {
         val stateObservedOn = cachedSemester?.let {
             AHUCache.getSchoolTermInSemesterObservedOn(it.schoolYear, it.schoolTerm)
         }
-        if (localConfig != null && stateObservedOn == now.toString()) return localConfig
+        if (localConfig != null && stateObservedOn == now.toString()) {
+            Log.i(TAG, "resolveLocalFirst -> LOCAL week=${localConfig.config.week}")
+            return localConfig
+        }
 
-        val remote = runCatching { syncRemoteConfig(now) }.getOrNull()
-        if (remote != null) return remote
+        val remote = runCatching { syncRemoteConfig(now) }
+            .onFailure { Log.w(TAG, "syncRemoteConfig failed: ${it.message}") }
+            .getOrNull()
+        if (remote != null) {
+            Log.i(TAG, "resolveLocalFirst -> REMOTE week=${remote.config.week}")
+            return remote
+        }
         // 两套教务都拿不到时，退到团队自建的教学周历
-        val server = runCatching { syncServerConfig(now) }.getOrNull()
-        if (server != null) return server
-        return localConfig ?: defaultConfig(now)
+        val server = runCatching { syncServerConfig(now) }
+            .onFailure { Log.w(TAG, "syncServerConfig failed: ${it.message}") }
+            .getOrNull()
+        if (server != null) {
+            Log.i(TAG, "resolveLocalFirst -> SERVER week=${server.config.week}")
+            return server
+        }
+        val fallback = localConfig ?: defaultConfig(now)
+        Log.w(TAG, "resolveLocalFirst -> FALLBACK source=${fallback.source} week=${fallback.config.week}")
+        return fallback
     }
 
     /**
@@ -181,10 +197,11 @@ object CurrentWeekResolver {
         @kotlinx.serialization.SerialName("weeks") val weeks: Int? = null
     )
 
+    private const val TAG = "CurrentWeekResolver"
     private const val SERVER_WEEK_URL = "https://inchangejiang.cn/open/ahu-week.json"
 
     private val serverClient by lazy {
-        AhuHttp.plain(connectTimeoutSeconds = 4, readTimeoutSeconds = 4).build()
+        AhuHttp.plain(connectTimeoutSeconds = 8, readTimeoutSeconds = 8).build()
     }
 
     private val serverJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }

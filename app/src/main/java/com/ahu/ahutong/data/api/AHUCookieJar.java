@@ -32,8 +32,29 @@ public class AHUCookieJar implements ClearableCookieJar {
 
     @Override
     synchronized public void saveFromResponse(@NonNull HttpUrl url, @NonNull List<Cookie> cookies) {
+        removeDuplicatesByIdentity(cookies);
         cache.addAll(cookies);
         persistor.saveAll(filterPersistentCookies(cookies));
+    }
+
+    private void removeDuplicatesByIdentity(@NonNull List<Cookie> incoming) {
+        if (incoming.isEmpty()) return;
+        List<Cookie> obsolete = new ArrayList<>();
+        for (Iterator<Cookie> it = cache.iterator(); it.hasNext(); ) {
+            Cookie existing = it.next();
+            for (Cookie next : incoming) {
+                if (existing.name().equals(next.name())
+                        && existing.domain().equalsIgnoreCase(next.domain())
+                        && existing.path().equals(next.path())) {
+                    obsolete.add(existing);
+                    it.remove();
+                    break;
+                }
+            }
+        }
+        if (!obsolete.isEmpty()) {
+            persistor.removeAll(obsolete);
+        }
     }
 
     private static List<Cookie> filterPersistentCookies(List<Cookie> cookies) {
@@ -119,6 +140,7 @@ public class AHUCookieJar implements ClearableCookieJar {
     public synchronized void addCookie(Cookie cookie) {
         List<Cookie> cookies = new ArrayList<>();
         cookies.add(cookie);
+        removeDuplicatesByIdentity(cookies);
         cache.addAll(cookies);
         // 如果需要持久化（下次启动免登录），这里会自动保存
         persistor.saveAll(filterPersistentCookies(cookies));

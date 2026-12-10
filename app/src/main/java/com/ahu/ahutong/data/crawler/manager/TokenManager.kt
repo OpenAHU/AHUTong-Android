@@ -175,7 +175,7 @@ object TokenManager {
             }
 
             val serviceLoginUrl = casLoginUrl
-                ?: return@refreshIfNeeded SessionRefreshCoordinator.RefreshOutcome.REJECTED
+                ?: return@refreshIfNeeded SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
 
             Log.i(TAG, "Refreshing central CAS session for campus-card token")
             // CAS 刷新只回 Boolean，失败按瞬时处理（多为网络/协议抖动），冷却窗外可再试。

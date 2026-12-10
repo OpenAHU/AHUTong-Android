@@ -5,6 +5,8 @@ import androidx.activity.compose.LocalActivity
 import com.ahu.ahutong.data.model.AppUiTheme
 import com.ahu.ahutong.BuildConfig
 import com.ahu.ahutong.MainActivity
+import com.ahu.ahutong.core.common.FeatureControlHolder
+import com.ahu.ahutong.core.common.FeatureControlKeys
 import androidx.activity.compose.BackHandler
 import com.ahu.ahutong.restartMainAfterLogin
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -1064,15 +1066,20 @@ fun Main(
             }
 
             animatedComposable("electricity_pay") {
-                ElectricityDeposit(
-                    onBack = { navController.popBackStack() },
-                    onOpenRecentRooms = { navController.navigate("electricity_recent_rooms") },
-                    onOpenAlertSettings = {
-                        navController.navigate("settings__electricity_alert")
-                    },
-                    initialSelection = electricityRechargeSelection,
-                    onInitialSelectionConsumed = electricityAlertViewModel::selectionConsumed
-                )
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.ELECTRICITY_PAY,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    ElectricityDeposit(
+                        onBack = { navController.popBackStack() },
+                        onOpenRecentRooms = { navController.navigate("electricity_recent_rooms") },
+                        onOpenAlertSettings = {
+                            navController.navigate("settings__electricity_alert")
+                        },
+                        initialSelection = electricityRechargeSelection,
+                        onInitialSelectionConsumed = electricityAlertViewModel::selectionConsumed
+                    )
+                }
             }
 
             animatedComposable("settings__electricity_alert") {
@@ -1106,18 +1113,33 @@ fun Main(
             }
 
             animatedComposable("card_balance_deposit") {
-                CardBalanceDeposit(navController = navController)
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.CARD_RECHARGE,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    CardBalanceDeposit(navController = navController)
+                }
             }
 
             animatedComposable("billing") {
-                Billing(
-                    onBack = { navController.popBackStack() },
-                    onOpenStats = { navController.navigate("billing_stats") }
-                )
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.CAMPUS_BILLING,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    Billing(
+                        onBack = { navController.popBackStack() },
+                        onOpenStats = { navController.navigate("billing_stats") }
+                    )
+                }
             }
 
             animatedComposable("billing_stats") {
-                BillingStats(onBack = { navController.popBackStack() })
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.CAMPUS_BILLING,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    BillingStats(onBack = { navController.popBackStack() })
+                }
             }
             animatedComposable("canteen_footprint") {
                 CanteenFootprintScreen(onBack = { navController.popBackStack() })
@@ -1140,15 +1162,30 @@ fun Main(
             }
 
             animatedComposable("bathroom_deposit") {
-                BathroomDeposit(onBack = { navController.popBackStack() })
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.BATHROOM_DEPOSIT,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    BathroomDeposit(onBack = { navController.popBackStack() })
+                }
             }
 
             animatedComposable("cmb_card_recharge") {
-                CardBalanceDeposit(navController = navController)
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.CARD_RECHARGE,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    CardBalanceDeposit(navController = navController)
+                }
             }
 
             animatedComposable("network_recharge") {
-                NetworkRecharge(onBack = { navController.popBackStack() })
+                FeatureControlGate(
+                    featureKey = FeatureControlKeys.NETWORK_RECHARGE,
+                    onBack = { navController.popBackStack() }
+                ) {
+                    NetworkRecharge(onBack = { navController.popBackStack() })
+                }
             }
 
             animatedComposable("xuexiaotong") { entry ->

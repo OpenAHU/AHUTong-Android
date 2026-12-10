@@ -50,6 +50,10 @@ private fun createSession(wisdomOnly: Boolean) = RepositoryAhuSession(
             EvaluationRepository.clearSession()
             TokenManager.clear()
             CookieManager.cookieJar.clear()
+            SessionStore.saveRustCookies("")
+            if (com.ahu.ahutong.sdk.RustSDK.isNativeLoaded()) {
+                com.ahu.ahutong.sdk.RustSDK.initSafe("[]")
+            }
         }
     }
 )

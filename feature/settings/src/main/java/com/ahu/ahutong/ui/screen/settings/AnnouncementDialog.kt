@@ -22,14 +22,13 @@ import com.ahu.ahutong.data.announcement.AnnouncementPolicy
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
 import com.ahu.ahutong.ui.components.AppDialogActionStyle
+import kotlinx.coroutines.delay
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.delay
 
 /**
- * 公告正文弹窗：与更新弹窗同一套 AppDialog 骨架。
- * 启动时的"最新未读"传 [enforceRead]：重要公告要停留够秒数才能关，且只数前台时间；
- * 关于页列表里的回看不传，始终可关。已读与否由调用方决定，这里只负责展示。
+ * 公告正文弹窗：与更新弹窗同一套 AppDialog 骨架，始终不允许点击外围或返回键关闭。
+ * 启动时的「最新未读」传 [enforceRead] = true：重要公告需停留够秒数（仅计前台时间）后点击「我知道了」关闭。
  */
 @Composable
 fun AnnouncementDialog(
@@ -40,34 +39,47 @@ fun AnnouncementDialog(
     val contentColor = MaterialTheme.colorScheme.onSurface
     val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
     val lifecycleOwner = LocalLifecycleOwner.current
-    var remainingSeconds by rememberSaveable(announcement.id) {
-        mutableIntStateOf(if (enforceRead) AnnouncementPolicy.requiredReadSeconds(announcement) else 0)
+    val requiredSeconds = if (enforceRead) {
+        maxOf(
+            AnnouncementPolicy.requiredReadSeconds(announcement),
+            announcement.effectiveReadSeconds
+        )
+    } else {
+        0
     }
-    LaunchedEffect(enforceRead, lifecycleOwner) {
-        if (enforceRead) lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (remainingSeconds > 0) {
-                delay(1_000L)
-                remainingSeconds--
+    var remainingSeconds by rememberSaveable(announcement.id, enforceRead) {
+        mutableIntStateOf(requiredSeconds)
+    }
+    LaunchedEffect(announcement.id, enforceRead, lifecycleOwner) {
+        if (enforceRead) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (remainingSeconds > 0) {
+                    delay(1_000L)
+                    remainingSeconds = (remainingSeconds - 1).coerceAtLeast(0)
+                }
             }
         }
     }
-    val counting = remainingSeconds > 0
-    val close = { if (!counting) onDismiss() }
+    val canAck = remainingSeconds <= 0
+    val actionLabel = if (remainingSeconds > 0) "我知道了 (${remainingSeconds}s)" else "我知道了"
 
     AppDialog(
         title = announcement.title?.trim().orEmpty().ifEmpty { "公告" },
         titleStyle = MaterialTheme.typography.headlineSmall,
         titleFontWeight = FontWeight.Bold,
-        onDismiss = close,
-        properties = DialogProperties(dismissOnBackPress = !counting, dismissOnClickOutside = !counting),
+        onDismiss = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+        ),
         contentScrollable = true,
         contentSpacing = 8.dp,
         actions = listOf(
             AppDialogAction(
-                label = if (counting) "关闭（${remainingSeconds}秒）" else "关闭",
+                label = actionLabel,
                 style = AppDialogActionStyle.Primary,
-                onClick = close,
-                enabled = !counting,
+                enabled = canAck,
+                onClick = { if (canAck) onDismiss() },
             )
         ),
         content = {
@@ -99,6 +111,7 @@ internal fun announcementTypeLabel(type: String?): String = when (type) {
     "incident" -> "服务异常"
     "maintenance" -> "维护通知"
     "release" -> "功能更新"
+    "mandatory" -> "重要公告"
     else -> "公告"
 }
 

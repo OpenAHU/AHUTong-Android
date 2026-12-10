@@ -706,7 +706,8 @@ object AHURepository {
                         "domain" to cookie.domain,
                         "path" to cookie.path,
                         "secure" to cookie.secure,
-                        "http_only" to cookie.httpOnly
+                        "http_only" to cookie.httpOnly,
+                        "host_only" to cookie.hostOnly
                     )
                 }
         )
@@ -823,8 +824,12 @@ object AHURepository {
                 if (path.contains("/cas")) "one.ahu.edu.cn" else "jw.ahu.edu.cn"
             }
 
-            builder.domain(domain)
-                .path(path)
+            if (it["host_only"] == true) {
+                builder.hostOnlyDomain(domain)
+            } else {
+                builder.domain(domain)
+            }
+            builder.path(path)
 
             if (it["secure"] == true) builder.secure()
             if (it["http_only"] == true) builder.httpOnly()

@@ -23,6 +23,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.ahu.ahutong.appwidget.WidgetUpdateScheduler
+import com.ahu.ahutong.data.config.FeatureControlManager
+import com.ahu.ahutong.data.config.StartupConfigSync
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.notice.CampusNoticeRepository
 import com.ahu.ahutong.ext.launchSafe
@@ -258,8 +260,25 @@ class MainActivity : ComponentActivity() {
             // widget scheduling and network refreshes.
             delay(STARTUP_BACKGROUND_WORK_DELAY_MS)
             val storageInitialized = withContext(Dispatchers.IO) {
+                FeatureControlManager.loadCached(applicationContext)
                 WidgetUpdateScheduler.scheduleNext(this@MainActivity)
-                RustSDK.loadLibrary(context = applicationContext)
+                RustSDK.loadLibrary(
+                    context = applicationContext,
+                    onHotUpdateFound = {
+                        Toast.makeText(
+                            applicationContext,
+                            "检测到热更新，正在下载...",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onHotUpdateSuccess = {
+                        Toast.makeText(
+                            applicationContext,
+                            "热更新完毕，将在下次启动时生效",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
                 startLocalService()
             }
             if (!storageInitialized) {
@@ -270,6 +289,8 @@ class MainActivity : ComponentActivity() {
             nativeStartupReady = true
             onSessionStorageReady()
 
+            launch { FeatureControlManager.refresh(applicationContext) }
+            launch { StartupConfigSync.syncOnStartup(applicationContext) }
             if (!BuildConfig.DEBUG) {
                 mainViewModel.checkApkUpdate()
             }

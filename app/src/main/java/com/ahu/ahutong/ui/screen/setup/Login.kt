@@ -148,11 +148,17 @@ fun Login(
             loginViewModel.loginWithCrawler(userID.text, password.text)
         }
     }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            LoginNavigationGate.completeAuthentication()
+        }
+    }
     LaunchedEffect(loginViewModel.state) {
         if (loginViewModel.state != LoginState.WebVerification) {
             showWebLoginContent = false
         }
         if (loginViewModel.state == LoginState.Failed) {
+            LoginNavigationGate.completeAuthentication()
             delay(1000)
             loginViewModel.state = LoginState.Idle
         } else if (loginViewModel.state == LoginState.Succeeded) {

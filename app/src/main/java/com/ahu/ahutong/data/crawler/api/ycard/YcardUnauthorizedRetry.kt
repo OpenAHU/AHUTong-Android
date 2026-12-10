@@ -8,7 +8,7 @@ internal suspend fun <T> retryYcardUnauthorized(
     refresh: suspend () -> Boolean,
     retry: suspend () -> Response<T>
 ): Response<T> {
-    if (response.code() != 401) return response
+    if (response.code() != 401 && response.code() != 403) return response
     val refreshed = try {
         refresh()
     } catch (error: Throwable) {

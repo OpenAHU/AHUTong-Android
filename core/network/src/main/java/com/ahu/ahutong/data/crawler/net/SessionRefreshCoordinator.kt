@@ -153,9 +153,11 @@ object SessionRefreshCoordinator {
             failures[scope]?.let { failure ->
                 when (failure.kind) {
                     FailureKind.REJECTED -> {
-                        // 连续两次被拒才封死；第一次被拒后给一次冷却重探的机会。
-                        if (failure.attempts >= MAX_REJECTED_ATTEMPTS ||
-                            nowMillis() - failure.atMillis < rejectedCooldownMillis) {
+                        val elapsed = nowMillis() - failure.atMillis
+                        // 派生作用域（WISDOM / CENTRAL_CAS）不触发全局过期弹窗，避免永久锁死需杀后台恢复。
+                        val derivedExpired = scope != Scope.ACADEMIC && elapsed >= DERIVED_SCOPE_LOCKOUT_DECAY_MS
+                        if (!derivedExpired && (failure.attempts >= MAX_REJECTED_ATTEMPTS ||
+                            elapsed < rejectedCooldownMillis)) {
                             return@serviceLock false
                         }
                     }
@@ -234,6 +236,9 @@ object SessionRefreshCoordinator {
 
     /** 连续被拒达到此次数后不再自动重试，必须人工登录或重启进程。 */
     const val MAX_REJECTED_ATTEMPTS = 2
+
+    /** 派生作用域（一卡通/微门户）拒绝锁定自动衰减时间，避免长期需要杀后台才恢复。 */
+    const val DERIVED_SCOPE_LOCKOUT_DECAY_MS = 120_000L
 }
 
 internal data class SessionRequestGeneration(

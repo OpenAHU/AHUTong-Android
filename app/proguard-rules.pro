@@ -44,6 +44,9 @@
 # These models are deserialized both from the native bridge and from local Gson caches. Field-only
 # rules do not prevent vertical class merging, which is unsafe for reflection-based construction.
 -keep class com.ahu.ahutong.data.model.** { *; }
+-keep class com.ahu.ahutong.data.server.model.FeatureControlItemDto { *; }
+-keep class com.ahu.ahutong.data.server.model.FeatureControlResponse { *; }
+-keep class com.ahu.ahutong.data.server.model.AppIntegrityResponse { *; }
 # Note indexes persist Gson field and enum names across app upgrades.
 -keep class com.ahu.ahutong.data.notes.NoteSubject { *; }
 -keep class com.ahu.ahutong.data.notes.NotePhoto { *; }

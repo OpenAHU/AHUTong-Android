@@ -29,4 +29,12 @@ data class Announcement(
     val updatedAt: String? = null,
     /** 重要公告：关闭前必须停留的秒数；空或 0 为普通公告。 */
     val minReadSeconds: Int? = null,
-)
+    val requireReadSeconds: Int? = null,
+    val strictAck: Boolean? = null,
+) {
+    val effectiveReadSeconds: Int
+        get() = (requireReadSeconds ?: minReadSeconds ?: 0).coerceIn(0, 120)
+
+    val isStrictAck: Boolean
+        get() = strictAck == true || type == "mandatory" || effectiveReadSeconds > 0
+}

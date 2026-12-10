@@ -1,11 +1,14 @@
 package com.ahu.ahutong.sdk
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.util.Base64
 import android.util.Log
 import com.ahu.ahutong.BuildConfig
 import com.ahu.ahutong.core.common.diagnostics.DiagnosticSanitizer
 import com.ahu.ahutong.core.common.diagnostics.FeedbackDiagnostics
+import com.ahu.ahutong.data.config.StartupConfigSync
 import com.ahu.ahutong.data.model.Card
 import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.User
@@ -34,7 +37,11 @@ import java.nio.file.StandardCopyOption
 import kotlin.system.exitProcess
 import org.conscrypt.Conscrypt
 import okhttp3.Request
+import java.security.MessageDigest
 import java.security.Security
+import java.security.Signature
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 
 
 /**
@@ -140,18 +147,26 @@ object RustSDK {
             }
 
             if (!BuildConfig.DEBUG && customLib.exists()) {
-                try {
-                    // 尝试预加载 C++ 运行时，防止热更新 SO 找不到依赖
-                    try { System.loadLibrary("c++_shared") } catch (e: Throwable) { Log.w(TAG_HOTUPDATE, "Failed to load c++_shared: ${e.message}") }
-                    
-                    System.load(customLib.absolutePath)
-                    Log.i(TAG_HOTUPDATE, "HotUpdate: already load: ${customLib.absolutePath}")
-                    isLoaded = true
-                    checkUpdate(context, onHotUpdateFound, onHotUpdateSuccess, onHotUpdateFinished)
-                    return
-                } catch (e: Throwable) {
+                val savedSha = prefs.getString("so_sha256", "").orEmpty()
+                val savedKsSig = prefs.getString("so_keystore_signature", "").orEmpty()
+                val savedKsAlg = prefs.getString("so_keystore_alg", "").orEmpty()
+                if (!verifySoIntegrity(context, customLib, savedSha, savedKsSig, savedKsAlg)) {
+                    Log.w(TAG_HOTUPDATE, "HotUpdate: pre-load verification failed, deleting custom .so")
                     customLib.delete()
-                    Log.e(TAG_HOTUPDATE, "HotUpdate: failed to load .so, corrupted files have been deleted. Error: ${e.message}", e)
+                } else {
+                    try {
+                        // 尝试预加载 C++ 运行时，防止热更新 SO 找不到依赖
+                        try { System.loadLibrary("c++_shared") } catch (e: Throwable) { Log.w(TAG_HOTUPDATE, "Failed to load c++_shared: ${e.message}") }
+
+                        System.load(customLib.absolutePath)
+                        Log.i(TAG_HOTUPDATE, "HotUpdate: already load: ${customLib.absolutePath}")
+                        isLoaded = true
+                        checkUpdate(context, onHotUpdateFound, onHotUpdateSuccess, onHotUpdateFinished)
+                        return
+                    } catch (e: Throwable) {
+                        customLib.delete()
+                        Log.e(TAG_HOTUPDATE, "HotUpdate: failed to load .so, corrupted files have been deleted. Error: ${e.message}", e)
+                    }
                 }
             }
 
@@ -199,53 +214,54 @@ object RustSDK {
                 val currentVersion = prefs.getInt("so_version", 301)
 
                 val originalConfigUrl = getUpdateConfigUrl()
-                val configUrl = URL(originalConfigUrl).also(::requireTrustedUpdateUrl).toString()
+                val candidateUrls = listOf(
+                    "https://openahu.muxyang.com/api/check_update",
+                    originalConfigUrl
+                ).distinct()
 
                 Log.i(
                     TAG_HOTUPDATE,
-                    "checkUpdate start. currentVersion=$currentVersion, url=$configUrl, " +
+                    "checkUpdate start. currentVersion=$currentVersion, candidates=$candidateUrls, " +
                             "is64Bit=${android.os.Process.is64Bit()}, thread=${Thread.currentThread().name}"
                 )
 
-                // 2) 发起网络请求（带完整日志）
-                val startMs = System.currentTimeMillis()
-                val jsonStr: String = try {
-                    val request = Request.Builder()
-                        .url(configUrl)
-                        .header("User-Agent", "RustSdkHotUpdate/1.0 (Android)")
-                        .header("Accept", "application/json")
-                        .header("Connection", "close")
-                        .build()
-                    updateConfigClient.newCall(request).execute().use { response ->
-                        val code = response.code
-                        val contentLength = response.body.contentLength()
-                        val body = response.body.string()
-                        val cost = System.currentTimeMillis() - startMs
-                        Log.i(
-                            TAG_HOTUPDATE,
-                            "checkUpdate http done. code=$code cost=${cost}ms " +
-                                    "originUrl=$configUrl finalUrl=${response.request.url} " +
-                                    "contentLength=$contentLength " +
-                                    "contentType=${response.header("Content-Type")}"
-                        )
-                        Log.d(TAG_HOTUPDATE, "checkUpdate response headers received (values suppressed)")
-                        Log.d(TAG_HOTUPDATE, "checkUpdate response body (first 400 chars): ${body.take(400)}")
-                        if (!response.isSuccessful) {
-                            Log.w(TAG_HOTUPDATE, "checkUpdate non-2xx response. code=$code, body(first200)=${body.take(200)}")
-                            return@launch
+                // 2) 发起网络请求（优先走加速节点，失败自动回退主站）
+                var usedConfigUrl = originalConfigUrl
+                var jsonStr: String? = null
+                for (candidate in candidateUrls) {
+                    val validatedUrl = runCatching {
+                        URL(candidate).also(::requireTrustedUpdateUrl).toString()
+                    }.getOrNull() ?: continue
+                    val startMs = System.currentTimeMillis()
+                    val fetched = try {
+                        val request = Request.Builder()
+                            .url(validatedUrl)
+                            .header("User-Agent", "RustSdkHotUpdate/1.0 (Android)")
+                            .header("Accept", "application/json")
+                            .header("Connection", "close")
+                            .build()
+                        updateConfigClient.newCall(request).execute().use { response ->
+                            val code = response.code
+                            val body = response.body.string()
+                            val cost = System.currentTimeMillis() - startMs
+                            Log.i(TAG_HOTUPDATE, "checkUpdate http done. url=$validatedUrl code=$code cost=${cost}ms")
+                            if (response.isSuccessful && body.isNotBlank()) body else null
                         }
-                        body
+                    } catch (e: Exception) {
+                        val cost = System.currentTimeMillis() - startMs
+                        Log.w(TAG_HOTUPDATE, "checkUpdate network error after ${cost}ms. url=$validatedUrl, ex=${e.message}")
+                        null
                     }
-                } catch (e: Exception) {
-                    val cost = System.currentTimeMillis() - startMs
-                    // 这里用带堆栈的日志，定位 Connection reset / handshake / dns 会更清楚
-                    Log.w(
-                        TAG_HOTUPDATE,
-                        "check update network error after ${cost}ms. url=$configUrl, ex=${e.javaClass.name}: ${e.message}",
-                        e
-                    )
+                    if (fetched != null) {
+                        jsonStr = fetched
+                        usedConfigUrl = validatedUrl
+                        break
+                    }
+                }
+                if (jsonStr == null) {
                     return@launch
                 }
+                val configUrl = usedConfigUrl
 
                 // 3) 解析 JSON（带保护日志）
                 val config: UpdateConfig = try {
@@ -277,10 +293,22 @@ object RustSDK {
                             onFound?.invoke()
                         }
 
-                        val success = downloadAndSave(context, config.url, config.sha256, config.signature)
+                        val success = downloadAndSave(
+                            context = context,
+                            urlStr = config.url,
+                            expectSha256Hex = config.sha256,
+                            signatureBase64 = config.signature.orEmpty(),
+                            keystoreSignature = config.keystoreSignature.orEmpty(),
+                            keystoreAlg = config.keystoreAlg.orEmpty(),
+                        )
 
                         if (success) {
-                            prefs.edit().putInt("so_version", config.version).apply()
+                            prefs.edit()
+                                .putInt("so_version", config.version)
+                                .putString("so_sha256", config.sha256.lowercase())
+                                .putString("so_keystore_signature", config.keystoreSignature.orEmpty())
+                                .putString("so_keystore_alg", config.keystoreAlg.orEmpty())
+                                .apply()
                             Log.i(TAG_HOTUPDATE, "hotUpdate download success. saved version=${config.version}")
 
                             withContext(Dispatchers.Main) {
@@ -312,7 +340,9 @@ object RustSDK {
         context: Context,
         urlStr: String,
         expectSha256Hex: String,
-        signatureBase64: String
+        signatureBase64: String,
+        keystoreSignature: String = "",
+        keystoreAlg: String = "",
     ): Boolean {
         if (!isHttpsUrl(urlStr)) {
             Log.w(TAG_HOTUPDATE, "reject hotUpdate download: non-HTTPS url")
@@ -322,8 +352,8 @@ object RustSDK {
             Log.w(TAG_HOTUPDATE, "reject hotUpdate download: invalid sha256")
             return false
         }
-        if (signatureBase64.isBlank()) {
-            Log.w(TAG_HOTUPDATE, "reject hotUpdate download: empty signature")
+        if (signatureBase64.isBlank() && keystoreSignature.isBlank()) {
+            Log.w(TAG_HOTUPDATE, "reject hotUpdate download: missing signature")
             return false
         }
 
@@ -346,6 +376,12 @@ object RustSDK {
 
             if (!ok || !tempFile.exists() || tempFile.length() <= 0L) {
                 Log.e(TAG_HOTUPDATE, "downloadUpdate failed or temp file missing/empty")
+                tempFile.delete()
+                return false
+            }
+
+            if (!verifySoIntegrity(context, tempFile, expectSha256Hex, keystoreSignature, keystoreAlg)) {
+                Log.e(TAG_HOTUPDATE, "downloaded .so failed sha256/keystore signature verification")
                 tempFile.delete()
                 return false
             }
@@ -641,11 +677,97 @@ object RustSDK {
         return options.outWidth > 0 && options.outHeight > 0
     }
 
+    private fun verifySoIntegrity(
+        context: Context,
+        file: File,
+        expectedSha256: String,
+        keystoreSignature: String,
+        keystoreAlg: String,
+    ): Boolean {
+        if (!file.isFile || file.length() <= 0L) return false
+        if (!SHA256_HEX_REGEX.matches(expectedSha256)) return false
+        val actualSha = runCatching {
+            val md = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { fis ->
+                val buf = ByteArray(16 * 1024)
+                var n = fis.read(buf)
+                while (n >= 0) {
+                    md.update(buf, 0, n)
+                    n = fis.read(buf)
+                }
+            }
+            md.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull() ?: return false
+        if (!actualSha.equals(expectedSha256, ignoreCase = true)) return false
+
+        if (keystoreSignature.isNotBlank()) {
+            val alg = keystoreAlg.ifBlank { "SHA256withRSA" }
+            val sigBytes = runCatching { Base64.decode(keystoreSignature, Base64.DEFAULT) }.getOrNull() ?: return false
+            val cert = getVerifiedAppCertificate(context) ?: return false
+            return runCatching {
+                val verifier = Signature.getInstance(alg)
+                verifier.initVerify(cert.publicKey)
+                FileInputStream(file).use { fis ->
+                    val buf = ByteArray(16 * 1024)
+                    var n = fis.read(buf)
+                    while (n >= 0) {
+                        verifier.update(buf, 0, n)
+                        n = fis.read(buf)
+                    }
+                }
+                verifier.verify(sigBytes)
+            }.getOrDefault(false)
+        }
+        return true
+    }
+
+    private fun getVerifiedAppCertificate(context: Context): X509Certificate? {
+        return runCatching {
+            val pm = context.packageManager
+            val rawCerts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val si = info.signingInfo ?: return null
+                if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
+            } ?: return null
+            val expectedHex = StartupConfigSync.expectedCertDigestHex()
+            val cf = CertificateFactory.getInstance("X.509")
+            val md = MessageDigest.getInstance("SHA-256")
+            for (sig in rawCerts) {
+                val bytes = sig.toByteArray()
+                val hex = md.digest(bytes).joinToString("") { "%02x".format(it) }
+                if (hex.equals(expectedHex, ignoreCase = true)) {
+                    return cf.generateCertificate(bytes.inputStream()) as? X509Certificate
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
+    private external fun callApi(endpoint: String, paramsJson: String): String
+    private external fun getEndpointsJson(): String
+
+    fun callApiSafe(endpoint: String, paramsJson: String = "{}"): Result<String> {
+        if (!isLoaded) return Result.failure(IllegalStateException("Native library not loaded"))
+        return runCatching { callApi(endpoint, paramsJson) }
+    }
+
+    fun getEndpointsJsonSafe(): String? {
+        if (!isLoaded) return null
+        return runCatching { getEndpointsJson() }.getOrNull()
+    }
+
     private fun requireTrustedUpdateUrl(url: URL) {
         require(url.protocol.equals("https", ignoreCase = true)) { "Update URL must use HTTPS" }
         require(url.port == -1 || url.port == 443) { "Update URL must use the default HTTPS port" }
         val host = url.host.lowercase()
-        require(host == "openahu.org" || host.endsWith(".openahu.org")) {
+        require(
+            host == "openahu.org" ||
+                host.endsWith(".openahu.org") ||
+                host == "openahu.muxyang.com"
+        ) {
             "Untrusted update host"
         }
     }
@@ -1037,8 +1159,11 @@ data class UpdateConfig(
     val version: Int,
     val url: String,
     val sha256: String,
-    val signature: String,
-    val alg: String
+    val signature: String? = null,
+    val alg: String? = null,
+    val keystoreSignature: String? = null,
+    val keystoreAlg: String? = null,
+    val certSha256: String? = null,
 )
 
 @Keep

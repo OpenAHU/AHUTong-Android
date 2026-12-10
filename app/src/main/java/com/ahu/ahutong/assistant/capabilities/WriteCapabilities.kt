@@ -10,6 +10,8 @@ import com.ahu.ahutong.assistant.AssistantSensitivity
 import com.ahu.ahutong.assistant.AssistantTrust
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.core.common.FeatureControlHolder
+import com.ahu.ahutong.core.common.FeatureControlKeys
 import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.adapter.RepositoryElectricityDepositSource
@@ -72,6 +74,8 @@ class RechargeCardCapability(
         AssistantOutcome.Failure("payment_password_required", "需要本机确认后才能充值")
 
     override suspend fun executeWithSecret(arguments: JsonObject, secret: String?): AssistantOutcome {
+        val fc = FeatureControlHolder.decision(FeatureControlKeys.CARD_RECHARGE)
+        if (!fc.enabled) return AssistantOutcome.Failure("feature_disabled", fc.displayReason())
         val amount = arguments.doubleOrNull("amount")
             ?: return AssistantOutcome.Failure("invalid_arguments", "缺少充值金额")
         if (!amount.isFinite() || amount < 0.01 || amount > 2000.0) {
@@ -172,6 +176,8 @@ class RechargeElectricityCapability(
         }
         val password = secret?.takeIf { it.length == 6 && it.all(Char::isDigit) }
             ?: return AssistantOutcome.Failure("payment_password_required", "请输入 6 位校园卡支付密码")
+        val fc = FeatureControlHolder.decision(FeatureControlKeys.ELECTRICITY_PAY)
+        if (!fc.enabled) return AssistantOutcome.Failure("feature_disabled", fc.displayReason())
         val selection = source.roomSelection()?.takeIf { it.room != null }
             ?: return AssistantOutcome.Failure("room_missing", "还没有选择电费房间，请先在电费页选择一次")
         val controller = selection.controller ?: source.selectedController()
@@ -233,6 +239,8 @@ class RechargeBathroomCapability(
         AssistantOutcome.Failure("payment_password_required", "需要本机确认并输入支付密码")
 
     override suspend fun executeWithSecret(arguments: JsonObject, secret: String?): AssistantOutcome {
+        val fc = FeatureControlHolder.decision(FeatureControlKeys.BATHROOM_DEPOSIT)
+        if (!fc.enabled) return AssistantOutcome.Failure("feature_disabled", fc.displayReason())
         val bathroom = arguments.stringArg("bathroom")
             ?: return AssistantOutcome.Failure("invalid_arguments", "缺少浴室")
         if (bathroom != "竹园/龙河" && bathroom != "桔园/蕙园") {
@@ -306,6 +314,8 @@ class RechargeNetworkCapability(
         }
         val password = secret?.takeIf { it.length == 6 && it.all(Char::isDigit) }
             ?: return AssistantOutcome.Failure("payment_password_required", "请输入 6 位校园卡支付密码")
+        val fc = FeatureControlHolder.decision(FeatureControlKeys.NETWORK_RECHARGE)
+        if (!fc.enabled) return AssistantOutcome.Failure("feature_disabled", fc.displayReason())
         val snapshot = when (val result = source.load()) {
             is AhuResult.Failure -> return result.error.asAssistantFailure()
             is AhuResult.Success -> result.value

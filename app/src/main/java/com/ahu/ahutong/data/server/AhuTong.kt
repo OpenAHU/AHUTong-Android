@@ -4,7 +4,9 @@ package com.ahu.ahutong.data.server
 import com.ahu.ahutong.BuildConfig
 import com.ahu.ahutong.data.announcement.AnnouncementsResponse
 import com.ahu.ahutong.data.server.model.ApkUpdateInfo
+import com.ahu.ahutong.data.server.model.AppIntegrityResponse
 import com.ahu.ahutong.data.server.model.Captcha
+import com.ahu.ahutong.data.server.model.FeatureControlResponse
 import com.ahu.ahutong.data.server.model.GrayFeatureDecision
 import com.ahu.ahutong.data.preview.EarlyAccessMembership
 import com.ahu.ahutong.data.preview.EarlyAccessRequest
@@ -40,6 +42,12 @@ interface AhuTong {
         @Query("app_version") appVersion: Int,
         @Query("channel") channel: String,
     ): AnnouncementsResponse
+
+    @GET("/api/feature_control")
+    suspend fun getFeatureControl(): FeatureControlResponse
+
+    @GET("/api/app_integrity")
+    suspend fun getAppIntegrity(): AppIntegrityResponse
 
     @GET("/api/early-access")
     suspend fun getEarlyAccess(@Query("subject") subject: String): EarlyAccessMembership
