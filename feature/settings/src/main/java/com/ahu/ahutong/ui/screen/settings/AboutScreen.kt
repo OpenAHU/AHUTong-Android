@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
 import com.ahu.ahutong.ui.components.AppDialogActionStyle
+import com.ahu.ahutong.ui.components.SimpleMarkdownText
 import com.ahu.ahutong.ui.components.SettingsActionRow
 import com.ahu.ahutong.ui.components.SettingsBackdropContainer
 import com.ahu.ahutong.ui.components.SettingsConfirmationDialog
@@ -233,8 +234,8 @@ fun AboutScreen(
                 )
             )
         ) {
-            Text(
-                text = updateLog,
+            SimpleMarkdownText(
+                markdown = updateLog.ifBlank { "暂无更新说明" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

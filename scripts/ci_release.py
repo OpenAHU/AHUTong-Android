@@ -10,6 +10,11 @@ import shutil
 
 ANDROID_MAX_VERSION_CODE = 2_100_000_000
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:(?:release-)?beta|debug)([1-9]\d*))?")
+PREVIEW_CHANGELOG_NOTICE = (
+    "注意：您当前的更新通道为beta通道，可能存在更新频率较快、部分功能不稳定的问题，"
+    "如果您希望更稳定的使用体验，请您在设置-抢先体验中退出抢先体验"
+)
+_STABLE_HEADER = re.compile(r"^(major|minor|patch)\b", re.IGNORECASE)
 
 
 def validate_deploy_root(value):
@@ -40,6 +45,23 @@ def _changelog(text):
     if not text:
         raise ValueError("Changelog must not be empty")
     return text
+
+
+def format_changelog(text, change, version_name, prev_stable=None):
+    body = _changelog(text)
+    if change == "test":
+        if body.startswith("注意：您当前的更新通道为beta通道"):
+            return body
+        return f"{PREVIEW_CHANGELOG_NOTICE}\n\n{body}"
+    first_line = body.split("\n", 1)[0].strip()
+    if _STABLE_HEADER.match(first_line):
+        return body
+    label = change.capitalize()
+    if prev_stable and prev_stable != version_name:
+        header = f"{label} {prev_stable}-{version_name}"
+    else:
+        header = f"{label} {version_name}"
+    return f"{header}\n\n{body}"
 
 
 def _gradle_version(text):
@@ -110,11 +132,12 @@ def plan_release(state, gradle_text, change, changelog, force):
         beta = max((number for core, number in previous if core == target and number is not None), default=0) + 1
         version_name += f"-beta{beta}"
 
+    prev_stable = ".".join(map(str, stable[0])) if stable else None
     return {
         "version_code": version_code,
         "version_name": version_name,
         "channel": "preview" if change == "test" else "stable",
-        "changelog": _changelog(changelog),
+        "changelog": format_changelog(changelog, change, version_name, prev_stable),
         "force": force,
     }
 

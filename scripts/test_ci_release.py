@@ -109,11 +109,31 @@ class PlanningTest(unittest.TestCase):
         for text in ("第一项\n第二项", r"第一项\n第二项", "第一项\r\n第二项"):
             with self.subTest(text=text):
                 plan = ci_release.plan_release({}, gradle(), "patch", text, True)
-                self.assertEqual("第一项\n第二项", plan["changelog"])
+                self.assertEqual("Patch 3.4.3\n\n第一项\n第二项", plan["changelog"])
                 self.assertIs(plan["force"], True)
         for text in ("", " \n\t ", r"\n\n", None):
             with self.subTest(empty=text), self.assertRaises(ValueError):
                 ci_release.plan_release({}, gradle(), "patch", text, False)
+
+    def test_changelog_auto_formatting_for_stable_and_preview(self):
+        state = {"stable": release("3.4.8", 304008)}
+        minor_plan = ci_release.plan_release(state, gradle("3.4.8", 304008), "minor", "新增功能", False)
+        self.assertEqual("Minor 3.4.8-3.5.0\n\n新增功能", minor_plan["changelog"])
+
+        patch_plan = ci_release.plan_release(state, gradle("3.4.8", 304008), "patch", "修复问题", False)
+        self.assertEqual("Patch 3.4.8-3.4.9\n\n修复问题", patch_plan["changelog"])
+
+        major_plan = ci_release.plan_release(state, gradle("3.4.8", 304008), "major", "大版本升级", False)
+        self.assertEqual("Major 3.4.8-4.0.0\n\n大版本升级", major_plan["changelog"])
+
+        already_prefixed = ci_release.plan_release(state, gradle("3.4.8", 304008), "minor", "Minor 3.4.8-3.5.0\n\n新增功能", False)
+        self.assertEqual("Minor 3.4.8-3.5.0\n\n新增功能", already_prefixed["changelog"])
+
+        beta_plan = ci_release.plan_release(state, gradle("3.4.8", 304008), "test", "- 修复了问题", False)
+        self.assertEqual(f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n- 修复了问题", beta_plan["changelog"])
+
+        beta_already = ci_release.plan_release(state, gradle("3.4.8", 304008), "test", f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n- 修复了问题", False)
+        self.assertEqual(f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n- 修复了问题", beta_already["changelog"])
 
     def test_gradle_literals_ignore_comments_suffix_and_property_override(self):
         text = '// versionCode = 999999\n' + gradle() + '\nversionNameSuffix = "-debug"\nversionCode = providers.gradleProperty("release.versionCode").get().toInt()\n'
@@ -173,7 +193,10 @@ class MetadataTest(unittest.TestCase):
             self.assertEqual(payload, (out / "ahutong.apk").read_bytes())
             self.assertEqual("304004\n", (out / "apk_version.txt").read_text())
             self.assertEqual("3.4.3-beta1\n", (out / "apk_version_name.txt").read_text())
-            self.assertEqual("第一项\n第二项\n", (out / "apk_changelog.txt").read_text())
+            self.assertEqual(
+                f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n第一项\n第二项\n",
+                (out / "apk_changelog.txt").read_text(encoding="utf-8"),
+            )
             self.assertEqual("true\n", (out / "apk_force.txt").read_text())
             self.assertEqual(hashlib.sha256(payload).hexdigest(), result["sha256"])
             self.assertEqual(len(payload), result["size"])

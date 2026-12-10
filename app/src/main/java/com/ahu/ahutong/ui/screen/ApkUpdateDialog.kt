@@ -19,6 +19,7 @@ import com.ahu.ahutong.data.server.model.ApkUpdateInfo
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
 import com.ahu.ahutong.ui.components.AppDialogActionStyle
+import com.ahu.ahutong.ui.components.SimpleMarkdownText
 import com.kyant.monet.a1
 import com.kyant.monet.n1
 import com.kyant.monet.withNight
@@ -102,8 +103,8 @@ fun ApkUpdateDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentColor
             )
-            Text(
-                text = info.changelog?.ifBlank { "暂无更新说明" } ?: "暂无更新说明",
+            SimpleMarkdownText(
+                markdown = info.changelog?.ifBlank { "暂无更新说明" } ?: "暂无更新说明",
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentColor
             )
