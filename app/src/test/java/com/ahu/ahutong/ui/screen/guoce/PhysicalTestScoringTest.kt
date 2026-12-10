@@ -3,6 +3,7 @@ package com.ahu.ahutong.ui.screen.guoce
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -203,5 +204,17 @@ class PhysicalTestScoringTest {
         assertEquals("8.2", PhysicalTestScoring.sanitizeDecimalInput("8.2 秒"))
         assertEquals("-0.3", PhysicalTestScoring.sanitizeDecimalInput("-0.3"))
         assertEquals("-", PhysicalTestScoring.sanitizeDecimalInput("-"))
+    }
+
+    @Test
+    fun 上肢力量取值范围男女不同且装得下满分加附加分() {
+        assertEquals(0f..30f, PhysicalTestStandard.strengthRange(Sex.MALE))
+        assertEquals(0f..70f, PhysicalTestStandard.strengthRange(Sex.FEMALE))
+        GradeGroup.entries.forEach { group ->
+            val maleTop = PhysicalTestStandard.fullMarkRaw(Metric.STRENGTH, Sex.MALE, group) + 10
+            val femaleTop = PhysicalTestStandard.fullMarkRaw(Metric.STRENGTH, Sex.FEMALE, group) + 13
+            assertTrue(PhysicalTestStandard.strengthRange(Sex.MALE).endInclusive >= maleTop)
+            assertTrue(PhysicalTestStandard.strengthRange(Sex.FEMALE).endInclusive >= femaleTop)
+        }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,13 @@ fun PhysicalTestScreen(onBack: () -> Unit) {
 
     val sex = Sex.valueOf(sexName)
     val group = GradeGroup.valueOf(groupName)
+    val strengthRange = PhysicalTestStandard.strengthRange(sex)
+    // 切换性别后范围会变，女生调到 60 多再切成男生不能停在范围外
+    LaunchedEffect(sexName) {
+        if (strength !in strengthRange) {
+            strength = strength.coerceIn(strengthRange.start, strengthRange.endInclusive)
+        }
+    }
     val input = AthleteInput(
         sex = sex,
         group = group,
@@ -170,7 +178,7 @@ fun PhysicalTestScreen(onBack: () -> Unit) {
                     measured = strengthMeasured,
                     onToggle = { strengthMeasured = !strengthMeasured },
                     onValueChange = { strength = it },
-                    valueRange = 0f..30f,
+                    valueRange = strengthRange,
                     step = 1f,
                     format = { it.toInt().toString() }
                 )

@@ -228,6 +228,13 @@ object PhysicalTestStandard {
         Metric.ENDURANCE -> ""
     }
 
+    /**
+     * 上肢力量的取值范围。引体向上满分 19 或 20 个，加分封顶后到 30；
+     * 一分钟仰卧起坐满分 56 或 57 个，加分封顶要再多做 13 个，所以到 70。
+     */
+    fun strengthRange(sex: Sex): ClosedFloatingPointRange<Float> =
+        if (sex == Sex.MALE) 0f..30f else 0f..70f
+
     fun directionOf(metric: Metric): Direction = when (metric) {
         Metric.SPRINT50, Metric.ENDURANCE -> Direction.LOWER_IS_BETTER
         else -> Direction.HIGHER_IS_BETTER
