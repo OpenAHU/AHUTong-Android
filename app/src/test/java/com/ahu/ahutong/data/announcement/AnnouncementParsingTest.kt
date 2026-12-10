@@ -38,6 +38,17 @@ class AnnouncementParsingTest {
     }
 
     @Test
+    fun minReadSecondsIsReadWhenPresentAndNullWhenAbsent() {
+        val response = gson.fromJson(
+            """{"announcements":[{"id":"important","minReadSeconds":5},{"id":"plain"}]}""",
+            AnnouncementsResponse::class.java,
+        )
+
+        assertEquals(5, response.items[0].minReadSeconds)
+        assertNull(response.items[1].minReadSeconds)
+    }
+
+    @Test
     fun missingFieldsFallBackToNullsInsteadOfThrowing() {
         val response = gson.fromJson("""{"announcements":[{"id":"a"}]}""", AnnouncementsResponse::class.java)
 

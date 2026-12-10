@@ -27,4 +27,6 @@ data class Announcement(
     val startAt: String? = null,
     val endAt: String? = null,
     val updatedAt: String? = null,
+    /** 重要公告：关闭前必须停留的秒数；空或 0 为普通公告。 */
+    val minReadSeconds: Int? = null,
 )

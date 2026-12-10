@@ -16,6 +16,7 @@ class AnnouncementPolicyTest {
         max: Int? = null,
         start: String = "2026-12-04T10:00:00+00:00",
         end: String? = null,
+        minReadSeconds: Int? = null,
     ) = Announcement(
         id = id,
         type = "general",
@@ -26,6 +27,7 @@ class AnnouncementPolicyTest {
         maxVersionCode = max,
         startAt = start,
         endAt = end,
+        minReadSeconds = minReadSeconds,
     )
 
     @Test
@@ -111,6 +113,32 @@ class AnnouncementPolicyTest {
 
         assertEquals("older", AnnouncementPolicy.latestUnread(items, 305003, "stable", now, setOf("newer"))?.id)
         assertNull(AnnouncementPolicy.latestUnread(items, 305003, "stable", now, setOf("newer", "older")))
+    }
+
+    @Test
+    fun `an important announcement does not jump ahead of a newer unread one`() {
+        val items = listOf(
+            item("newer", start = "2026-12-04T11:00:00+00:00"),
+            item("important-older", start = "2026-12-03T10:00:00+00:00", minReadSeconds = 5),
+        )
+
+        assertEquals("newer", AnnouncementPolicy.latestUnread(items, 305003, "stable", now, emptySet())?.id)
+    }
+
+    @Test
+    fun `required read seconds is zero unless the announcement asks for it`() {
+        assertEquals(0, AnnouncementPolicy.requiredReadSeconds(item("plain")))
+        assertEquals(0, AnnouncementPolicy.requiredReadSeconds(item("zero", minReadSeconds = 0)))
+        assertEquals(0, AnnouncementPolicy.requiredReadSeconds(item("negative", minReadSeconds = -3)))
+        assertEquals(5, AnnouncementPolicy.requiredReadSeconds(item("important", minReadSeconds = 5)))
+    }
+
+    @Test
+    fun `required read seconds is capped so a bad value cannot trap the user`() {
+        assertEquals(
+            AnnouncementPolicy.MAX_REQUIRED_READ_SECONDS,
+            AnnouncementPolicy.requiredReadSeconds(item("absurd", minReadSeconds = 3_600)),
+        )
     }
 
     @Test

@@ -9,6 +9,13 @@ import java.time.OffsetDateTime
  */
 object AnnouncementPolicy {
 
+    /** 强制阅读时长的上限：服务端误填也不能把用户锁在弹窗里。 */
+    const val MAX_REQUIRED_READ_SECONDS = 30
+
+    /** 重要公告关闭前必须读完的秒数；0 表示随时可关。 */
+    fun requiredReadSeconds(announcement: Announcement): Int =
+        (announcement.minReadSeconds ?: 0).coerceIn(0, MAX_REQUIRED_READ_SECONDS)
+
     /**
      * 当前可见的公告，按 `startAt` 倒序。
      * [nowServer] 由服务端时间推算（见 [nowServer]），不信手机时钟。

@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
                     AnnouncementDialog(
                         announcement = pendingAnnouncement.announcement,
                         onDismiss = mainViewModel::dismissAnnouncement,
+                        enforceRead = true,
                     )
                 }
 
