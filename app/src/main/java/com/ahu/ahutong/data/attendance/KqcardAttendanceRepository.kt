@@ -1,8 +1,17 @@
 package com.ahu.ahutong.data.attendance
 
+import com.ahu.ahutong.BuildConfig
+import com.ahu.ahutong.core.common.AhuError
+import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.crawler.api.adwmh.AdwmhApi
 import com.ahu.ahutong.data.crawler.manager.CookieManager
+import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
+import com.ahu.ahutong.data.mail.PortalSessionStamp
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.AppStatusReporting
+import com.ahu.ahutong.data.security.SecureStorageUnavailableException
+import com.ahu.ahutong.data.session.SecureCredentialVault
+import com.ahu.ahutong.data.session.SessionStore
 import java.net.URLDecoder
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -25,6 +34,9 @@ import org.json.JSONObject
  *
  * 认证不走 kqcard 自己：先在 ADWMH 应用列表里找“教务考勤”，跟随它的 CAS OAuth2
  * 链接，回调地址里会带 kqcard 的 JWT。token 只放内存，不落盘、不打日志。
+ * 教务课表的会话还在时，中央 CAS 的 TGC 也可能已经过期：终点停在统一认证登录页就
+ * 恢复中央会话后重走一次（与学生邮箱、校园卡同一条续期通道）。
+ * 考勤网关自身返回 5xx 时同样拿不到 token，那要报“服务不可用”，不是登录问题。
  */
 object KqcardAttendanceRepository {
 
@@ -108,15 +120,81 @@ object KqcardAttendanceRepository {
             resolved.newBuilder().scheme("https").port(443).build()
         } else resolved
 
-        val finalUrl = followPortal(url)
-        val token = extractToken(finalUrl)
-            ?: throw AttendanceAuthException("教务登录已过期，请先在安大通中重新登录")
+        var end = followPortal(url)
+        var token = extractToken(end.url)
+        if (token == null &&
+            AttendancePortalPolicy.classifyTokenless(end.url, end.code) ==
+            AttendancePortalPolicy.Terminal.CENTRAL_CAS_LOGIN
+        ) {
+            if (!AttendancePortalPolicy.isFirstPartyService(end.url)) {
+                throw AttendanceException("教务考勤登录入口已变化" + debugTrace(end))
+            }
+            if (!restoreCentralCasSession(end.url)) {
+                throw AttendanceAuthException("无法续期统一认证登录，请重新登录后重试" + debugTrace(end))
+            }
+            end = followPortal(url)
+            token = extractToken(end.url)
+        }
+        if (token == null) fail(end)
         cachedToken = CachedToken(token, jwtExpiry(token))
         return token
     }
 
-    private fun followPortal(initial: HttpUrl): HttpUrl {
+    /** 没拿到 token：按终点分开报，考勤服务故障不能再说成登录过期。 */
+    private fun fail(end: PortalEnd): Nothing {
+        val trace = debugTrace(end)
+        val ended = "redirect ended at " + AttendancePortalPolicy.describe(end.url)
+        return when (AttendancePortalPolicy.classifyTokenless(end.url, end.code)) {
+            AttendancePortalPolicy.Terminal.SERVICE_UNAVAILABLE -> {
+                AppStatusReporting.reportCommonError(
+                    "attendancePortal",
+                    AhuError.Server(end.code, ended),
+                )
+                throw AttendanceException("教务考勤服务暂时不可用，请稍后再试" + trace)
+            }
+            AttendancePortalPolicy.Terminal.CENTRAL_CAS_LOGIN ->
+                throw AttendanceAuthException("统一认证需要验证，请重新登录安大通" + trace)
+            AttendancePortalPolicy.Terminal.UNEXPECTED -> {
+                AppStatusReporting.reportCommonError(
+                    "attendancePortal",
+                    AhuError.ProtocolChanged(ended),
+                )
+                throw AttendanceAuthException("教务登录已过期，请先在安大通中重新登录" + trace)
+            }
+        }
+    }
+
+    /** debug 包把跳转轨迹附在报错后面，只含主机、路径和状态码。 */
+    private fun debugTrace(end: PortalEnd): String =
+        if (BuildConfig.DEBUG) "\n" + end.hops.joinToString(" > ") else ""
+
+    /** 终点停在统一认证登录页时恢复中央会话；结局不改全局登录态，中途换了账号即视为失败。 */
+    private suspend fun restoreCentralCasSession(casLoginUrl: HttpUrl): Boolean {
+        val account = SessionStore.currentUser()?.xh
+        val refreshed = PortalSessionStamp().refresh {
+            val (user, password) = try {
+                val user = SessionStore.currentUserForRefresh()
+                    ?: return@refresh SessionRefreshCoordinator.RefreshOutcome.REJECTED
+                val password = SecureCredentialVault.wisdomPasswordForRefresh()?.takeIf { it.isNotBlank() }
+                    ?: return@refresh SessionRefreshCoordinator.RefreshOutcome.REJECTED
+                user to password
+            } catch (_: SecureStorageUnavailableException) {
+                return@refresh SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
+            }
+            if (AHURepository.refreshCentralCasSession(user.xh.toString(), password, casLoginUrl.toString())) {
+                SessionRefreshCoordinator.RefreshOutcome.SUCCESS
+            } else {
+                SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
+            }
+        }
+        return refreshed && account != null && account == SessionStore.currentUser()?.xh
+    }
+
+    private class PortalEnd(val url: HttpUrl, val code: Int, val hops: List<String>)
+
+    private fun followPortal(initial: HttpUrl): PortalEnd {
         var url = initial
+        val hops = ArrayList<String>()
         repeat(10) {
             client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
                 val location = response.header("Location")
@@ -125,6 +203,7 @@ object KqcardAttendanceRepository {
                 val jsRedirect = if (location == null) {
                     response.body?.string()?.let(::extractJsRedirect)
                 } else null
+                hops.add(AttendancePortalPolicy.describe(url) + " " + response.code)
                 val target = location ?: jsRedirect
                 if (target != null) {
                     val next = url.resolve(target)
@@ -133,7 +212,7 @@ object KqcardAttendanceRepository {
                         next.newBuilder().scheme("https").port(443).build()
                     } else next
                 } else {
-                    return url
+                    return PortalEnd(url, response.code, hops)
                 }
             }
         }
