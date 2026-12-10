@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import com.ahu.ahutong.data.model.AppUiTheme
 import com.ahu.ahutong.BuildConfig
+import com.ahu.ahutong.MainActivity
 import androidx.activity.compose.BackHandler
 import com.ahu.ahutong.restartMainAfterLogin
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -576,6 +577,8 @@ fun Main(
                             popUpTo("onboarding") { inclusive = true }
                             launchSingleTop = true
                         }
+                        // 引导里的登录不重建 Activity，登录后的启动动作（周次、课表、余额）在这里补
+                        scope.launch { (activity as? MainActivity)?.onSessionStorageReady() }
                     },
                 )
             }
