@@ -13,6 +13,7 @@ import java.util.Base64
 enum class BootstrapTrainingTask { NEXT_ACTION, JOURNEY_GOAL, PRESET_RANKING }
 enum class BootstrapExampleCompleteness { COMPLETE, LEGACY_PARTIAL }
 
+// 修改训练样本或批次字段、特征维度、协议版本时，必须同步更新服务端校验规则并先部署，否则可能整批拒收。
 data class BootstrapTrainingExamplePayload(
     val exampleId: String,
     val sequenceNo: Long,
