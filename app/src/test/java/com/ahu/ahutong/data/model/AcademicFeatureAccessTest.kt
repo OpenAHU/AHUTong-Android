@@ -6,7 +6,7 @@ import org.junit.Test
 
 class AcademicFeatureAccessTest {
     @Test fun graduateCannotOpenAnyUndergraduateAcademicRoute() {
-        for (route in listOf("grade", "exam", "evaluation", "free_classroom", "info")) {
+        for (route in listOf("grade", "exam", "exam_prediction", "evaluation", "free_classroom", "info")) {
             assertFalse(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.POSTGRADUATE, route))
             assertFalse(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.POSTGRADUATE, "$route?source=deeplink"))
             assertTrue(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.UNDERGRADUATE, route))

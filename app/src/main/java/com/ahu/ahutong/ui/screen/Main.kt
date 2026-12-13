@@ -718,7 +718,17 @@ fun Main(
                 com.ahu.ahutong.ui.screen.main.schoolbus.SchoolBusScreen(onBack = { navController.popBackStack() })
             }
             animatedComposable("exam") {
-                Exam(examViewModel = examViewModel, onBack = { navController.popBackStack() })
+                Exam(
+                    examViewModel = examViewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenPrediction = { navController.navigate("exam_prediction") }
+                )
+            }
+            animatedComposable("exam_prediction") {
+                com.ahu.ahutong.ui.screen.main.ExamPredictionScreen(
+                    examViewModel = examViewModel,
+                    onBack = { navController.popBackStack() }
+                )
             }
             animatedComposable("evaluation") {
                 Evaluation(onBack = { navController.popBackStack() })

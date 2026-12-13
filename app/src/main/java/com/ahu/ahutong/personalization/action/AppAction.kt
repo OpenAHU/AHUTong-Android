@@ -182,6 +182,7 @@ object AppActionCatalog {
         // 聚合相机：新路由名，旧 "scan" 保留兼容
         "camera" to AppActionId.OPEN_SCANNER,
         "settings__about" to AppActionId.OPEN_PREFERENCES,
+        "exam_prediction" to AppActionId.VIEW_EXAM_ROOM,
         "settings__announcements" to AppActionId.OPEN_PREFERENCES,
         "settings__service_status" to AppActionId.OPEN_PREFERENCES,
         "settings__plugins" to AppActionId.OPEN_PREFERENCES,
@@ -269,7 +270,7 @@ object AppActionCatalog {
 
     val navigationRouteManifest: Set<String> = setOf(
         "home", "setup", "login", "info", "profile", "schedule", "tools", "school_calendar", "grade",
-        "phone_book", "exam", "evaluation", "free_classroom", "lost_found", "weather",
+        "phone_book", "exam", "exam_prediction", "evaluation", "free_classroom", "lost_found", "weather",
         "repository", "repository/{path}", "repository_downloads", "repository_settings", "settings",
         "settings__license", "settings__contributors", "settings__about", "settings__announcements", "settings__service_status", "settings__plugins", "settings__electricity_alert", "preferences", "preferences/{section}", "electricity_pay",
         "card_balance_deposit", "bathroom_deposit", "cmb_card_recharge", "network_recharge",
