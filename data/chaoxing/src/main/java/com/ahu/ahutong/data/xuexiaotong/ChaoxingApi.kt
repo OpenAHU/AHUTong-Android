@@ -588,4 +588,96 @@ class ChaoxingApi(private val context: Context) {
             listener?.onProgress(total, total, "同步完成")
             result
         }
+
+    /**
+     * 抓一轮本学期未结课课程的考试列表，课程口径与作业一致。
+     * 登录失效或风控直接中断、不落盘；单门课失败时保留这门课的旧考试。
+     */
+    suspend fun syncExams(
+        semesterRange: LongRange? = null,
+        listener: ProgressListener? = null
+    ): List<Work> = withContext(Dispatchers.IO) {
+        val courses = try {
+            fetchCourses()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Store.getCourses()
+        }
+        if (courses.isEmpty()) throw IOException("课程列表获取为空，请稍后重试")
+
+        val eligible = courses.filter { it.isInSemesterRange(semesterRange) && !it.isEnded() }
+        val cached = Store.getExamWorks().groupBy { it.courseId }
+        val collected = mutableMapOf<String, List<Work>>()
+        var lastError: String? = null
+        eligible.forEachIndexed { index, course ->
+            listener?.onProgress(index, eligible.size, "正在抓取考试 ${index + 1}/${eligible.size}")
+            try {
+                val keys = fetchExamKeys(course)
+                delay(600)
+                collected[course.courseId] = fetchCourseExams(course, keys)
+                delay(600)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ChaoxingLoginExpiredException || e is ChaoxingRiskControlException) throw e
+                lastError = e.message
+            }
+        }
+        if (collected.isEmpty() && lastError != null) {
+            throw IOException("考试抓取失败（$lastError），已保留本地数据")
+        }
+        val result = courses.flatMap { collected[it.courseId] ?: cached[it.courseId].orEmpty() }
+        Store.saveExamWorks(result)
+        listener?.onProgress(1, 1, "抓取完成")
+        result
+    }
+
+    /** 课程页里考试列表要用的两个密钥，和作业的 workEnc 在同一页；取不到不报错，列表照样试。 */
+    private suspend fun fetchExamKeys(course: Course): ChaoxingExamParser.ExamKeys {
+        val url = "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=${course.courseId}" +
+            "&clazzid=${course.clazzId}&cpi=${course.cpi}&ismooc2=1&v=2"
+        val res = get(url, "https://mooc2-ans.chaoxing.com/visit/interaction")
+        return res.use { r ->
+            if (r.request.url.toString().contains("passport2.chaoxing.com/login", ignoreCase = true)) {
+                throw ChaoxingLoginExpiredException("学习通登录态已失效，请回学习通页重新登录")
+            }
+            if (r.code !in 200..299) throw IOException("HTTP ${r.code}")
+            ChaoxingExamParser.examKeys(r.body?.string().orEmpty())
+        }
+    }
+
+    private suspend fun fetchCourseExams(
+        course: Course,
+        keys: ChaoxingExamParser.ExamKeys
+    ): List<Work> {
+        val url = "https://mooc1.chaoxing.com/exam/test?courseId=${course.courseId}" +
+            "&classId=${course.clazzId}&ut=s&cpi=${course.cpi}&openc=${keys.openc}&enc=${keys.examEnc}"
+        val referer = "https://mooc2-ans.chaoxing.com/mooc2-ans/mycourse/stu?courseid=${course.courseId}" +
+            "&clazzid=${course.clazzId}&cpi=${course.cpi}"
+        val res = get(url, referer)
+        val finalHttpUrl = res.request.url
+        val finalUrl = finalHttpUrl.toString()
+        // 只带 host + path，避免把 enc 等查询参数写进对话和日志。
+        val finalPage = finalHttpUrl.host + finalHttpUrl.encodedPath.ifBlank { "/" }.take(120)
+        val html = res.use { r ->
+            val verifyPage = finalUrl.contains("antispiderShowVerify", ignoreCase = true)
+            when {
+                r.code == 202 || verifyPage ->
+                    throw ChaoxingRiskControlException("学习通风控验证已触发（HTTP ${r.code}，最终页 $finalPage）")
+                finalUrl.contains("passport2.chaoxing.com/login", ignoreCase = true) ->
+                    throw ChaoxingLoginExpiredException(
+                        "学习通登录态已失效（HTTP ${r.code}，最终页 $finalPage），请回学习通页重新登录"
+                    )
+                r.code !in 200..299 ->
+                    throw IOException("学习通考试页返回 HTTP ${r.code}（$finalPage）")
+                else -> r.body?.string() ?: ""
+            }
+        }
+        if (!ChaoxingExamParser.isExamListPage(html)) {
+            throw IOException("学习通考试页结构无法识别（$finalPage）")
+        }
+        val color = Store.getCourseColorCached(course.courseId) ?: CourseColors.byCourseId(course.courseId)
+        return ChaoxingExamParser.parseExams(html, course, color)
+    }
 }

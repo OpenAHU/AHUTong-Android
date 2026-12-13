@@ -26,7 +26,8 @@ class FakeChaoxingSession(
     var courseProgress: List<CourseProgress> = emptyList(),
     var syncFailure: Exception? = null,
     var loginFailure: Exception? = null,
-    var refreshedWork: Work? = null
+    var refreshedWork: Work? = null,
+    var examWorks: List<Work> = emptyList()
 ) : ChaoxingSession {
 
     val loginCalls = mutableListOf<Pair<String, String>>()
@@ -39,6 +40,12 @@ class FakeChaoxingSession(
         private set
 
     override fun hasSession(): Boolean = hasSession
+
+    var syncExamsCount = 0
+        private set
+
+    /** 置了闸门时考试抓取挂起，用来测「抓取中不能重复点」。 */
+    var examGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     override fun cookieHeader(): String = ""
 
@@ -80,6 +87,17 @@ class FakeChaoxingSession(
         return courseProgress
     }
 
+    override suspend fun syncExams(
+        semesterRange: LongRange?,
+        onProgress: (Int, Int, String) -> Unit
+    ): List<Work> {
+        syncExamsCount++
+        examGate?.await()
+        syncFailure?.let { throw it }
+        onProgress(1, 1, "抓取完成")
+        return examWorks
+    }
+
     override suspend fun refreshWorkStatus(course: Course, workId: String): Work? = refreshedWork
 }
 
@@ -105,6 +123,8 @@ class FakeChaoxingSyncService(
     }
 
     override fun startWorksSync(mode: com.ahu.ahutong.data.xuexiaotong.XuexiaotongSyncMode): Boolean {
+        // 与真实服务一致：考试抓取进行时不启动作业同步
+        if (mutableState.value.worksRunning || mutableState.value.examRunning) return false
         mutableState.update { it.copy(worksRunning = true, worksMessage = "正在获取作业列表...") }
         scope.launch {
             try {
@@ -143,8 +163,32 @@ class FakeChaoxingSyncService(
         return true
     }
 
-    override fun startCourseProgressSync(): Boolean {
+    var examSyncCount = 0
+        private set
+
+    override fun startExamSync(): Boolean {
+        if (mutableState.value.examRunning) return false
+        if (mutableState.value.worksRunning || mutableState.value.progressRunning) return false
+        examSyncCount++
+        mutableState.update { it.copy(examRunning = true, examMessage = "正在抓取考试...") }
+        scope.launch {
+            try {
+                val exams = session.syncExams(null) { _, _, _ -> }
+                (store as? FakeChaoxingStore)?.let { it.examWorks = exams }
+                mutableState.update {
+                    it.copy(examRunning = false, examMessage = "抓取完成", examRevision = it.examRevision + 1)
+                }
+            } catch (failure: Exception) {
+                mutableState.update {
+                    it.copy(examRunning = false, examMessage = "抓取失败", examError = failure.message)
+                }
+            }
+        }
         return true
+    }
+
+    override fun startCourseProgressSync(): Boolean {
+        return !mutableState.value.examRunning
     }
 
     override fun refreshMostUrgentWorkStatus() = Unit
@@ -168,7 +212,8 @@ class FakeChaoxingStore(
     var showDone: Boolean = false,
     var doneGray: Boolean = false,
     var showEmptyCourses: Boolean = false,
-    var scheduleView: String = "month"
+    var scheduleView: String = "month",
+    var examWorks: List<Work> = emptyList()
 ) : ChaoxingStore {
 
     var clearLoginDataCount = 0
@@ -184,6 +229,12 @@ class FakeChaoxingStore(
 
     override fun saveRainWorks(list: List<Work>) {
         rainWorks = list
+    }
+
+    override fun examWorks(): List<Work> = examWorks
+
+    override fun saveExamWorks(list: List<Work>) {
+        examWorks = list
     }
     override fun courses(): List<Course> = courses
     override fun courseProgress(): List<CourseProgress> = courseProgress
@@ -231,6 +282,7 @@ class FakeChaoxingStore(
         courses = emptyList()
         courseProgress = emptyList()
         lastSync = 0L
+        examWorks = emptyList()
         customEvents = emptyList()
     }
 }

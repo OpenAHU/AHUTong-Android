@@ -97,8 +97,8 @@ object Store : ChaoxingReminderStore {
     fun getCourses(): List<Course> = readJson("cx_courses") { emptyList() }
 
     fun saveWorks(list: List<Work>) {
-        // 雨课堂作业另有键保存；[getWorks] 是合并视图，写回时剔除以免重复落盘。
-        putString("cx_works", json.encodeToString(list.filterNot { it.isFromYuketang }))
+        // 雨课堂作业与考试另有键保存，写回时剔除以免重复落盘。
+        putString("cx_works", json.encodeToString(list.filterNot { it.isFromYuketang || it.isFromExam }))
     }
 
     fun getChaoxingWorks(): List<Work> = readJson("cx_works") { emptyList() }
@@ -108,6 +108,13 @@ object Store : ChaoxingReminderStore {
     }
 
     fun getRainWorks(): List<Work> = readJson("cx_rain_works") { emptyList() }
+
+    /** 学习通考试：只在日程页展示，不进 [getWorks] 的合并视图，首页作业卡与提醒都读不到。 */
+    fun saveExamWorks(list: List<Work>) {
+        putString("cx_exam_works", json.encodeToString(list.filter { it.isFromExam }))
+    }
+
+    fun getExamWorks(): List<Work> = readJson("cx_exam_works") { emptyList() }
 
     /** 学习通与雨课堂作业的合并视图：日历、首页与提醒读它，两边按截止时间同池。 */
     override fun getWorks(): List<Work> = getChaoxingWorks() + getRainWorks()
@@ -182,6 +189,7 @@ object Store : ChaoxingReminderStore {
         remove("cx_cookie")
         remove("cx_courses")
         remove("cx_works")
+        remove("cx_exam_works")
         remove("cx_last_sync")
         remove("cx_reminded")
         remove("cx_course_progress")

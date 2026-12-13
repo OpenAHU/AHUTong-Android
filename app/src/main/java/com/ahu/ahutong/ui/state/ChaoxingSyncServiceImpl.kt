@@ -45,6 +45,7 @@ class ChaoxingSyncServiceImpl @Inject constructor(
     private var worksJob: Job? = null
     private var progressJob: Job? = null
     private var miniJob: Job? = null
+    private var examJob: Job? = null
     /** 首页 Hero 的静默校准是低频动作，10 分钟内不重复请求。 */
     private var lastMiniRefreshAt = 0L
 
@@ -64,6 +65,10 @@ class ChaoxingSyncServiceImpl @Inject constructor(
 
     private fun startWorksSyncInternal(mode: XuexiaotongSyncMode, automatic: Boolean): Boolean {
         if (worksJob?.isActive == true) return false
+        if (examJob?.isActive == true) {
+            toast("正在抓取考试，请稍后再试")
+            return false
+        }
         worksJob = scope.launch {
             _state.update {
                 it.copy(
@@ -129,8 +134,57 @@ class ChaoxingSyncServiceImpl @Inject constructor(
         return true
     }
 
+    override fun startExamSync(): Boolean {
+        if (examJob?.isActive == true) return false
+        if (!session.hasSession()) {
+            toast("请先登录学习通")
+            return false
+        }
+        // 与作业同步、课程进度、单条校准互斥：并发请求容易触发学习通风控。
+        if (worksJob?.isActive == true || progressJob?.isActive == true || miniJob?.isActive == true) {
+            toast("正在同步学习通数据，请稍后再试")
+            return false
+        }
+        examJob = scope.launch {
+            _state.update {
+                it.copy(examRunning = true, examMessage = "正在抓取考试...", examError = null)
+            }
+            toast("正在抓取学习通考试...")
+            try {
+                val semesterRange = semesterRangeProvider.currentSemesterRange()
+                session.silentRelogin()
+                val exams = session.syncExams(semesterRange) { _, _, message ->
+                    _state.update { it.copy(examMessage = message) }
+                }
+                _state.update {
+                    it.copy(
+                        examRunning = false,
+                        examMessage = "抓取完成",
+                        examError = null,
+                        examRevision = it.examRevision + 1,
+                    )
+                }
+                toast(if (exams.isEmpty()) "考试抓取完成，暂无考试" else "考试抓取完成，共 ${exams.size} 条")
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(examRunning = false, examMessage = "", examError = null) }
+                throw cancelled
+            } catch (failure: Exception) {
+                val message = failure.message?.takeIf(String::isNotBlank) ?: "考试抓取失败"
+                _state.update {
+                    it.copy(examRunning = false, examMessage = "抓取失败", examError = message)
+                }
+                toast(message)
+            }
+        }
+        return true
+    }
+
     override fun startCourseProgressSync(): Boolean {
         if (progressJob?.isActive == true) return false
+        if (examJob?.isActive == true) {
+            toast("正在抓取考试，请稍后再试")
+            return false
+        }
         progressJob = scope.launch {
             _state.update {
                 it.copy(
@@ -177,7 +231,7 @@ class ChaoxingSyncServiceImpl @Inject constructor(
     }
 
     override fun refreshMostUrgentWorkStatus() {
-        if (worksJob?.isActive == true || miniJob?.isActive == true) return
+        if (worksJob?.isActive == true || miniJob?.isActive == true || examJob?.isActive == true) return
         val now = System.currentTimeMillis()
         if (now - lastMiniRefreshAt < MINI_REFRESH_INTERVAL_MS) return
         lastMiniRefreshAt = now
@@ -213,6 +267,7 @@ class ChaoxingSyncServiceImpl @Inject constructor(
         worksJob?.cancel()
         progressJob?.cancel()
         miniJob?.cancel()
+        examJob?.cancel()
         _state.update {
             it.copy(
                 worksRunning = false,
@@ -221,6 +276,9 @@ class ChaoxingSyncServiceImpl @Inject constructor(
                 progressRunning = false,
                 progressMessage = "",
                 progressError = null,
+                examRunning = false,
+                examMessage = "",
+                examError = null,
             )
         }
     }

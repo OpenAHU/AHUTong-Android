@@ -18,6 +18,10 @@ data class XuexiaotongSyncState(
     val progressMessage: String = "",
     val progressRevision: Long = 0,
     val progressError: String? = null,
+    val examRunning: Boolean = false,
+    val examMessage: String = "",
+    val examRevision: Long = 0L,
+    val examError: String? = null,
 )
 
 /**
@@ -35,6 +39,9 @@ interface ChaoxingSyncService {
     fun startWorksSync(mode: XuexiaotongSyncMode): Boolean
 
     fun startCourseProgressSync(): Boolean
+
+    /** 用户点「考」时抓一轮学习通考试；未登录或正在抓时返回 false。 */
+    fun startExamSync(): Boolean
 
     /** 静默刷新缓存里最紧急一条作业的状态；内部节流、无提示，失败保留缓存。 */
     fun refreshMostUrgentWorkStatus()

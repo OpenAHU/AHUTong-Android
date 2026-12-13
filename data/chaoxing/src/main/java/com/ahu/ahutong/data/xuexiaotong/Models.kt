@@ -43,17 +43,20 @@ data class Work(
     val colorText: String = "#B3451E",
     val source: String = SOURCE_CHAOXING
 ) {
+    /** 已交或已批阅的算完成；考试的过期场次没法再考，也算结束。 */
     val isDone: Boolean
-        get() = when (status) {
-            "已完成", "待批阅", "已批改", "未批改", "待批改", "已提交" -> true
-            else -> false
-        }
+        get() = status.startsWith("已完成") ||
+            status in (if (isFromExam) EXAM_DONE_STATUSES else DONE_STATUSES)
     val remainMs: Long get() = (endTs ?: 0L) - System.currentTimeMillis()
     val isFromYuketang: Boolean get() = source == SOURCE_YUKETANG
+    val isFromExam: Boolean get() = source == SOURCE_EXAM
 
     companion object {
         const val SOURCE_CHAOXING = "chaoxing"
         const val SOURCE_YUKETANG = "yuketang"
+        const val SOURCE_EXAM = "exam"
+        private val DONE_STATUSES = setOf("已完成", "待批阅", "已批改", "未批改", "待批改", "已提交")
+        private val EXAM_DONE_STATUSES = DONE_STATUSES + "已过期"
     }
 }
 
