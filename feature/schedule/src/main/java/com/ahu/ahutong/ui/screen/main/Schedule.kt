@@ -31,9 +31,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -78,6 +80,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -141,6 +144,7 @@ import com.ahu.ahutong.ui.components.isRadiantUi
 import com.ahu.ahutong.ui.screen.main.schedule.CourseCard
 import com.ahu.ahutong.ui.screen.main.schedule.CourseCardSpec
 import com.ahu.ahutong.ui.screen.main.schedule.CourseDetailDialog
+import com.ahu.ahutong.ui.screen.main.schedule.CoursePalettes
 import com.ahu.ahutong.ui.screen.main.schedule.courseTonalPalettes
 import com.ahu.ahutong.ui.screen.main.schedule.courseScheduleDescription
 import com.ahu.ahutong.ui.screen.main.schedule.rememberCourseColors
@@ -372,6 +376,7 @@ fun Schedule(
     var showSaturday by remember { mutableStateOf(ScheduleUiPrefs.isSaturdayVisible()) }
     var showSunday by remember { mutableStateOf(ScheduleUiPrefs.isSundayVisible()) }
     var showSectionEndTime by remember { mutableStateOf(ScheduleUiPrefs.isSectionEndTimeVisible()) }
+    var coursePaletteId by remember { mutableStateOf(ScheduleUiPrefs.coursePaletteId()) }
     val visibleWeekdays = remember(showSaturday, showSunday) {
         scheduleVisibleWeekdays(showSaturday, showSunday)
     }
@@ -493,7 +498,7 @@ fun Schedule(
         }.toMap()
     }
     val examColor = 40.a1 withNight 35.a1
-    val baseCourseColors = rememberCourseColors(schedule, customCourseColors)
+    val baseCourseColors = rememberCourseColors(schedule, customCourseColors, coursePaletteId)
     val courseColors = remember(baseCourseColors, examCourses, examColor) {
         baseCourseColors + examCourses.associate { it.name to examColor }
     }
@@ -1132,6 +1137,11 @@ fun Schedule(
                     enabled
                 )
             },
+            paletteId = coursePaletteId,
+            onPaletteChange = { id ->
+                coursePaletteId = id
+                ScheduleUiPrefs.setCoursePaletteId(id)
+            },
             showSemesterBrowser = !isGraduate,
             onExportImage = if (isSemesterPreview) null else ::exportScheduleImage,
             showSectionEndTime = showSectionEndTime,
@@ -1372,6 +1382,9 @@ fun Schedule(
 
 /** 固定标题栏下缘与课表网格卡之间的间距。 */
 private val ScheduleHeaderGap = 4.dp
+private val PaletteDotSize = 20.dp
+private val PaletteDotStep = PaletteDotSize * 0.6f
+private val PaletteDotStroke = 1.dp
 
 @Composable
 private fun BoxScope.ScheduleGridLabels(
@@ -1574,6 +1587,8 @@ private fun ScheduleSettingsDialog(
         onShowSaturdayChange: (Boolean) -> Unit,
         onShowSundayChange: (Boolean) -> Unit,
         onShowNowTimelineChange: (Boolean) -> Unit,
+        paletteId: String,
+        onPaletteChange: (String) -> Unit,
         onOverviewChange: (Boolean) -> Unit,
         onSemesterChange: (String) -> Unit,
         onDismiss: () -> Unit,
@@ -1639,6 +1654,7 @@ private fun ScheduleSettingsDialog(
                     }
                 }
                 extraSettings()
+                SchedulePaletteRow(selectedId = paletteId, onSelect = onPaletteChange)
                 ScheduleSettingRow(
                     title = "显示当前时间线",
                     description = "在课表上标记现在的时间，直观显示当前课程进度",
@@ -1722,6 +1738,77 @@ private fun ScheduleSettingsDialog(
                 fontWeight = FontWeight.SemiBold,
                 color = if (selected) primary else MaterialTheme.colorScheme.onSurface
             )
+        }
+    }
+
+    /** 配色套装：每套等间隔取 7 色画成相互叠一半的圆点，选中与否只体现在名称上。 */
+    @Composable
+    private fun SchedulePaletteRow(
+        selectedId: String,
+        onSelect: (String) -> Unit
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "课程配色",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                CoursePalettes.forEach { palette ->
+                    val selected = palette.id == selectedId
+                    Column(
+                        modifier = Modifier.clickable { onSelect(palette.id) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(PaletteDotStep * 6 + PaletteDotSize)
+                                .height(PaletteDotSize)
+                        ) {
+                            palette.colors
+                                .filterIndexed { index, _ -> index % 2 == 0 }
+                                .take(7)
+                                .forEachIndexed { index, color ->
+                                    // 实心白圆里套一个缩进一圈的色圆：不裁剪、不描边，
+                                    // 否则白边外沿和裁剪边缘重合，最外一圈像素会透出底色。
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = PaletteDotStep * index)
+                                            .size(PaletteDotSize)
+                                            .drawBehind {
+                                                val stroke = PaletteDotStroke.toPx()
+                                                drawCircle(Color.White, radius = size.minDimension / 2f)
+                                                drawCircle(
+                                                    color,
+                                                    radius = (size.minDimension - stroke * 2f) / 2f
+                                                )
+                                            }
+                                    )
+                                }
+                        }
+                        Text(
+                            text = palette.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (selected) FontWeight.Bold else null,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 

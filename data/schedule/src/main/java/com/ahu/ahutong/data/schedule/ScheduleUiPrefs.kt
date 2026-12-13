@@ -18,9 +18,17 @@ object ScheduleUiPrefs {
     private const val KEY_HIDE_WEEKENDS = "hide_weekends"
     private const val KEY_CALENDAR_SYNC = "calendar_sync"
     private const val KEY_SHOW_SECTION_END_TIME = "show_section_end_time"
+    private const val KEY_COURSE_PALETTE = "course_palette"
 
     private val prefs
         get() = AppEnvironmentHolder.context().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** 课表配色套装的标识；空串或认不出的值由界面回退到默认套装。 */
+    fun coursePaletteId(): String = prefs.getString(KEY_COURSE_PALETTE, "") ?: ""
+
+    fun setCoursePaletteId(id: String) {
+        prefs.edit().putString(KEY_COURSE_PALETTE, id).apply()
+    }
 
     /** 是否在课表上绘制"当前时间"指示线。默认关——时间线是增量信息，用户按需打开。 */
     fun isNowTimelineVisible(): Boolean = prefs.getBoolean(KEY_SHOW_NOW_TIMELINE, false)
