@@ -55,6 +55,7 @@ data class AppActionSpec(
 )
 
 object AppActionCatalog {
+    // 增删或重排 frozenPredictableActions 时，必须同步更新服务端动作目录、掩码索引和允许的版本组合，并先部署服务端。
     const val ACTION_CATALOG_VERSION = 2
     const val OUTPUT_SCHEMA_VERSION = 2
     const val OTHER_OUTPUT_ID = "OTHER"

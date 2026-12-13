@@ -235,6 +235,7 @@ internal class TelemetryV3AggregateCodec(
     }
 }
 
+// 修改 V3 报告字段或各任务的指标、特征、输出版本时，必须同步更新服务端校验规则和 version_combinations.json。
 data class ModelQualityV3TaskReport(
     val reportId: String,
     val telemetryId: String,
