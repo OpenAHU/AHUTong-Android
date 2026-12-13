@@ -13,7 +13,6 @@ import com.ahu.ahutong.data.grade.ExamSource
 import com.ahu.ahutong.data.grade.PredictedExam
 import com.ahu.ahutong.data.model.GradeStudentProfile
 import com.ahu.ahutong.data.model.Exam
-import com.ahu.ahutong.data.model.ExamTimeRange
 import com.ahu.ahutong.data.schedule.ScheduleCalendarSync
 import com.ahu.ahutong.data.schedule.ScheduleReadModel
 import com.ahu.ahutong.ext.launchSafe
@@ -31,7 +30,6 @@ import com.ahu.ahutong.personalization.action.AppActionId
 import com.ahu.ahutong.personalization.context.ExamDistanceBucket
 import com.ahu.ahutong.personalization.recorder.BehaviorRecorder
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Qualifier
 import kotlinx.coroutines.CoroutineDispatcher
@@ -66,13 +64,6 @@ internal fun List<Exam>.hasSameExamContents(other: List<Exam>): Boolean {
     }
 }
 
-/** 未结束且尚未结束时间的个人考试；旧学期的考试全部算“无未结束排考”。 */
-internal fun Exam.isUpcoming(now: LocalDateTime = LocalDateTime.now()): Boolean {
-    if (finished == true) return false
-    val range = ExamTimeRange.parse(time) ?: return true
-    return !range.end.isBefore(now)
-}
-
 @HiltViewModel
 class ExamViewModel @Inject constructor(
     private val exams: ExamSource,
@@ -101,7 +92,7 @@ class ExamViewModel @Inject constructor(
     val isLoading = MutableStateFlow<Boolean?>(null)
     val errorMessage = MutableStateFlow<String?>(null)
 
-    /** 个人排考为空时的预测考试；见 [ExamPredictionUiState]。 */
+    /** 考试预测页的数据；见 [ExamPredictionUiState]。 */
     val prediction = MutableStateFlow(ExamPredictionUiState())
     private var predictionJob: Job? = null
 
@@ -161,18 +152,11 @@ class ExamViewModel @Inject constructor(
             if ((!isRefresh || data.value == null) && (cached.isNotEmpty() || hasCachedSnapshot)) {
                 data.value = AhuResult.Success(cached)
             }
-            if (cached.any { it.isUpcoming() }) clearPrediction()
-            if (cached.none { it.isUpcoming() } && user != null && owner.second && !owner.third) {
-                loadPrediction()
-            }
 
             if (!isRefresh && !ExamRefreshPolicy.shouldRefresh(cachedAt)) {
                 isLoading.value = false
                 errorMessage.value = null
                 if (user != null && owner.second && !owner.third) calendarSync?.syncExams(cached, ::ownerIsCurrent)
-                if (cached.none { it.isUpcoming() } && user != null && owner.second && !owner.third) {
-                    loadPrediction()
-                }
                 return@launchSafe
             }
 
@@ -224,11 +208,6 @@ class ExamViewModel @Inject constructor(
                     }
                 }
                 if (user != null && owner.second && !owner.third) calendarSync?.syncExams(newExams, ::ownerIsCurrent)
-                if (newExams.none { it.isUpcoming() } && user != null && owner.second && !owner.third) {
-                    loadPrediction()
-                } else if (newExams.any { it.isUpcoming() }) {
-                    clearPrediction()
-                }
             } else {
                 // 网络失败：手动刷新时立即恢复 IDLE
                 if (isRefresh) {
@@ -236,20 +215,13 @@ class ExamViewModel @Inject constructor(
                 }
                 if (cached.isEmpty()) data.value = result
                 errorMessage.value = result.errorOrNull()?.toUserMessage() ?: "获取考试信息失败"
-                if (cached.none { it.isUpcoming() } && user != null && owner.second && !owner.third) {
-                    loadPrediction()
-                }
             }
 
             isLoading.value = false
         }
     }
 
-    /** 个人排考为空：用服务端聚合的考场占用与本人课表课程号推断考试日。 */
-    /**
-     * 进入页面的独立入口：缓存里没有“确认排考”时，有预测值就上屏。
-     * 与考试接口的加载状态、成功与否解耦。
-     */
+    /** 预测页的入口：只依赖登录态、学期与课表课程号，与个人排考是否公布无关。 */
     fun loadPrediction() {
         val predictionSource = predictions ?: return
         val scheduleModel = schedule ?: return
@@ -259,11 +231,6 @@ class ExamViewModel @Inject constructor(
         predictionJob = viewModelScope.launchSafe {
             fun ownerIsCurrent() = owner == currentOwner()
             if (owner.first == null || !owner.second || owner.third) {
-                resetPrediction()
-                return@launchSafe
-            }
-            val cachedExams = withContext(ioDispatcher) { exams.cachedExams() }
-            if (cachedExams.any { it.isUpcoming() }) {
                 resetPrediction()
                 return@launchSafe
             }
@@ -323,11 +290,5 @@ class ExamViewModel @Inject constructor(
 
     private fun resetPrediction() {
         prediction.value = ExamPredictionUiState()
-    }
-
-    private fun clearPrediction() {
-        predictionJob?.cancel()
-        predictionJob = null
-        resetPrediction()
     }
 }
