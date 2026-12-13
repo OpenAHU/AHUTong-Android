@@ -117,6 +117,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
 
     val loggedIn by viewModel.loggedIn.collectAsState()
     val works by viewModel.works.collectAsState()
+    val exams by viewModel.exams.collectAsState()
     val progress by viewModel.progress.collectAsState()
     // 导览演示：整段导览期间都用内存样例渲染，不混入真实数据、不写入存储、不参与提醒与 AI
     val demoWorks = remember(tourDemo) {
@@ -126,6 +127,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
         if (tourDemo) demoTourProgress() else emptyList()
     }
     val shownWorks = if (tourDemo) demoWorks else works
+    val shownExams = if (tourDemo) emptyList() else exams
     val shownProgress = if (tourDemo) demoProgress else progress
     val tourWorkId = if (tourDemo) demoWorks.firstOrNull()?.workId else null
     val syncing by viewModel.syncing.collectAsState()
@@ -138,6 +140,8 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
     val doneGray by viewModel.doneGray.collectAsState()
     val showEmptyCourses by viewModel.showEmptyCourses.collectAsState()
     val fullSyncEnabled by viewModel.fullSyncEnabled.collectAsState()
+    val examSyncing by viewModel.examSyncing.collectAsState()
+    val examMsg by viewModel.examProgress.collectAsState()
     val scheduleView by viewModel.scheduleView.collectAsState()
 
     // 未登录也可直接使用日历（自建日程本地可用），仅登录/同步需进独立登录页
@@ -227,6 +231,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
     val scheduleTitle = when {
         tab != XuexiaotongSubTab.SCHEDULE -> "课程任务"
         view == ScheduleView.HOMEWORK -> "作业列表"
+        view == ScheduleView.EXAM -> "考试列表"
         view == ScheduleView.DAY -> "日视图"
         else -> "月视图"
     }
@@ -250,7 +255,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                     year = viewCal.get(Calendar.YEAR)
                     month = viewCal.get(Calendar.MONTH) + 1
                 }
-                ScheduleView.HOMEWORK -> Unit
+                ScheduleView.HOMEWORK, ScheduleView.EXAM -> Unit
             }
         }
     }
@@ -321,6 +326,8 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                             val msg = if (tab == XuexiaotongSubTab.COURSE) courseSyncMsg else syncMsg
                             val subtitleText = if (isSyncing && msg.message.isNotEmpty()) {
                                 msg.message
+                            } else if (tab == XuexiaotongSubTab.SCHEDULE && examSyncing && examMsg.message.isNotEmpty()) {
+                                examMsg.message
                             } else if (lastSync > 0) {
                                 val c = Calendar.getInstance().apply { timeInMillis = lastSync }
                                 val mm = (c.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
@@ -346,7 +353,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                 .padding(horizontal = 2.dp, vertical = 2.dp)
                         ) {
-                            if (tab == XuexiaotongSubTab.SCHEDULE && view != ScheduleView.HOMEWORK) {
+                            if (tab == XuexiaotongSubTab.SCHEDULE && view != ScheduleView.HOMEWORK && view != ScheduleView.EXAM) {
                                 IconButton(
                                     modifier = Modifier.size(38.dp),
                                     onClick = { showAddEvent = true }
@@ -388,6 +395,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                     onClick = {
                                         if (!tourDemo) {
                                             if (tab == XuexiaotongSubTab.COURSE) viewModel.syncCourseProgress()
+                                            else if (view == ScheduleView.EXAM) viewModel.syncExams()
                                             else viewModel.syncWorks()
                                         }
                                     }
@@ -435,6 +443,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                             XuexiaotongSubTab.SCHEDULE -> {
                                 ScheduleTab(
                                     works = shownWorks,
+                                    exams = shownExams,
                                     customEvents = customEvents,
                                     tourTargetWorkId = tourWorkId,
                                     syncing = syncing,
@@ -512,6 +521,8 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                             val msg = if (tab == XuexiaotongSubTab.COURSE) courseSyncMsg else syncMsg
                             val subtitleText = if (isSyncing && msg.message.isNotEmpty()) {
                                 msg.message
+                            } else if (tab == XuexiaotongSubTab.SCHEDULE && examSyncing && examMsg.message.isNotEmpty()) {
+                                examMsg.message
                             } else if (lastSync > 0) {
                                 val c = Calendar.getInstance().apply { timeInMillis = lastSync }
                                 val mm = (c.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
@@ -539,7 +550,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                             )
                     ) {
-                        if (tab == XuexiaotongSubTab.SCHEDULE && view != ScheduleView.HOMEWORK) {
+                        if (tab == XuexiaotongSubTab.SCHEDULE && view != ScheduleView.HOMEWORK && view != ScheduleView.EXAM) {
                             IconButton(onClick = { showAddEvent = true }) {
                                 Icon(
                                     Icons.Filled.Add,
@@ -574,6 +585,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                                 onClick = {
                                     if (!tourDemo) {
                                         if (tab == XuexiaotongSubTab.COURSE) viewModel.syncCourseProgress()
+                                        else if (view == ScheduleView.EXAM) viewModel.syncExams()
                                         else viewModel.syncWorks()
                                     }
                                 }
@@ -614,6 +626,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                             XuexiaotongSubTab.SCHEDULE -> {
                                 ScheduleTab(
                                     works = shownWorks,
+                                    exams = shownExams,
                                     customEvents = customEvents,
                                     tourTargetWorkId = tourWorkId,
                                     syncing = syncing,
@@ -830,7 +843,7 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                     )
                 }
-                // 顶部一排：左侧三个状态图标，右侧「雨」入口（雨课堂同步）；与课表「更多」抽屉同一套容器与选中态
+                // 顶部一排：左侧三个状态图标，右侧「雨」（雨课堂同步）与「考」（学习通考试抓取）入口；与课表「更多」抽屉同一套容器与选中态
                 val context = LocalContext.current
                 Row(
                     modifier = Modifier
@@ -881,6 +894,13 @@ fun XuexiaotongScreen(tourDemo: Boolean = false) {
                         contentDescription = "雨课堂同步"
                     ) {
                         Text("雨", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    AppTitleIconButton(
+                        onClick = { sideMenuOpen = false; viewModel.syncExams() },
+                        contentDescription = "抓取学习通考试",
+                        loading = examSyncing
+                    ) {
+                        Text("考", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 XxtSettingSwitchRow(
@@ -1013,6 +1033,7 @@ private fun XxtSettingActionRow(
 @Composable
 private fun ScheduleTab(
     works: List<Work>,
+    exams: List<Work> = emptyList(),
     customEvents: List<CustomEvent>,
     syncing: Boolean,
     syncMsg: com.ahu.ahutong.ui.screen.xuexiaotong.SyncProgress,
@@ -1034,10 +1055,12 @@ private fun ScheduleTab(
     onJumpToday: () -> Unit = {},
     onJumpThisMonth: () -> Unit = {}
 ) {
-    // 纯作业列表是整页 LazyColumn（条目可能很多），不套月视图那层整页竖向滚动
-    if (view == ScheduleView.HOMEWORK) {
+    // 纯作业、考试列表是整页 LazyColumn（条目可能很多），不套月视图那层整页竖向滚动
+    if (view == ScheduleView.HOMEWORK || view == ScheduleView.EXAM) {
         HomeworkListTab(
-            works = works,
+            works = if (view == ScheduleView.EXAM) exams else works,
+            emptyText = if (view == ScheduleView.EXAM) "暂无考试" else "暂无作业",
+            loginHint = if (view == ScheduleView.EXAM) "登录后可抓取考试" else "登录后同步作业列表",
             showDone = showDone,
             doneGray = doneGray,
             onWorkClick = onWorkClick,
@@ -1061,7 +1084,7 @@ private fun ScheduleTab(
         if (view == ScheduleView.DAY) {
             ScheduleCard(isRadiant = isRadiant, pageBackdrop = pageBackdrop) {
                 ScheduleDayContent(
-                    works = works,
+                    works = works + exams,
                     customEvents = customEvents,
                     showDone = showDone,
                     doneGray = doneGray,
@@ -1096,7 +1119,7 @@ private fun ScheduleTab(
                     .padding(16.dp)
             ) {
                 ScheduleCalendarContent(
-                    works = works,
+                    works = works + exams,
                     customEvents = customEvents,
                     showDone = showDone,
                     doneGray = doneGray,
@@ -1934,6 +1957,8 @@ private fun ScheduleDayContent(
 @Composable
 private fun HomeworkListTab(
     works: List<Work>,
+    emptyText: String = "暂无作业",
+    loginHint: String = "登录后同步作业列表",
     showDone: Boolean,
     doneGray: Boolean,
     onWorkClick: (Work) -> Unit,
@@ -1954,7 +1979,7 @@ private fun HomeworkListTab(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                if (loggedIn) "暂无作业" else "登录后同步作业列表",
+                if (loggedIn) emptyText else loginHint,
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

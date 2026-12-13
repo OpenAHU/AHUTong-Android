@@ -40,5 +40,11 @@ interface ChaoxingSession {
 
     /** 只拉一门课的作业列表，取指定作业的最新状态；列表里找不到时返回 null。 */
     suspend fun refreshWorkStatus(course: Course, workId: String): Work?
+
+    /** 抓一轮本学期未结课课程的考试；[onProgress] 报告进度。 */
+    suspend fun syncExams(
+        semesterRange: LongRange? = null,
+        onProgress: (Int, Int, String) -> Unit
+    ): List<Work>
 }
 

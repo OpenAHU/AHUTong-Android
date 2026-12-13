@@ -91,6 +91,19 @@ class AppChaoxingSession @Inject constructor() : ChaoxingSession {
 
     override suspend fun refreshWorkStatus(course: Course, workId: String): Work? =
         api.refreshWorkStatus(course, workId)
+
+    override suspend fun syncExams(
+        semesterRange: LongRange?,
+        onProgress: (Int, Int, String) -> Unit
+    ): List<Work> =
+        api.syncExams(
+            semesterRange = semesterRange,
+            listener = object : ChaoxingApi.ProgressListener {
+                override fun onProgress(done: Int, total: Int, message: String) {
+                    onProgress(done, total, message)
+                }
+            }
+        )
 }
 
 @Singleton
@@ -125,6 +138,10 @@ class AppChaoxingStore @Inject constructor() : ChaoxingStore {
     override fun works(): List<Work> = Store.getWorks()
 
     override fun saveRainWorks(list: List<Work>) = Store.saveRainWorks(list)
+
+    override fun examWorks(): List<Work> = Store.getExamWorks()
+
+    override fun saveExamWorks(list: List<Work>) = Store.saveExamWorks(list)
 
     override fun courses(): List<Course> = Store.getCourses()
 

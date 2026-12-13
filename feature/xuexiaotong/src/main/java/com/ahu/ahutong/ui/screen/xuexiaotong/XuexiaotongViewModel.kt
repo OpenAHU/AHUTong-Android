@@ -36,11 +36,12 @@ data class SyncProgress(val done: Int = 0, val total: Int = 0, val message: Stri
 @Retention(AnnotationRetention.BINARY)
 annotation class XuexiaotongDispatcher
 
-/** 日程页的三种视图：月历 / 单日 / 纯作业列表（不含自建日程）。 */
+/** 日程页的四种视图：月历 / 单日 / 纯作业列表 / 纯考试列表（列表视图不含自建日程）。 */
 enum class ScheduleView(val label: String, val persisted: String) {
     MONTH("月", "month"),
     DAY("日", "day"),
-    HOMEWORK("作业", "homework");
+    HOMEWORK("作业", "homework"),
+    EXAM("考试", "exam");
 
     companion object {
         fun fromPersisted(value: String): ScheduleView =
@@ -106,6 +107,10 @@ class XuexiaotongViewModel @Inject constructor(
     private val _works = MutableStateFlow<List<Work>>(emptyList())
     val works: StateFlow<List<Work>> = _works.asStateFlow()
 
+    /** 学习通考试，与 [works] 分开存放：只进考试视图和月、日视图，不进作业列表。 */
+    private val _exams = MutableStateFlow<List<Work>>(emptyList())
+    val exams: StateFlow<List<Work>> = _exams.asStateFlow()
+
     private val _courses = MutableStateFlow<List<Course>>(emptyList())
     val courses: StateFlow<List<Course>> = _courses.asStateFlow()
 
@@ -126,6 +131,12 @@ class XuexiaotongViewModel @Inject constructor(
 
     private val _lastSync = MutableStateFlow(0L)
     val lastSync: StateFlow<Long> = _lastSync.asStateFlow()
+
+    private val _examSyncing = MutableStateFlow(false)
+    val examSyncing: StateFlow<Boolean> = _examSyncing.asStateFlow()
+
+    private val _examProgress = MutableStateFlow(SyncProgress())
+    val examProgress: StateFlow<SyncProgress> = _examProgress.asStateFlow()
 
     private val _remindSetting = MutableStateFlow(RemindSetting())
     val remindSetting: StateFlow<RemindSetting> = _remindSetting.asStateFlow()
@@ -153,7 +164,7 @@ class XuexiaotongViewModel @Inject constructor(
     fun showMsg(msg: String) { _snackbar.value = msg }
 
     private data class SavedState(
-        val loggedIn: Boolean, val works: List<Work>, val courses: List<Course>,
+        val loggedIn: Boolean, val works: List<Work>, val exams: List<Work>, val courses: List<Course>,
         val progress: List<CourseProgress>, val lastSync: Long, val remind: RemindSetting,
         val events: List<CustomEvent>, val showDone: Boolean, val doneGray: Boolean, val showEmpty: Boolean
     )
@@ -171,6 +182,7 @@ class XuexiaotongViewModel @Inject constructor(
         viewModelScope.launch {
             var worksRevision = syncService.state.value.worksRevision
             var progressRevision = syncService.state.value.progressRevision
+            var examRevision = syncService.state.value.examRevision
             var lastWorksError = syncService.state.value.worksError
             syncService.state.collect { state ->
                 _syncing.value = state.worksRunning
@@ -180,6 +192,8 @@ class XuexiaotongViewModel @Inject constructor(
                     message = state.worksError ?: state.worksMessage,
                 )
                 _courseSyncing.value = state.progressRunning
+                _examSyncing.value = state.examRunning
+                _examProgress.value = SyncProgress(message = state.examMessage)
                 _courseSyncProgress.value = SyncProgress(
                     done = state.progressDone,
                     total = state.progressTotal,
@@ -196,18 +210,23 @@ class XuexiaotongViewModel @Inject constructor(
                     progressRevision = state.progressRevision
                     refreshState()
                 }
+                if (examRevision != state.examRevision) {
+                    examRevision = state.examRevision
+                    refreshState()
+                }
             }
         }
     }
 
     private suspend fun readSavedState() = withContext(ioDispatcher) {
-        SavedState(session.hasSession(), store.works(), store.courses(), store.courseProgress(),
+        SavedState(session.hasSession(), store.works(), store.examWorks(), store.courses(), store.courseProgress(),
             store.lastSync(), store.remindSetting(), store.customEvents(), store.showDone(), store.doneGray(), store.showEmptyCourses())
     }
 
     private fun applySavedState(saved: SavedState) {
         _loggedIn.value = saved.loggedIn
         _works.value = saved.works
+        _exams.value = saved.exams
         _courses.value = saved.courses
         _progress.value = saved.progress
         _lastSync.value = saved.lastSync
@@ -301,6 +320,7 @@ class XuexiaotongViewModel @Inject constructor(
         store.clearLoginData()
         reminders.scheduleAll()
         _works.value = emptyList()
+        _exams.value = emptyList()
         _courses.value = emptyList()
         _progress.value = emptyList()
         _lastSync.value = 0L
@@ -325,6 +345,9 @@ class XuexiaotongViewModel @Inject constructor(
         if (!_loggedIn.value) return@afterRestore
         syncService.startCourseProgressSync()
     }
+
+    /** 抓取中重复点击由应用级服务挡掉，页面退出也不中断。 */
+    fun syncExams() = afterRestore { syncService.startExamSync() }
 
     fun setFullSyncEnabled(enabled: Boolean) = syncService.setFullSyncEnabled(enabled)
 

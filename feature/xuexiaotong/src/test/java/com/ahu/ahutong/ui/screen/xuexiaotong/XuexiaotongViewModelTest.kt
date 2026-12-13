@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -54,12 +55,13 @@ class XuexiaotongViewModelTest {
         store: FakeChaoxingStore,
         reminders: FakeChaoxingReminders,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
-        rain: FakeRainClassroomSync = FakeRainClassroomSync()
+        rain: FakeRainClassroomSync = FakeRainClassroomSync(),
+        service: FakeChaoxingSyncService? = null
     ) = XuexiaotongViewModel(
         session,
         store,
         reminders,
-        FakeChaoxingSyncService(session, store, reminders),
+        service ?: FakeChaoxingSyncService(session, store, reminders),
         rain,
         dispatcher
     )
@@ -344,6 +346,64 @@ class XuexiaotongViewModelTest {
         assertEquals(0, rain.clearSessionCount)
         assertTrue(rain.hasSession)
         assertEquals(listOf("大作业"), store.rainWorks.map { it.title })
+    }
+
+    @Test
+    fun `exams are kept apart from homework and cleared on logout`() = runTest(dispatcher) {
+        val exam = Work(workId = "ks_1", title = "期中测试", source = Work.SOURCE_EXAM)
+        val subject = viewModel(
+            FakeChaoxingSession(),
+            FakeChaoxingStore(works = listOf(Work(title = "作业一")), examWorks = listOf(exam)),
+            FakeChaoxingReminders(),
+            dispatcher
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("作业一"), subject.works.value.map { it.title })
+        assertEquals(listOf("ks_1"), subject.exams.value.map { it.workId })
+
+        subject.logout()
+        assertTrue(subject.works.value.isEmpty())
+        assertTrue(subject.exams.value.isEmpty())
+    }
+
+    @Test
+    fun `the exam view persists like the other views`() = runTest(dispatcher) {
+        val store = FakeChaoxingStore(scheduleView = "exam")
+        val subject = viewModel(FakeChaoxingSession(), store, FakeChaoxingReminders(), dispatcher)
+        advanceUntilIdle()
+        assertEquals(ScheduleView.EXAM, subject.scheduleView.value)
+
+        subject.setScheduleView(ScheduleView.EXAM)
+        assertEquals("exam", store.scheduleView)
+    }
+
+    @Test
+    fun `a running exam fetch ignores repeated taps and shows the exams once done`() = runTest(dispatcher) {
+        val exam = Work(workId = "ks_1", title = "考试：期中测试", source = Work.SOURCE_EXAM)
+        val session = FakeChaoxingSession(examWorks = listOf(exam))
+        val gate = CompletableDeferred<Unit>()
+        session.examGate = gate
+        val store = FakeChaoxingStore()
+        val service = FakeChaoxingSyncService(session, store, FakeChaoxingReminders())
+        val subject = viewModel(session, store, FakeChaoxingReminders(), dispatcher, service = service)
+        advanceUntilIdle()
+
+        subject.syncExams()
+        subject.syncExams()
+        advanceUntilIdle()
+
+        assertEquals(1, service.examSyncCount)
+        assertEquals(1, session.syncExamsCount)
+        assertTrue(subject.examSyncing.value)
+        assertEquals("正在抓取考试...", subject.examProgress.value.message)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(subject.examSyncing.value)
+        assertEquals(listOf("ks_1"), subject.exams.value.map { it.workId })
+        assertTrue(subject.works.value.isEmpty())
     }
 
     /** 取空通道里已有的雨课堂提示；没有则收尾，不卡住测试的虚拟时间。 */

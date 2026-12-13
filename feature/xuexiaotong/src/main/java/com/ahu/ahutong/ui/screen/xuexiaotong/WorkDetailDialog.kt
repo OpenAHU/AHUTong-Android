@@ -139,7 +139,11 @@ fun WorkDetailDialog(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (work.isDone) "已完成" else "未完成",
+                text = when {
+                    work.isFromExam -> work.status
+                    work.isDone -> "已完成"
+                    else -> "未完成"
+                },
                 fontSize = 14.sp,
                 color = if (work.isDone) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface
@@ -199,8 +203,13 @@ fun WorkDetailDialog(
             }
         }
 
-        // 来源：只有雨课堂作业标注，学习通作业不标
-        if (work.isFromYuketang) {
+        // 来源：只有雨课堂作业和学习通考试标注，学习通作业不标
+        val source = when {
+            work.isFromYuketang -> "雨课堂"
+            work.isFromExam -> "学习通考试"
+            else -> null
+        }
+        source?.let {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -213,7 +222,7 @@ fun WorkDetailDialog(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "雨课堂",
+                    text = it,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
