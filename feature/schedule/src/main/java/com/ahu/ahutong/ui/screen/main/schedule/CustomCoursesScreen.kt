@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import com.ahu.ahutong.data.schedule.CUSTOM_COURSE_MAX_WEEK
 import com.ahu.ahutong.data.schedule.CustomCourse
 import com.ahu.ahutong.data.schedule.CustomCourseMapper
 import com.ahu.ahutong.data.schedule.CustomCourseMath
+import com.ahu.ahutong.data.schedule.ScheduleUiPrefs
 import com.ahu.ahutong.ui.components.AppButton
 import com.ahu.ahutong.ui.components.AppButtonVariant
 import com.ahu.ahutong.ui.components.AppCircularProgressIndicator
@@ -64,11 +66,6 @@ import com.ahu.ahutong.ui.state.CustomCourseDraft
 import com.ahu.ahutong.ui.state.CustomCourseSlotDraft
 import com.ahu.ahutong.ui.state.CustomCoursesUiState
 import com.ahu.ahutong.ui.state.CustomCoursesViewModel
-
-private val CustomCoursePalette = listOf(
-    0xFF82ADF7, 0xFF7AE3D2, 0xFF77B6EF, 0xFFE19BB0, 0xFFE38874, 0xFF679ACD,
-    0xFFE87897, 0xFFEBB877, 0xFFC8A2C8, 0xFFA8E4A0, 0xFFFF8A80, 0xFFB39DDB
-).map { it.toInt() }
 
 @Composable
 fun CustomCoursesScreen(
@@ -405,6 +402,7 @@ private fun CourseColorRow(
     selected: Int?,
     onSelect: (Int?) -> Unit
 ) {
+    val palette = coursePalette(ScheduleUiPrefs.coursePaletteId()).colors.map { it.toArgb() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -417,7 +415,7 @@ private fun CourseColorRow(
             onClick = { onSelect(null) },
             label = { Text("自动") }
         )
-        CustomCoursePalette.forEach { argb ->
+        palette.forEach { argb ->
             val isSelected = selected == argb
             Box(
                 modifier = Modifier
