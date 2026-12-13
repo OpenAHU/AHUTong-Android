@@ -305,7 +305,7 @@ class MainViewModel @Inject constructor(
             }
             withContext(Dispatchers.Main) {
                 if (revision == updateChannelRevision && selectedUpdate === update) {
-                    showApkUpdateDialog.value = false
+                    showApkUpdateDialog.value = update.info.force
                     downloadedApkFile.value = localApk
                 }
             }
