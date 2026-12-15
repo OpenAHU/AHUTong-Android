@@ -48,6 +48,7 @@ import com.ahu.ahutong.data.schedule.ScheduleSnapshotComparator
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
 import com.ahu.ahutong.data.model.GradeStudentProfile
+import com.ahu.ahutong.data.grade.PostgraduateTranscriptLanguage
 import com.ahu.ahutong.data.network.AppStatusReporting
 import com.ahu.ahutong.data.network.StatusEndpoint
 import com.ahu.ahutong.data.server.AhuTong
@@ -300,6 +301,25 @@ object AHURepository {
             AhuResult.Failure(error)
         }
     }
+
+    suspend fun getPostgraduateTranscript(language: PostgraduateTranscriptLanguage): AhuResult<ByteArray> =
+        withContext(Dispatchers.IO) {
+            val accountId = AHUCache.getCurrentUser()?.xh
+            if (accountId.isNullOrBlank() || AHUCache.canUseUndergraduateAcademics()) {
+                return@withContext AhuResult.Failure(AhuError.Unauthorized("请登录研究生账号后打印成绩单"))
+            }
+            try {
+                AhuResult.Success(PostgraduateGradeSource.fetchTranscript(accountId, language))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GmisSessionExpiredException) {
+                AhuResult.Failure(AhuError.Unauthorized(e.message.orEmpty()))
+            } catch (e: GmisProtocolException) {
+                AhuResult.Failure(AhuError.ProtocolChanged(e.message.orEmpty()))
+            } catch (e: Exception) {
+                AhuResult.Failure(e.toAhuError())
+            }
+        }
 
     suspend fun getGradeStudentProfiles(): List<GradeStudentProfile> = withContext(Dispatchers.IO) {
         if (!AHUCache.canUseUndergraduateAcademics()) return@withContext emptyList()

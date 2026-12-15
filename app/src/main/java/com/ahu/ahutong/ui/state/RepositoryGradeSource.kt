@@ -5,6 +5,7 @@ import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.mock.MockScenarioController
 import com.ahu.ahutong.data.grade.GradeSource
+import com.ahu.ahutong.data.grade.PostgraduateTranscriptLanguage
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
 import com.ahu.ahutong.data.model.GradeStudentProfile
@@ -36,6 +37,9 @@ class RepositoryGradeSource @Inject constructor() : GradeSource {
 
     override suspend fun fetchGrade(isRefresh: Boolean): AhuResult<Grade> =
         AHURepository.getGrade(isRefresh = isRefresh)
+
+    override suspend fun fetchPostgraduateTranscript(language: PostgraduateTranscriptLanguage): AhuResult<ByteArray> =
+        AHURepository.getPostgraduateTranscript(language)
 
     override suspend fun fetchProfiles(): List<GradeStudentProfile> =
         AHURepository.getGradeStudentProfiles()

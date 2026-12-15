@@ -19,6 +19,19 @@ class GmisResponseCodecTest {
         assertTrue(GmisResponseCodec.decode(quotedCipher).isJsonObject)
     }
 
+    @Test fun transcriptResponseAcceptsEncryptedAndPlainFilenames() {
+        val encrypted = "crfJ2rJBPKTieMGBWZXJLA=="
+        assertEquals("T123456.pdf", GmisResponseCodec.decodeTranscriptFilename(encrypted))
+        assertEquals("T123456.pdf", GmisResponseCodec.decodeTranscriptFilename(""""T123456.pdf""""))
+        assertFailsWith<GmisProtocolException> {
+            GmisResponseCodec.decodeTranscriptFilename(""""../T123456.pdf"""")
+        }
+        val untranslated = assertFailsWith<GmisProtocolException> {
+            GmisResponseCodec.decodeTranscriptFilename(""""fasle"""")
+        }
+        assertTrue(untranslated.message.orEmpty().contains("英文名称"))
+    }
+
     @Test fun loginPagesAreReportedAsSessionExpiryRatherThanAnEmptyTimetable() {
         assertFailsWith<GmisSessionExpiredException> {
             GmisResponseCodec.decode("<html><title>登录</title><input type=password></html>")

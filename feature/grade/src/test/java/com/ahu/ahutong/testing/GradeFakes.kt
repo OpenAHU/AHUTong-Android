@@ -4,6 +4,7 @@ import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.data.grade.ExamSource
 import com.ahu.ahutong.data.grade.GradeSource
+import com.ahu.ahutong.data.grade.PostgraduateTranscriptLanguage
 import com.ahu.ahutong.data.model.Exam
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
@@ -51,6 +52,9 @@ class FakeGradeSource(
     override fun cachedGpaRank(studentId: String): GpaRankInfo? = null
 
     override suspend fun fetchGrade(isRefresh: Boolean): AhuResult<Grade> = gradeResult
+
+    override suspend fun fetchPostgraduateTranscript(language: PostgraduateTranscriptLanguage): AhuResult<ByteArray> =
+        AhuResult.Failure(AhuError.Unknown("No transcript fixture"))
 
     override suspend fun fetchProfiles(): List<GradeStudentProfile> = profileList
 

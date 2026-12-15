@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahu.ahutong.data.grade.GradeSource
+import com.ahu.ahutong.data.grade.PostgraduateTranscriptLanguage
 import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
@@ -151,6 +152,9 @@ class GradeViewModel @Inject constructor(
             }
         }.also { rankRequestJob = it }
     }
+
+    suspend fun fetchPostgraduateTranscript(language: PostgraduateTranscriptLanguage) =
+        grades.fetchPostgraduateTranscript(language)
 
     fun getGarde(isRefresh: Boolean = false) = viewModelScope.launch {
         loadGrade(isRefresh = isRefresh, preserveSelectedTerm = true)

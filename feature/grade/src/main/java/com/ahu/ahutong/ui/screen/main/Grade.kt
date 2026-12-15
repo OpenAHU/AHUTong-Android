@@ -353,6 +353,9 @@ fun Grade(
             onSubmit = {}
         ),
         trailingContent = {
+            if (isPostgraduate) {
+                PostgraduateTranscriptPrintButton(gradeViewModel::fetchPostgraduateTranscript)
+            }
             GradeTermMenuButton(
                 allTerms = allTerms,
                 selectedTermText = selectedTermText,

@@ -2,6 +2,7 @@ package com.ahu.ahutong.data.crawler.gmis
 
 import com.ahu.ahutong.data.crawler.login.AcademicPortalHttp
 import com.ahu.ahutong.data.dao.AHUCache
+import com.ahu.ahutong.data.grade.PostgraduateTranscriptLanguage
 import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.model.Grade
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,27 @@ internal object PostgraduateGradeSource {
         ensureAccount(accountId)
         AHUCache.savePostgraduateGrade(accountId, grade)
         return grade
+    }
+
+    suspend fun fetchTranscript(accountId: String, language: PostgraduateTranscriptLanguage): ByteArray {
+        val page = GmisScheduleClient.studentPage(GmisStudentSession.open(accountId), "pygl/xscjcx")
+        val endpoint = when (language) {
+            PostgraduateTranscriptLanguage.CHINESE -> "dc_zwcjd"
+            PostgraduateTranscriptLanguage.BILINGUAL -> "dcword_zywcj"
+        }
+        val url = requireNotNull(page.resolve(endpoint))
+        ensureAccount(accountId)
+        val response = AcademicPortalHttp.readGmis(url.toString(), null, page.toString())
+        if (response.status in setOf(401, 403, 412) || response.url.toHttpUrlOrNull() != url) {
+            throw GmisSessionExpiredException()
+        }
+        if (response.status !in 200..299) {
+            throw GmisProtocolException("成绩单生成失败（HTTP ${response.status}）")
+        }
+        val filename = GmisResponseCodec.decodeTranscriptFilename(response.html)
+        val pdf = requireNotNull(page.resolve("../../Scripts/generic/docs/$filename"))
+        ensureAccount(accountId)
+        return AcademicPortalHttp.readGmisTranscriptPdf(pdf, page).also { ensureAccount(accountId) }
     }
 
     private fun ensureAccount(accountId: String) {

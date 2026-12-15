@@ -31,6 +31,9 @@ interface GradeSource : MockDataSignals {
     /** 拉取成绩；[isRefresh] 为真时强制绕过缓存。 */
     suspend fun fetchGrade(isRefresh: Boolean): AhuResult<Grade>
 
+    /** 请求教务签发的研究生成绩单 PDF。 */
+    suspend fun fetchPostgraduateTranscript(language: PostgraduateTranscriptLanguage): AhuResult<ByteArray>
+
     /** 拉取学生档案（多学号学生的每个专业一条）。 */
     suspend fun fetchProfiles(): List<GradeStudentProfile>
 
