@@ -6,7 +6,7 @@ import org.junit.Test
 
 class AcademicFeatureAccessTest {
     @Test fun graduateCannotOpenAnyUndergraduateAcademicRoute() {
-        for (route in listOf("grade", "exam", "exam_prediction", "evaluation", "free_classroom", "info")) {
+        for (route in listOf("exam", "exam_prediction", "evaluation", "free_classroom", "info")) {
             assertFalse(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.POSTGRADUATE, route))
             assertFalse(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.POSTGRADUATE, "$route?source=deeplink"))
             assertTrue(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.UNDERGRADUATE, route))
@@ -14,7 +14,7 @@ class AcademicFeatureAccessTest {
     }
 
     @Test fun sharedCampusServicesRemainAvailable() {
-        for (route in listOf("home", "schedule", "tools", "settings", "bathroom_deposit", "electricity_pay",
+        for (route in listOf("home", "schedule", "grade", "tools", "settings", "bathroom_deposit", "electricity_pay",
             "card_balance_deposit", "network_recharge", "lost_found", "phone_book", "weather",
             "school_calendar", "repository")) {
             assertTrue(route, AcademicFeatureAccess.allowsRoute(AcademicAccountType.POSTGRADUATE, route))
@@ -31,6 +31,7 @@ class AcademicFeatureAccessTest {
         val graduate = HomeWidgetRegistry.availableWidgets(undergraduateEnabled = false)
         assertTrue(graduate.none { it.route in AcademicFeatureAccess.postgraduateHiddenRoutes })
         assertTrue(graduate.any { it.route == "bathroom_deposit" })
+        assertTrue(graduate.any { it.route == "grade" })
         val undergraduate = HomeWidgetRegistry.availableWidgets(undergraduateEnabled = true)
         assertTrue(undergraduate.any { it.route == "grade" })
         assertTrue(undergraduate.any { it.route == "exam" })

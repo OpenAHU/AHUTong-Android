@@ -207,6 +207,15 @@ object AHUCache {
         postgraduateWeekRevision.value += 1
     }
 
+    fun getPostgraduateGrade(accountId: String): Grade? =
+        SecureBoxStore.get(userBoxName(accountId), "gmis.grade.v1")?.let { raw ->
+            runCatching { Gson().fromJson(raw, Grade::class.java) }.getOrNull()
+        }
+
+    fun savePostgraduateGrade(accountId: String, grade: Grade) {
+        SecureBoxStore.put(userBoxName(accountId), "gmis.grade.v1", Gson().toJson(grade))
+    }
+
     fun getGmisScheduleCache(accountId: String, part: String): String? = synchronized(gmisCacheLock) {
         if (getCurrentUser()?.xh != accountId) null else userGetString("gmis.schedule.v1.$part")
     }

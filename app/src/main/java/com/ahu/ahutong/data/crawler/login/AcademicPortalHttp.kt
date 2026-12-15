@@ -35,7 +35,8 @@ internal object AcademicPortalHttp {
         require(path in setOf(
             "/gmis5/student/pygl/xskbcx",
             "/gmis5/student/default/bindterm",
-            "/gmis5/student/pygl/py_kbcx_ew"
+            "/gmis5/student/pygl/py_kbcx_ew",
+            "/gmis5/student/pygl/xscjcx_list"
         ))
         if (fields != null) {
             require(path == "/gmis5/student/pygl/py_kbcx_ew" &&

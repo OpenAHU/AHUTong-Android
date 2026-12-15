@@ -87,14 +87,16 @@ internal class GmisScheduleClient(
     }
 
     companion object {
-        internal fun timetablePage(sessionUrl: String): HttpUrl {
+        internal fun timetablePage(sessionUrl: String): HttpUrl = studentPage(sessionUrl, "pygl/xskbcx")
+
+        internal fun studentPage(sessionUrl: String, path: String): HttpUrl {
             val url = sessionUrl.toHttpUrlOrNull() ?: throw GmisProtocolException("研究生会话地址无效")
             val suffix = "/student/default/index"
             if (url.scheme != "https" || url.host != "gmis.ahu.edu.cn" ||
                 !url.encodedPath.startsWith("/gmis5/") || !url.encodedPath.endsWith(suffix)
             ) throw GmisProtocolException("研究生会话未进入学生首页")
             return url.newBuilder()
-                .encodedPath(url.encodedPath.removeSuffix(suffix) + "/student/pygl/xskbcx")
+                .encodedPath(url.encodedPath.removeSuffix(suffix) + "/student/$path")
                 .query(null).fragment(null).build()
         }
     }

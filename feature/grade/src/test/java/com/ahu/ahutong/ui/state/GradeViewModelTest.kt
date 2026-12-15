@@ -4,9 +4,11 @@ import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.core.common.toUserMessage
+import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
 import com.ahu.ahutong.data.model.GradeStudentProfile
+import com.ahu.ahutong.data.model.User
 import com.ahu.ahutong.personalization.preset.AppliedPreset
 import com.ahu.ahutong.personalization.preset.PresetCandidate
 import com.ahu.ahutong.personalization.preset.PresetInteractionToken
@@ -79,6 +81,37 @@ class GradeViewModelTest {
         assertEquals(2, subject.grade?.termGradeList?.sumOf { it.gradeList.orEmpty().size })
         assertNull(subject.errorMessage)
         assertEquals(listOf(ContentStateBucket.READY), behavior.contentStates)
+    }
+
+    @Test
+    fun `postgraduate grades use ordinal terms and preserve selection on refresh`() = runTest(dispatcher) {
+        val payload = Grade().apply {
+            termGradeList = listOf("1", "3").map { ordinal ->
+                Grade.TermGradeListBean().apply {
+                    schoolYear = ""
+                    term = ordinal
+                    gradeList = emptyList()
+                }
+            }
+        }
+        val user = User("研究生", "E42").apply { academicAccountType = AcademicAccountType.POSTGRADUATE }
+        val source = FakeGradeSource(
+            gradeResult = AhuResult.Success(payload),
+            profileList = listOf(profileOf("undergraduate-only"))
+        )
+        val subject = viewModel(source = source, session = FakeGradeSession(user = user))
+
+        subject.loadOnEnter()
+        advanceUntilIdle()
+        assertEquals("", subject.schoolYear)
+        assertEquals("3", subject.schoolTerm)
+        assertTrue(subject.studentProfiles.isEmpty())
+
+        subject.selectTerm("", "1")
+        subject.refreshGrade()
+        advanceUntilIdle()
+        assertEquals("1", subject.schoolTerm)
+        assertTrue(source.savedRanks.isEmpty())
     }
 
     @Test

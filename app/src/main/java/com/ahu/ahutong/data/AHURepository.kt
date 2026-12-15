@@ -9,6 +9,9 @@ import android.util.Log
 import com.ahu.ahutong.data.base.BaseDataSource
 import com.ahu.ahutong.data.crawler.CrawlerDataSource
 import com.ahu.ahutong.data.crawler.GradeMapper
+import com.ahu.ahutong.data.crawler.gmis.GmisProtocolException
+import com.ahu.ahutong.data.crawler.gmis.GmisSessionExpiredException
+import com.ahu.ahutong.data.crawler.gmis.PostgraduateGradeSource
 import com.ahu.ahutong.data.crawler.SdkDataSource
 import com.ahu.ahutong.data.crawler.api.adwmh.AdwmhApi
 import com.ahu.ahutong.data.crawler.api.jwxt.JwxtApi
@@ -258,7 +261,21 @@ object AHURepository {
      */
     suspend fun getGrade(isRefresh: Boolean = false) = withContext(Dispatchers.IO) {
         if (!AHUCache.canUseUndergraduateAcademics()) {
-            return@withContext AhuResult.Failure(AhuError.Unknown("研究生账号不支持本科成绩查询"))
+            val accountId = AHUCache.getCurrentUser()?.xh
+                ?: return@withContext AhuResult.Failure(AhuError.Unauthorized("请先登录"))
+            return@withContext trackedCampusCall(StatusEndpoint.AHU_GMISJW, "gmisGrades") {
+                try {
+                    AhuResult.Success(PostgraduateGradeSource.fetch(accountId, isRefresh))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: GmisSessionExpiredException) {
+                    AhuResult.Failure(AhuError.Unauthorized(e.message.orEmpty()))
+                } catch (e: GmisProtocolException) {
+                    AhuResult.Failure(AhuError.ProtocolChanged(e.message.orEmpty()))
+                } catch (e: Exception) {
+                    AhuResult.Failure(e.toAhuError())
+                }
+            }
         }
         if (!isRefresh && !AHUCache.getMockData()) {
             // 优先从 per-profile 缓存重建合并成绩

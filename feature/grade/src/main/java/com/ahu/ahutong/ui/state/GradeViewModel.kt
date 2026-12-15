@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahu.ahutong.data.grade.GradeSource
+import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
 import com.ahu.ahutong.data.model.GradeStudentProfile
@@ -58,6 +59,10 @@ class GradeViewModel @Inject constructor(
     var termGradePointAverage by mutableStateOf("暂无")
     var grade by mutableStateOf<Grade?>(null)
 
+    val isPostgraduate: Boolean
+        get() = !grades.usesMockData() &&
+            session.currentUser()?.academicAccountType == AcademicAccountType.POSTGRADUATE
+
     /** 从登录身份算出的学年列表；未登录且没有假数据时抛错（与迁移前一致）。 */
     private val schoolYears: List<String> by lazy {
         session.currentUser()?.getSchoolYears()?.toList()
@@ -68,8 +73,8 @@ class GradeViewModel @Inject constructor(
             }
     }
 
-    var schoolYear by mutableStateOf(schoolYears.firstOrNull())
-    var schoolTerm by mutableStateOf(terms.keys.firstOrNull())
+    var schoolYear by mutableStateOf(if (isPostgraduate) null else schoolYears.firstOrNull())
+    var schoolTerm by mutableStateOf(if (isPostgraduate) null else terms.keys.firstOrNull())
     var errorMessage by mutableStateOf<String?>(null)
     var isLoading by mutableStateOf(false)
     var gpaRankInfo by mutableStateOf<GpaRankInfo?>(null)
@@ -102,6 +107,7 @@ class GradeViewModel @Inject constructor(
         rankRequestJob?.cancel()
         return viewModelScope.launch {
             cacheRestoreJob.join()
+            if (isPostgraduate) return@launch
             rankLoading = true
             rankEmptyMessage = null
             try {
@@ -154,16 +160,21 @@ class GradeViewModel @Inject constructor(
         cacheRestoreJob.join()
         if (isLoading) return
         val previousTerm = selectedTerm()
+        val owner = session.currentUser()?.xh
+        val postgraduate = isPostgraduate
         isLoading = true
         try {
             val result = grades.fetchGrade(isRefresh)
+            if (owner != session.currentUser()?.xh || postgraduate != isPostgraduate) return
             if (result.isSuccess) {
                 grade = result.valueOrNull()
-                // 加载由 CrawlerDataSource 写入的 per-profile 缓存
-                perProfileGrades = withContext(ioDispatcher) { grades.cachedPerProfileGrades() }
-                val profiles = resolveRankProfiles()
-                // per-profile 缓存为空（单学号学生首次加载）时直接使用合并后的 grade
-                if (perProfileGrades.isNotEmpty()) switchToSelectedProfile()
+                val profiles = if (postgraduate) emptyList() else {
+                    // 加载由 CrawlerDataSource 写入的 per-profile 缓存
+                    perProfileGrades = withContext(ioDispatcher) { grades.cachedPerProfileGrades() }
+                    resolveRankProfiles().also {
+                        if (perProfileGrades.isNotEmpty()) switchToSelectedProfile()
+                    }
+                }
                 selectTermAfterLoad(previousTerm, preserveSelectedTerm)
                 refreshTermAndYearGPA()
                 errorMessage = null
@@ -283,7 +294,11 @@ class GradeViewModel @Inject constructor(
         val decoded = runCatching { Gson().fromJson(applied.localPayloadJson, GradePresetPayload::class.java) }.getOrNull()
             ?: return@launch
         if (decoded.profileIndex !in studentProfiles.indices && studentProfiles.isNotEmpty()) return@launch
-        if (decoded.schoolYear !in schoolYears || decoded.term !in terms.keys) return@launch
+        if (isPostgraduate) {
+            if (grade?.termGradeList.orEmpty().none { it.schoolYear == decoded.schoolYear && it.term == decoded.term }) {
+                return@launch
+            }
+        } else if (decoded.schoolYear !in schoolYears || decoded.term !in terms.keys) return@launch
         if (studentProfiles.isNotEmpty()) {
             updateSelectedProfile(decoded.profileIndex)
         } else {
@@ -306,7 +321,9 @@ class GradeViewModel @Inject constructor(
         val profileIndex = selectedProfileIndex.coerceAtLeast(0)
         val payload = GradePresetPayload(profileIndex, year, term)
         val coarse = GradeCoarsePreset(
-            termCategory = if (year == schoolYears.firstOrNull()) "CURRENT" else "HISTORICAL",
+            termCategory = if (isPostgraduate) {
+                if (term == latestPostgraduateTerm()) "CURRENT" else "HISTORICAL"
+            } else if (year == schoolYears.firstOrNull()) "CURRENT" else "HISTORICAL",
             profileCategory = if (profileIndex == 0) "PRIMARY" else "OTHER_LOCAL_PROFILE"
         )
         presets.recordNaturalSubmission(
@@ -368,6 +385,14 @@ class GradeViewModel @Inject constructor(
 
         cacheRestoreJob = viewModelScope.launch {
             val owner = session.currentUser()?.xh to session.isLoggedIn()
+            if (isPostgraduate) {
+                val accountId = owner.first ?: return@launch
+                val cached = withContext(ioDispatcher) { grades.cachedPostgraduateGrade(accountId) }
+                if (owner != (session.currentUser()?.xh to session.isLoggedIn()) || !isPostgraduate) return@launch
+                grade = cached
+                selectTermAfterLoad(previousTerm = null, preserveSelectedTerm = false)
+                return@launch
+            }
             val (cachedProfiles, cachedGrades, cachedRank) = withContext(ioDispatcher) {
                 val profiles = if (grades.usesMockData()) emptyList() else grades.cachedProfiles()
                 Triple(profiles, grades.cachedPerProfileGrades(), profiles.firstOrNull()?.let { grades.cachedGpaRank(it.id) })
@@ -401,10 +426,21 @@ class GradeViewModel @Inject constructor(
         return GradeTermKey(year, term)
     }
 
+    private fun latestPostgraduateTerm(): String? =
+        grade?.termGradeList.orEmpty().maxOfOrNull { it.term.toIntOrNull() ?: 0 }?.takeIf { it > 0 }?.toString()
+
     private fun selectTermAfterLoad(
         previousTerm: GradeTermKey?,
         preserveSelectedTerm: Boolean
     ) {
+        if (isPostgraduate) {
+            val previous = previousTerm?.schoolTerm?.takeIf { term ->
+                preserveSelectedTerm && grade?.termGradeList.orEmpty().any { it.term == term }
+            }
+            schoolTerm = previous ?: latestPostgraduateTerm()
+            schoolYear = schoolTerm?.let { "" }
+            return
+        }
         val calendarCurrent = GradeTermSelectionPolicy.currentForDate(DebugClock.nowLocalDate())
         val cachedCurrent = weekConfig.cachedSemesterKey()?.let {
             GradeTermKey(it.schoolYear, it.schoolTerm)
