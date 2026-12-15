@@ -68,13 +68,11 @@ class GetGradesCapability(
                     return message("没有找到「$keyword」的成绩，打开成绩页看看有哪些学期")
                 }
                 if (selected == null) {
+                    val average = grade.totalGradePointAverage?.takeIf { it.isNotBlank() }
                     val lines = terms.map { term ->
                         buildString {
-                            append(term.schoolYear.orEmpty())
-                            append(" 第")
-                            append(term.term.orEmpty())
-                            append("学期 · 绩点 ")
-                            append(term.termGradePointAverage.orEmpty().ifBlank { "-" })
+                            append(termLabel(term))
+                            term.termGradePointAverage?.takeIf { it.isNotBlank() }?.let { append(" · 绩点 $it") }
                             append(" · ")
                             append(term.termTotalCredit.orEmpty().ifBlank { "0" })
                             append(" 学分")
@@ -82,23 +80,23 @@ class GetGradesCapability(
                     }
                     AssistantOutcome.Success(
                         AssistantAnswer(
-                            summary = prefix + "共 ${terms.size} 个学期，平均绩点 " +
-                                grade.totalGradePointAverage.orEmpty().ifBlank { "-" },
+                            summary = prefix + "共 ${terms.size} 个学期" +
+                                (average?.let { "，平均绩点 $it" } ?: ""),
                             lines = lines,
                             route = spec.openRoute,
                             card = AssistantCard(
                                 kind = "grades",
-                                headline = grade.totalGradePointAverage.orEmpty().ifBlank { "-" },
-                                headlineSuffix = "平均绩点",
+                                headline = average ?: terms.size.toString(),
+                                headlineSuffix = if (average == null) "个学期" else "平均绩点",
                                 stats = listOf(
                                     AssistantCardStat("学期数", terms.size.toString()),
                                     AssistantCardStat("总学分", grade.totalCredit.orEmpty().ifBlank { "-" }),
                                 ),
                                 items = terms.map { term ->
                                     AssistantCardItem(
-                                        title = "${term.schoolYear.orEmpty()} 第${term.term.orEmpty()}学期",
+                                        title = termLabel(term),
                                         subtitle = "${term.termTotalCredit.orEmpty().ifBlank { "0" }} 学分",
-                                        value = "绩点 ${term.termGradePointAverage.orEmpty().ifBlank { "-" }}",
+                                        value = term.termGradePointAverage?.takeIf { it.isNotBlank() }?.let { "绩点 $it" },
                                     )
                                 },
                             ),
@@ -107,6 +105,7 @@ class GetGradesCapability(
                         )
                     )
                 } else {
+                    val average = selected.termGradePointAverage?.takeIf { it.isNotBlank() }
                     val courses = selected.gradeList.orEmpty()
                     val credits = courses.mapNotNull { it.credit?.toDoubleOrNull() }.sum()
                     val lines = courses.take(MAX_COURSES).map { course ->
@@ -126,16 +125,15 @@ class GetGradesCapability(
                     val more = (courses.size - lines.size).takeIf { it > 0 }?.let { "…还有 $it 门" }
                     AssistantOutcome.Success(
                         AssistantAnswer(
-                            summary = prefix + "${selected.schoolYear.orEmpty()} 第${selected.term.orEmpty()}学期 " +
-                                "${courses.size} 门课程，绩点 " +
-                                selected.termGradePointAverage.orEmpty().ifBlank { "-" },
+                            summary = prefix + "${termLabel(selected)} ${courses.size} 门课程" +
+                                (average?.let { "，绩点 $it" } ?: ""),
                             lines = lines + listOfNotNull(more),
                             route = spec.openRoute,
                             card = AssistantCard(
                                 kind = "grades",
-                                headline = selected.termGradePointAverage.orEmpty().ifBlank { "-" },
-                                headlineSuffix = "绩点",
-                                subtitle = "${selected.schoolYear.orEmpty()} 第${selected.term.orEmpty()}学期",
+                                headline = average ?: courses.size.toString(),
+                                headlineSuffix = if (average == null) "门课程" else "绩点",
+                                subtitle = termLabel(selected),
                                 stats = listOf(
                                     AssistantCardStat("课程数", courses.size.toString()),
                                     AssistantCardStat("学分", formatCredit(credits)),
@@ -162,8 +160,15 @@ class GetGradesCapability(
     private fun message(text: String): AssistantOutcome.Success =
         AssistantOutcome.Success(AssistantAnswer(summary = text, route = spec.openRoute))
 
+    private fun termLabel(term: Grade.TermGradeListBean): String =
+        listOf(term.schoolYear.orEmpty(), "第${term.term.orEmpty()}学期").filter(String::isNotBlank).joinToString(" ")
+
     private fun matchesTerm(schoolYear: String, term: String, keyword: String): Boolean {
         val normalized = keyword.replace(" ", "")
+        if (schoolYear.isBlank()) {
+            return normalized in setOf(term, "第${term}学期") ||
+                (term == "1" && normalized == "第一学期") || (term == "2" && normalized == "第二学期")
+        }
         val upper = normalized.contains("上") || normalized.contains("第一")
         val lower = normalized.contains("下") || normalized.contains("第二")
         val yearMatches = schoolYear.isNotBlank() && normalized.contains(schoolYear)

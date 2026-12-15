@@ -73,6 +73,7 @@ fun Grade(
     val grade = gradeViewModel.grade
     val gpaRankInfo = gradeViewModel.gpaRankInfo
     val errorMessage = gradeViewModel.errorMessage
+    val isPostgraduate = gradeViewModel.isPostgraduate
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val mockRefreshRevision by gradeViewModel.mockRefreshRevisions.collectAsState(0L)
@@ -98,9 +99,11 @@ fun Grade(
     }
 
     LaunchedEffect(errorMessage) {
-        errorMessage?.let {
-            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-            gradeViewModel.errorMessage = null
+        if (!isPostgraduate || grade != null) {
+            errorMessage?.let {
+                Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                gradeViewModel.errorMessage = null
+            }
         }
     }
 
@@ -150,7 +153,7 @@ fun Grade(
         .orEmpty()
     val selectedTermText = gradeViewModel.schoolYear?.let { schoolYear ->
         gradeViewModel.schoolTerm?.let { schoolTerm ->
-            "$schoolYear 第${schoolTerm}学期"
+            gradeTermLabel(schoolYear, schoolTerm)
         }
     } ?: "选择学期"
 
@@ -198,7 +201,17 @@ fun Grade(
                 }
             }
 
-            if (!searchExpanded) {
+            if (!searchExpanded && isPostgraduate && gradeData != null) {
+                AppSectionCard(
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("本学期课程学分 ${gradeData.termTotalCredit}")
+                    grade?.totalCredit?.let { Text("全部课程学分 $it") }
+                }
+            }
+
+            if (!searchExpanded && !isPostgraduate) {
                 val summary: @Composable ColumnScope.() -> Unit = {
                     val loadingRank = gradeViewModel.rankLoading ||
                         (gradeViewModel.isLoading && gpaRankInfo == null)
@@ -249,6 +262,11 @@ fun Grade(
 
     }
 
+    val refreshGrades = {
+        gradeViewModel.onManualRefresh()
+        gradeViewModel.refreshGrade()
+    }
+
     val pageContent: LazyListScope.() -> Unit = {
         if (!searchExpanded) {
             item(key = "header") {
@@ -263,7 +281,7 @@ fun Grade(
             searchResultsByTerm.forEachIndexed { termIndex, (term, matches) ->
                 item(key = "search-term-$termIndex") {
                     Text(
-                        text = "${term.schoolYear} 第${term.term}学期",
+                        text = gradeTermLabel(term.schoolYear, term.term),
                         modifier = Modifier.padding(
                             start = 16.dp,
                             end = 16.dp,
@@ -275,7 +293,11 @@ fun Grade(
                 }
                 itemsIndexed(matches, key = { index, _ -> "search-grade-$termIndex-$index" }) { _, item ->
                     Box(Modifier.padding(horizontal = 16.dp)) {
-                        GradeCard(item = item, onNavigateToEvaluation = onNavigateToEvaluation)
+                        GradeCard(
+                            item = item,
+                            isPostgraduate = isPostgraduate,
+                            onNavigateToEvaluation = onNavigateToEvaluation
+                        )
                     }
                 }
             }
@@ -283,10 +305,22 @@ fun Grade(
             item(key = "loading") {
                 AppStateCard.Loading(modifier = Modifier.padding(horizontal = 16.dp))
             }
+        } else if (!searchExpanded && isPostgraduate && grade == null && errorMessage != null) {
+            item(key = "error") {
+                AppStateCard.Error(
+                    message = errorMessage,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onRetry = refreshGrades
+                )
+            }
         } else if (!searchExpanded && gradeData != null && gradeData.gradeList.isNotEmpty()) {
             itemsIndexed(gradeData.gradeList, key = { index, _ -> "grade-$selectedTermText-$index" }) { _, item ->
                 Box(Modifier.padding(horizontal = 16.dp)) {
-                    GradeCard(item = item, onNavigateToEvaluation = onNavigateToEvaluation)
+                    GradeCard(
+                        item = item,
+                        isPostgraduate = isPostgraduate,
+                        onNavigateToEvaluation = onNavigateToEvaluation
+                    )
                 }
             }
         } else if (!searchExpanded) {
@@ -294,16 +328,14 @@ fun Grade(
                 val profile = gradeViewModel.studentProfiles.getOrNull(gradeViewModel.selectedProfileIndex)
                 val message = if (gradeViewModel.studentProfiles.size > 1 && profile != null) {
                     "「${profile.displayName}」暂无成绩"
+                } else if (isPostgraduate && allTerms.isEmpty()) {
+                    "暂无课程成绩"
                 } else "该学期目前没有任何成绩"
                 AppStateCard.Empty(message = message, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
     }
 
-    val refreshGrades = {
-        gradeViewModel.onManualRefresh()
-        gradeViewModel.refreshGrade()
-    }
     AppPageScaffold(
         title = stringResource(id = R.string.grade),
         onBack = onBack,
@@ -369,7 +401,7 @@ private fun GradeTermMenuButton(
         ) {
             allTerms.forEach { term ->
                 DropdownMenuItem(
-                    text = { Text("${term.schoolYear} 第${term.term}学期") },
+                    text = { Text(gradeTermLabel(term.schoolYear, term.term)) },
                     onClick = { onSelect(term.schoolYear, term.term) }
                 )
             }
@@ -380,10 +412,12 @@ private fun GradeTermMenuButton(
 @Composable
 private fun GradeCard(
     item: Grade.TermGradeListBean.GradeListBean,
+    isPostgraduate: Boolean,
     onNavigateToEvaluation: () -> Unit
 ) {
-    val needsEvaluation = GradeEvaluationGate.isRequiredPayload(item.grade) ||
-        GradeEvaluationGate.isRequiredPayload(item.gradeDetail)
+    val needsEvaluation = !isPostgraduate && (GradeEvaluationGate.isRequiredPayload(item.grade) ||
+        GradeEvaluationGate.isRequiredPayload(item.gradeDetail))
+    val gradePointText = if (isPostgraduate) "" else "    绩点: ${item.gradePoint}"
     val gradeText = item.grade.stripHtml()
     val gradeDetail = item.gradeDetail.stripHtml()
 
@@ -426,14 +460,15 @@ private fun GradeCard(
             )
         } else {
             Text(
-                text = "成绩: $gradeText    绩点: ${item.gradePoint}    学分: ${item.credit}",
+                text = "成绩: $gradeText$gradePointText    学分: ${item.credit}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge
             )
         }
 
         Text(
-            text = "${item.courseNature ?: ""} (${item.courseNum ?: ""})",
+            text = if (isPostgraduate) item.courseNature.orEmpty()
+            else "${item.courseNature.orEmpty()} (${item.courseNum.orEmpty()})",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium
         )
@@ -448,6 +483,9 @@ private fun GradeCard(
         }
     }
 }
+
+private fun gradeTermLabel(schoolYear: String, term: String): String =
+    listOf(schoolYear, "第${term}学期").filter(String::isNotBlank).joinToString(" ")
 
 private fun String?.stripHtml(): String {
     return orEmpty()

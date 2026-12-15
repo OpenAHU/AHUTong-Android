@@ -17,6 +17,8 @@ import com.ahu.ahutong.data.model.GradeStudentProfile
  */
 interface GradeSource : MockDataSignals {
 
+    fun cachedPostgraduateGrade(accountId: String): Grade? = null
+
     /** 缓存里的学生档案。 */
     fun cachedProfiles(): List<GradeStudentProfile>
 

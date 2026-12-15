@@ -25,6 +25,9 @@ class RepositoryGradeSource @Inject constructor() : GradeSource {
 
     override fun mockRefreshRevisions(): Flow<Long> = MockScenarioController.refreshRevisions()
 
+    override fun cachedPostgraduateGrade(accountId: String): Grade? =
+        AHUCache.getPostgraduateGrade(accountId)
+
     override fun cachedProfiles(): List<GradeStudentProfile> = AHUCache.getGradeStudentProfiles()
 
     override fun cachedPerProfileGrades(): Map<String, Grade?> = AHUCache.getPerProfileGrades()
