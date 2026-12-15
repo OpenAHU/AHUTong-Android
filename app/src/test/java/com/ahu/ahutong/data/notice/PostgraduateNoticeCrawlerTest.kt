@@ -8,8 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PostgraduateNoticeCrawlerTest {
-    private fun article(id: Int, date: String, title: String = "公告$id"): String =
-        """<li class="list_item i$id"><span class="Article_Title"><a href="/2026/0925/c9577a$id/page.htm" title="$title">$title</a></span><span class="Article_PublishDate">$date</span></li>"""
+    private fun article(
+        id: Int,
+        date: String,
+        title: String = "公告$id",
+        href: String = "/2026/0925/c9577a$id/page.htm"
+    ): String =
+        """<li class="list_item i$id"><span class="Article_Title"><a href="$href" title="$title">$title</a></span><span class="Article_PublishDate">$date</span></li>"""
 
     private fun page(vararg articles: String, next: String? = null): String =
         """<html><ul class="wp_article_list">${articles.joinToString("")}</ul><a class="next" href="${next ?: "javascript:void(0);"}">下一页</a></html>"""
@@ -24,6 +29,29 @@ class PostgraduateNoticeCrawlerTest {
         assertEquals("https://graschool.ahu.edu.cn/9577/list2.htm", parsed.nextPageUrl)
         assertTrue(CampusNoticeUrlPolicy.isTrustedArticle("postgraduate", parsed.notices.single().originalUrl))
         assertFalse(CampusNoticeUrlPolicy.isTrustedArticle("postgraduate", "https://evil.example/2026/0925/c9577a400137/page.htm"))
+    }
+
+    @Test fun `university reposts and graduate articles coexist without accepting third-party URLs`() {
+        val repost = "https://www.ahu.edu.cn/2026/1009/c15046a402370/page.htm"
+        val outside = "https://evil.example/2026/1009/c15046a402370/page.htm"
+        val parsed = PostgraduateNoticeParser.parse(
+            page(
+                article(408729, "2026-12-14"),
+                article(402370, "2026-10-10", href = repost),
+                article(1, "2026-10-09", href = outside),
+                article(400137, "2026-09-10"),
+                next = "/9577/list2.htm"
+            ),
+            PostgraduateNoticeParser.FIRST_PAGE
+        )
+
+        assertEquals(listOf("c9577a408729", "c15046a402370", "c9577a400137"), parsed.notices.map { it.articleId })
+        assertEquals(repost, parsed.notices[1].originalUrl)
+        assertTrue(CampusNoticeUrlPolicy.isTrustedArticle("postgraduate", repost))
+        assertFalse(CampusNoticeUrlPolicy.isTrustedArticle("postgraduate", "$repost?target=external"))
+        assertFalse(CampusNoticeUrlPolicy.isTrustedArticle("postgraduate", outside))
+        assertFalse(PostgraduateNoticeParser.isTrustedListUrl(repost))
+        assertEquals("https://graschool.ahu.edu.cn/9577/list2.htm", parsed.nextPageUrl)
     }
 
     @Test fun `mobile article and pagination URLs stay inside the same official column`() {
