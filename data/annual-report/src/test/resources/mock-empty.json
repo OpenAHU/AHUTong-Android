@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "year": 2026,
+  "timezone": "Asia/Shanghai",
+  "scenes": ["cover", "finale"],
+  "coverage": {
+    "dataStartAt": null,
+    "card": { "available": false, "from": null, "to": null, "recordCount": 0 },
+    "attendance": { "available": false, "from": null, "to": null, "recordCount": 0 },
+    "exam": { "available": false, "semesterCount": 0, "from": null, "to": null },
+    "timetable": { "available": false, "semesters": [], "from": null, "to": null }
+  },
+  "missingSources": [
+    { "id": "card", "label": "校园卡", "action": "去绑定" },
+    { "id": "attendance", "label": "考勤", "action": "去授权" },
+    { "id": "exam", "label": "教务", "action": "去绑定" },
+    { "id": "timetable", "label": "课表", "action": "去刷新" }
+  ],
+  "persona": null,
+  "bill": null,
+  "meals": null,
+  "breakfast": null,
+  "extremes": null,
+  "window": null,
+  "exam": null,
+  "attendance": null,
+  "punch": null,
+  "timetable": null
+}

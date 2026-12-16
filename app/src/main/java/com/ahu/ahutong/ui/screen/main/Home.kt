@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,6 +102,7 @@ import com.ahu.ahutong.ui.screen.main.home.AtAGlance
 import com.ahu.ahutong.ui.screen.main.home.BirthdayMode
 import com.ahu.ahutong.ui.screen.main.home.HomeExam
 import com.ahu.ahutong.ui.screen.main.home.HomeHeroViewModel
+import com.ahu.ahutong.ui.tour.HomeTourState
 import com.ahu.ahutong.ui.screen.main.home.HomeDateRow
 import com.ahu.ahutong.ui.screen.main.home.HomeWeatherWidget
 import com.ahu.ahutong.ui.screen.main.home.HomeWidgetDragOverlay
@@ -113,7 +115,13 @@ import com.ahu.ahutong.ui.screen.main.home.rememberHomeAcademicValue
 import com.ahu.ahutong.ui.screen.main.home.homeWidgetEditGesture
 import com.ahu.ahutong.ui.screen.main.home.CourseStrip
 import com.ahu.ahutong.ui.screen.main.home.HomeScanButton
+import com.ahu.ahutong.ui.screen.annualreport.AnnualReportEntryDialog
+import com.ahu.ahutong.data.annualreport.AnnualReportStats
+import com.ahu.ahutong.ui.screen.main.home.AnnualReportEntry
+import com.ahu.ahutong.ui.screen.main.home.HomeAnnualReportButton
 import com.ahu.ahutong.ui.screen.main.home.HomeAssistantButton
+import com.ahu.ahutong.core.common.FeatureControlHolder
+import com.ahu.ahutong.core.common.FeatureControlKeys
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import com.ahu.ahutong.assistant.AssistantAccessState
@@ -479,7 +487,15 @@ internal fun Home(
             exitHomeEditMode()
         }
     }
-    val showHeaderWeather = !isEditingHome && weatherHomeConfig.showOnHome
+    // 年度报告入口：云控键下发 true 才显示（没下发 = 隐藏），调试页可强制
+    val featureSwitches by FeatureControlHolder.switches.collectAsState()
+    val annualReportOn = AnnualReportEntry.debugForced ||
+        featureSwitches[FeatureControlKeys.ANNUAL_REPORT]?.enabled == true
+    val showAnnualReport = annualReportOn && !HomeTourState.running && !isEditingHome
+    // 进报告前先过一道说明弹窗（数据不出端、页面会出声）
+    var showAnnualNotice by rememberSaveable { mutableStateOf(false) }
+    // 入口开着时顶栏胶囊让给年报，首页天气暂时不显示
+    val showHeaderWeather = !isEditingHome && weatherHomeConfig.showOnHome && !showAnnualReport
     var headerContentHeight by remember(showHeaderWeather, isEditingHome, density) {
         // 天气与扫码钮现在同处日期行（同一控件行），不再多占一行
         mutableStateOf(if (isEditingHome) 48.dp else 60.dp)
@@ -558,20 +574,31 @@ internal fun Home(
             )
         }
         val trailingContent: @Composable RowScope.() -> Unit = {
-            if (BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG && !DebugBadgeState.hidden) {
                 DebugBuildBadge()
             }
-            if (showHeaderWeather) {
+            if (showHeaderWeather || showAnnualReport) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HomeWeatherWidget(
-                        onClick = { navController.navigate("weather") },
-                        config = weatherHomeConfig,
-                        mode = WeatherHomeMode.Compact,
-                        backdrop = headerControlsBackdrop
-                    )
+                    if (showAnnualReport) {
+                        HomeAnnualReportButton(
+                            onClick = {
+                                // 匿名计数：点入口记一次 open（不区分后面是否取消）
+                                AnnualReportStats.report(context, AnnualReportStats.EVENT_OPEN)
+                                showAnnualNotice = true
+                            },
+                            backdrop = headerControlsBackdrop
+                        )
+                    } else {
+                        HomeWeatherWidget(
+                            onClick = { navController.navigate("weather") },
+                            config = weatherHomeConfig,
+                            mode = WeatherHomeMode.Compact,
+                            backdrop = headerControlsBackdrop
+                        )
+                    }
                     if (assistantEnabled) assistantButton()
                     scanButton()
                 }
@@ -734,6 +761,16 @@ internal fun Home(
             )
         }
 
+        if (showAnnualNotice) {
+            AnnualReportEntryDialog(
+                onConfirm = {
+                    showAnnualNotice = false
+                    navController.navigate("annual_report")
+                },
+                onDismiss = { showAnnualNotice = false }
+            )
+        }
+
         activeDrag?.let { drag ->
             HomeWidgetRegistry.widgetById[drag.widgetId]?.let { spec ->
                 HomeWidgetDragOverlay(
@@ -747,6 +784,11 @@ internal fun Home(
         }
         }
     }
+}
+
+/** 调试页可暂时隐藏标题栏的 DEBUG 徽标；只存在于内存，重启恢复。 */
+internal object DebugBadgeState {
+    var hidden by mutableStateOf(false)
 }
 
 @Composable

@@ -99,6 +99,19 @@ class CardAnalyticsTest {
         assertEquals("2026-09-02", trend[1].date)
     }
 
+    @Test
+    fun `merchant display name maps the zone and drops the payment suffix`() {
+        assertEquals("榴园食堂一楼", merchantDisplayName("北二区食堂一楼-扫码支付"))
+        assertEquals("榴园食堂一楼", merchantDisplayName(" 北二区食堂一楼-扫码支付 "))
+        assertEquals("桔园食堂二楼", merchantDisplayName("北一区食堂二楼"))
+        assertEquals("教育超市", merchantDisplayName("教育超市-扫码支付"))
+        assertEquals("教育超市", merchantDisplayName("教育超市"))
+        // 去完为空就退回原文；空白给 null
+        assertEquals("扫码支付", merchantDisplayName("扫码支付"))
+        assertEquals(null, merchantDisplayName("  "))
+        assertEquals(null, merchantDisplayName(null))
+    }
+
     private fun expense(time: String, id: String) = TurnoverRecord(
         orderId = id,
         tranamt = 100,

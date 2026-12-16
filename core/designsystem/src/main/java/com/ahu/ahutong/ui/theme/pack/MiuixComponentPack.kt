@@ -192,6 +192,17 @@ object MiuixComponentPack : AppComponentPack() {
     }
 
     @Composable
+    override fun HeaderPillButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        backdrop: com.kyant.backdrop.Backdrop?,
+        tint: Color?,
+        content: @Composable RowScope.() -> Unit
+    ) {
+        com.ahu.ahutong.ui.components.MiuixHeaderPillButtonImpl(onClick, modifier, tint, content)
+    }
+
+    @Composable
     override fun PageHeader(
         title: String,
         modifier: Modifier,

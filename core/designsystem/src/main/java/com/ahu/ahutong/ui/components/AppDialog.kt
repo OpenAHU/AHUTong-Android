@@ -76,6 +76,7 @@ fun AppDialog(
     titleStyle: TextStyle = MaterialTheme.typography.headlineMedium,
     titleFontWeight: FontWeight? = FontWeight.SemiBold,
     titleMaxLines: Int = Int.MAX_VALUE,
+    titleTextAlign: TextAlign? = null,
     contentScrollable: Boolean = false,
     contentSpacing: Dp = 14.dp,
     properties: DialogProperties = DialogProperties(),
@@ -94,8 +95,10 @@ fun AppDialog(
                 properties = properties,
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(title, style = nativeTitleStyle, fontWeight = titleFontWeight,
-                            maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
+                        Text(title, modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
+                            style = nativeTitleStyle, fontWeight = titleFontWeight,
+                            maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis,
+                            textAlign = titleTextAlign)
                         headerContent?.invoke(this)
                     }
                 },
@@ -142,7 +145,7 @@ fun AppDialog(
                             fontWeight = titleFontWeight,
                             maxLines = titleMaxLines,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
+                            textAlign = titleTextAlign ?: TextAlign.Center,
                             color = MiuixTheme.colorScheme.onSurface
                         )
                         subtitle?.let {
@@ -178,7 +181,7 @@ fun AppDialog(
             }
         }
         DialogStyle.Radiant -> RadiantDialog(
-            title, onDismiss, modifier, subtitle, titleStyle, titleFontWeight, titleMaxLines,
+            title, onDismiss, modifier, subtitle, titleStyle, titleFontWeight, titleMaxLines, titleTextAlign,
             contentScrollable, contentSpacing, properties, actions, headerContent, content
         )
     }
@@ -258,6 +261,7 @@ private fun RadiantDialog(
     titleStyle: TextStyle,
     titleFontWeight: FontWeight?,
     titleMaxLines: Int,
+    titleTextAlign: TextAlign?,
     contentScrollable: Boolean,
     contentSpacing: Dp,
     properties: DialogProperties,
@@ -289,10 +293,12 @@ private fun RadiantDialog(
                 ) {
                     Text(
                         text = title,
+                        modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
                         style = titleStyle,
                         fontWeight = titleFontWeight,
                         maxLines = titleMaxLines,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = titleTextAlign
                     )
                     if (subtitle != null) {
                         Text(

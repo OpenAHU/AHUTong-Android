@@ -202,6 +202,7 @@ dependencies {
     implementation(project(":data:recharge"))
     implementation(project(":data:update"))
     implementation(project(":data:announcement"))
+    implementation(project(":data:annual-report"))
     implementation(project(":background"))
     implementation(project(":data:repository-index"))
     implementation(project(":feature:repository-index"))
@@ -249,6 +250,7 @@ dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlin.reflect)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.webkit)
     // 插件相机能力：CameraX 只进宿主（插件经父 ClassLoader 共享），OpenCV 留在插件包
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)

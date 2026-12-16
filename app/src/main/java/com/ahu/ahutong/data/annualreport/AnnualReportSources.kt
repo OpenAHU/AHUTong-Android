@@ -1,0 +1,131 @@
+package com.ahu.ahutong.data.annualreport
+
+import com.ahu.ahutong.data.attendance.AttendanceRecord
+import com.ahu.ahutong.data.attendance.AttendanceStatus
+import com.ahu.ahutong.data.crawler.model.ycard.TurnoverRecord
+import com.ahu.ahutong.data.model.Exam
+import com.ahu.ahutong.data.model.ExamTimeRange
+import com.ahu.ahutong.data.recharge.analytics.isCanteenExpense
+import com.ahu.ahutong.data.recharge.analytics.merchantDisplayName
+import com.ahu.ahutong.data.schedule.ScheduleSemester
+import com.ahu.ahutong.data.crawler.model.jwxt.Activity as JwxtActivity
+import com.ahu.ahutong.data.annualreport.AttendanceRecord as AnnualAttendanceRecord
+import com.ahu.ahutong.data.annualreport.AttendanceStatus as AnnualAttendanceStatus
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * 把各数据源翻译成聚合输入。解析规则集中在这里，聚合模块因此不认识爬虫类型。
+ * 流水与考勤的时间都是北京时间的明文字符串，只能按固定格式解析，不能按 ISO 解析。
+ */
+object AnnualReportSources {
+
+    private val dateTimes = listOf(
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    )
+
+    fun parseDateTime(text: String?): LocalDateTime? {
+        val value = text?.trim().orEmpty()
+        for (format in dateTimes) {
+            try {
+                return LocalDateTime.parse(value, format)
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    /** 上课日期 + 上课钟点（HH:mm 或 HH:mm:ss）；任一段缺失则为 null。 */
+    fun parseClassStart(classDate: String?, startTime: String?): LocalDateTime? {
+        val date = classDate?.trim()?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val parts = startTime?.trim()?.split(':')?.mapNotNull(String::toIntOrNull) ?: return null
+        if (parts.isEmpty() || parts.size > 3) return null
+        val time = runCatching { LocalTime.of(parts[0], parts.getOrElse(1) { 0 }, parts.getOrElse(2) { 0 }) }.getOrNull()
+            ?: return null
+        return date.atTime(time)
+    }
+
+    fun card(record: TurnoverRecord): CardRecord? {
+        val time = parseDateTime(record.effectdateStr) ?: parseDateTime(record.jndatetimeStr) ?: return null
+        // 食堂名用学生叫法并去掉支付后缀（「北二区食堂一楼-扫码支付」→「榴园食堂一楼」），和干饭热力页同一套映射
+        val canteen = merchantDisplayName(record.toMerchant).orEmpty()
+        val place = merchantDisplayName(record.resume)
+        // 只有食堂、餐厅的消费算吃饭；洗澡、超市、缴费算其它支出；充值退款算收入。
+        val kind = when {
+            record.isCanteenExpense() -> CardKind.MEAL
+            record.isExpense -> CardKind.OTHER_EXPENSE
+            else -> CardKind.INCOME
+        }
+        return CardRecord(
+            time = time,
+            amountFen = record.tranamt,
+            kind = kind,
+            balanceAfterFen = record.cardBalance.takeIf { it > 0 },
+            terminal = record.locationName?.trim().orEmpty(),
+            canteen = canteen,
+            location = place ?: canteen,
+            name = canteen.ifEmpty { place.orEmpty() }
+        )
+    }
+
+    /** 学籍页的日期是 yyyy-MM-dd；带时间的也只取日期部分。 */
+    fun date(text: String?): LocalDate? =
+        text?.trim()?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    fun semesterStart(semester: ScheduleSemester): LocalDate? =
+        semester.startDate?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+
+    /** 开学日期落在统计年内的学期才算这一年（春季在年初、秋季在九月）。 */
+    fun isInYear(semester: ScheduleSemester, year: Int): Boolean = semesterStart(semester)?.year == year
+
+    fun timetable(semester: ScheduleSemester, activities: List<JwxtActivity>): TimetableSemester? {
+        val start = semesterStart(semester) ?: return null
+        return TimetableSemester(
+            id = semester.name,
+            week1Monday = start,
+            activities = activities.map { activity ->
+                TimetableActivity(
+                    courseName = activity.courseName.trim(),
+                    weekday = activity.weekday,
+                    startTime = clockText(activity.startTime),
+                    startUnit = activity.startUnit,
+                    endUnit = activity.endUnit,
+                    weekIndexes = activity.weekIndexes,
+                    building = listOf(activity.campus, activity.building)
+                        .map(String::trim)
+                        .filter(String::isNotEmpty)
+                        .joinToString(" ")
+                )
+            }
+        )
+    }
+
+    fun exam(exam: Exam): ExamRecord {
+        val range = ExamTimeRange.parse(exam.time)
+        return ExamRecord(
+            courseName = exam.course.orEmpty().trim(),
+            start = range?.start,
+            end = range?.end,
+            location = exam.location.orEmpty().trim(),
+            seatNum = exam.seatNum
+        )
+    }
+
+    fun attendance(record: AttendanceRecord) = AnnualAttendanceRecord(
+        status = AnnualAttendanceStatus.valueOf(record.status.name),
+        courseName = record.courseName.trim(),
+        punchTime = parseDateTime(record.punchTime),
+        classStart = parseClassStart(record.classDate, record.startTime),
+        building = record.building.trim()
+    )
+
+    /** 教务给的钟点统一成 HH:mm，便于和「08:00」比较。 */
+    private fun clockText(value: String): String {
+        val parts = value.trim().split(':').mapNotNull(String::toIntOrNull)
+        if (parts.isEmpty()) return value.trim()
+        return parts[0].toString().padStart(2, '0') + ":" + parts.getOrElse(1) { 0 }.toString().padStart(2, '0')
+    }
+}

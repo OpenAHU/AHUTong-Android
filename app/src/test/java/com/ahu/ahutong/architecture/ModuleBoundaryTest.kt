@@ -155,6 +155,7 @@ class ModuleBoundaryTest {
             "data/recharge",
             "data/update",
             "data/announcement",
+            "data/annual-report",
             "background",
             "feature/repository-index",
             "feature/settings",

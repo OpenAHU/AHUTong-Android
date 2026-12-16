@@ -12,6 +12,8 @@ object FeatureControlKeys {
     const val CAMPUS_BILLING = "campus_billing"
     const val TEACHING_EVALUATION = "teaching_evaluation"
     const val AI_ASSISTANT = "ai_assistant"
+    /** 年度报告入口：上线前云端不下发这个键，入口隐藏；下发 true 才显示。 */
+    const val ANNUAL_REPORT = "annual_report"
 }
 
 data class FeatureControlDecision(

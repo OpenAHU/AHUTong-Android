@@ -45,6 +45,18 @@ fun displayMerchantText(raw: String?): String? {
     return text
 }
 
+private val PAYMENT_SUFFIX = Regex("\\s*[-—_]?扫码支付$")
+
+/**
+ * 年度报告用的商户展示名：认知版映射再去掉支付方式后缀
+ * （「北二区食堂一楼-扫码支付」→「榴园食堂一楼」）。去完只剩空白时退回原文，不留空名。
+ */
+fun merchantDisplayName(raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    return PAYMENT_SUFFIX.replace(displayMerchantText(text).orEmpty(), "").trim().ifEmpty { text }
+}
+
 /** 教务学期日历最小子集（第一期传空列表 → 「按学期」自动隐藏）。 */
 data class AcademicSemester(
     val id: Int? = null,
@@ -488,6 +500,10 @@ internal fun extractCanteenName(text: String): String? {
     }
     return Regex("([\\u4e00-\\u9fa5]{1,10}(?:食堂|餐厅))").find(text)?.groupValues?.getOrNull(1)
 }
+
+/** 这笔支出是不是在食堂吃饭：年度报告与账单分析共用同一判定。 */
+fun TurnoverRecord.isCanteenExpense(): Boolean =
+    isExpenseRecord() && (extractCanteenName(merchantText()) != null || extractCanteenName(searchText()) != null)
 
 internal fun normalizeMerchantName(raw: String): String {
     val canteen = extractCanteenName(raw)

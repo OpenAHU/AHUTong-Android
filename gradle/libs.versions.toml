@@ -53,6 +53,8 @@ androidx-arch-core-testing = { module = "androidx.arch.core:core-testing", versi
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+# 年度报告 WebView 壳：包内 H5 经安全来源加载（原本就作为 browser 的传递依赖在依赖图里）
+androidx-webkit = { module = "androidx.webkit:webkit", version = "1.14.0" }
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

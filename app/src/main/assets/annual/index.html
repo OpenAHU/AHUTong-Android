@@ -1,0 +1,1923 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0B0D">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; media-src 'self'; connect-src 'none'">
+<title>安大通 2026 年度报告</title>
+<style>
+@font-face{font-family:"Archivo";font-style:normal;font-weight:900;font-display:block;src:url(fonts/archivo-latin-900-normal.woff2) format("woff2")}
+@font-face{font-family:"Poster Sans";font-style:normal;font-weight:900;font-display:block;src:url(fonts/poster-sans.woff2) format("woff2")}
+@font-face{font-family:"AHU Hand";font-style:normal;font-weight:400;font-display:block;src:url(fonts/hand-niyy.woff2) format("woff2")}
+/* 手写体 GB2312 全集，2.4MB：只给分享卡票头的用户名字用，出图前按需加载，首屏不碰 */
+@font-face{font-family:"AHU Hand Full";font-style:normal;font-weight:400;font-display:block;src:url(fonts/hand-niyy-gb.woff2) format("woff2")}
+@font-face{font-family:"Noto Serif SC";font-style:normal;font-weight:700;font-display:block;src:url(fonts/noto-serif-sc-700.woff2) format("woff2")}
+@font-face{font-family:"Noto Serif SC";font-style:normal;font-weight:900;font-display:block;src:url(fonts/noto-serif-sc-900.woff2) format("woff2")}
+@font-face{font-family:"Bodoni Moda";font-style:normal;font-weight:700;font-display:block;src:url(fonts/bodoni-moda-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Bodoni Moda";font-style:normal;font-weight:900;font-display:block;src:url(fonts/bodoni-moda-latin-900-normal.woff2) format("woff2")}
+@font-face{font-family:"Bodoni Moda";font-style:italic;font-weight:400;font-display:block;src:url(fonts/bodoni-moda-latin-400-italic.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format("woff2")}
+
+/* 墨与纸：墨只有一种，强调色只给被点亮的那一格 */
+:root{
+  --ink:#141312;
+  --paper:#F3EEE4;
+  --accent:#D98A14;
+  --accent-ink:#8A5A00;
+
+  --f-num:"Bodoni Moda","Noto Serif SC",serif;
+  --f-cn:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+  --f-ui:"Inter","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",system-ui,sans-serif;
+  --f-sys:"PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei UI",system-ui,sans-serif;
+
+  --pad-x:20px;
+  --safe-t:44px;
+  --safe-b:34px;
+  --fs-title:clamp(24px,min(7.6vw,4.4svh),34px);
+  --fs-chip:clamp(11px,3vw,12px);
+  --fs-hero:clamp(40px,min(15vw,9svh),68px);
+  --chart-h:clamp(96px,21svh,180px);
+  --ease:cubic-bezier(.16,.84,.3,1);
+
+  --grain-dark:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .12 0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
+  --grain-light:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:#0B0B0D;color:var(--paper);
+  font-family:var(--f-ui);font-size:14px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;
+  overflow:hidden;-webkit-tap-highlight-color:transparent;
+}
+h1,p,ul{margin:0;padding:0}
+ul{list-style:none}
+b{font-weight:inherit}
+
+.deck{position:fixed;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:none}
+.deck::-webkit-scrollbar{display:none}
+
+/* 每一幕是一张纸：纸色、墨色、纹理都跟着纸的用途走 */
+.scene{
+  position:relative;height:100vh;height:100svh;
+  scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;
+  padding:calc(var(--safe-t) + 56px) var(--pad-x) calc(var(--safe-b) + 38px);
+  --bg:#0B0B0D;
+  --fg:var(--paper);
+  --fg-2:rgba(243,238,228,.68);
+  --fg-3:rgba(243,238,228,.42);
+  --fg-4:rgba(243,238,228,.16);
+  --rule:rgba(243,238,228,.13);
+  --grain:var(--grain-dark);
+  --on-solid:var(--paper);
+  color:var(--fg);
+  background:var(--grain) 0 0/180px 180px,var(--bg);
+}
+.scene--cover{--bg:radial-gradient(130% 62% at 50% -6%,rgba(255,232,196,.09),transparent 62%),#0B0B0D;--on-solid:#0B0B0D;padding-bottom:calc(var(--safe-b) + 58px)}
+.scene--bill{--bg:linear-gradient(160deg,#F3F0EA 0%,#ECE9E2 46%,#E2DFD7 100%)}
+.scene--meals{--bg:linear-gradient(160deg,#F6EEDF 0%,#EFE6D4 46%,#E5DAC4 100%)}
+.scene--breakfast{--bg:linear-gradient(160deg,#EFF3EA 0%,#E6EBE0 46%,#DAE1D2 100%)}
+.scene--extremes{--bg:linear-gradient(160deg,#ECF2F8 0%,#E2E8F0 46%,#D4DCE8 100%)}
+.scene--window{--bg:linear-gradient(160deg,#F9EDE2 0%,#F1E2D6 46%,#E6D3C4 100%)}
+.scene--exam{--bg:linear-gradient(160deg,#E9F0EC 0%,#DFE7E2 46%,#D1DBD6 100%)}
+.scene--hardestDay{--bg:linear-gradient(160deg,#EEE5D4 0%,#E4DAC8 46%,#D7CBB6 100%)}
+.scene--attendance{--bg:linear-gradient(160deg,#E7F2EE 0%,#DCEBE6 46%,#CDDED8 100%)}
+.scene--punch{--bg:linear-gradient(160deg,#E8EFF9 0%,#DEE6F2 46%,#CED8E8 100%)}
+.scene--timetable{--bg:linear-gradient(160deg,#F1EEF8 0%,#E8E5F1 46%,#DAD6E8 100%)}
+.scene--earlyWeekend{--bg:linear-gradient(160deg,#FAF1E7 0%,#F3E8DC 46%,#E9DBCA 100%)}
+.scene--lifeShare{--bg:linear-gradient(160deg,#F8F3E9 0%,#F2EDE2 46%,#E8E0CF 100%)}
+.scene--wallet{--bg:linear-gradient(160deg,#F6F1E6 0%,#F0EBDD 46%,#E5DECB 100%)}
+.scene--activity{--bg:linear-gradient(160deg,#EDF4ED 0%,#E6EFE6 46%,#D7E3D7 100%)}
+.scene--personaCode{--bg:linear-gradient(160deg,#FBF1E9 0%,#F7E9DF 46%,#EFD8C9 100%)}
+.scene--thanks{--bg:linear-gradient(160deg,#F8F1E6 0%,#F1E8D8 46%,#E7DBC6 100%)}
+.scene--finale{--bg:radial-gradient(120% 60% at 50% 108%,rgba(255,232,196,.07),transparent 62%),#0B0B0D;--on-solid:#0B0B0D}
+.scene--closing{--bg:radial-gradient(130% 62% at 50% 104%,rgba(255,232,196,.1),transparent 62%),#0B0B0D;--on-solid:#0B0B0D}
+.scene--bill,.scene--meals,.scene--breakfast,.scene--extremes,.scene--window,.scene--exam,.scene--hardestDay,.scene--attendance,.scene--punch,.scene--timetable,.scene--earlyWeekend,.scene--wallet,.scene--activity,.scene--lifeShare,.scene--thanks{
+  --fg:var(--ink);
+  --fg-2:rgba(20,19,18,.66);
+  --fg-3:rgba(20,19,18,.44);
+  --fg-4:rgba(20,19,18,.13);
+  --rule:rgba(20,19,18,.2);
+  --grain:var(--grain-light);
+}
+.scene__body{height:100%;display:flex;flex-direction:column;justify-content:center;opacity:0}
+.scene.is-in .scene__body,.scene.is-set .scene__body{opacity:1}
+
+/* emoji 是每一页的一个元素：大小错落，位置跟着内容走 */
+.emo{display:inline-block;flex:none;font-size:var(--s,48px);line-height:1;transform:rotate(var(--r,0deg))}
+.emo--tr{position:absolute;top:calc(var(--safe-t) + 42px);right:var(--pad-x)}
+.emo--br{position:absolute;right:var(--pad-x);bottom:calc(var(--safe-b) + 40px)}
+.emo--in{align-self:center;margin-left:10px}
+.emo--blk{display:block;margin-bottom:8px}
+.emo--ring{position:absolute;right:2%;top:6%}
+
+/* ---------- 顶栏（跟着纸色反转） ---------- */
+:root{--chrome-fg:var(--paper);--chrome-fg-2:rgba(243,238,228,.42);--chrome-fg-4:rgba(243,238,228,.16)}
+[data-theme="light"]{--chrome-fg:var(--ink);--chrome-fg-2:rgba(20,19,18,.46);--chrome-fg-4:rgba(20,19,18,.14)}
+.chrome{position:fixed;left:0;right:0;top:0;z-index:4;padding:var(--safe-t) var(--pad-x) 0;pointer-events:none}
+.chrome__row{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;letter-spacing:.14em;color:var(--chrome-fg)}
+.chrome__idx{font-variant-numeric:tabular-nums;letter-spacing:.1em;color:var(--chrome-fg-2)}
+.ticks{display:flex;gap:3px;margin-top:12px}
+.ticks i{position:relative;flex:1;height:2px;border-radius:1px;background:var(--chrome-fg-4)}
+.ticks i::after{content:"";position:absolute;inset:0;border-radius:1px;background:var(--chrome-fg);opacity:0;transition:opacity .32s var(--ease)}
+.ticks i.on::after{opacity:1}
+
+/* 背景音乐：顶栏正中一个唱片小控件，播放中慢转、暂停即停。独立一层压在加载页之上，加载页和正文共用 */
+.bgm{position:fixed;left:50%;top:calc(var(--safe-t) + 8px);z-index:10;transform:translate(-50%,-50%);width:26px;height:26px;padding:0;border:1px solid var(--chrome-fg);border-radius:50%;background:none;color:var(--chrome-fg);opacity:.55;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bgm[hidden]{display:none}
+.bgm.is-on{opacity:1}
+.bgm:active{opacity:.6}
+.bgm__disc{display:flex;align-items:center;justify-content:center;width:100%;height:100%;transform-origin:50% 50%}
+.bgm.is-on .bgm__disc{animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 每页页脚：左下引导，右下站点与 QQ */
+.foot-note{position:fixed;left:0;right:0;bottom:calc(var(--safe-b) + 2px);z-index:3;padding:0 var(--pad-x);display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;font-family:var(--f-sys);font-size:10px;line-height:1.55;letter-spacing:.02em;color:var(--chrome-fg-2)}
+.foot-note__r{text-align:right}
+
+/* ---------- 通用件 ---------- */
+.eyebrow{font-family:var(--f-cn);font-weight:700;font-size:15px;line-height:1.45;letter-spacing:.04em;color:var(--fg-2);text-wrap:balance}
+.eyebrow--under{margin-top:10px}
+.big{display:flex;align-items:baseline;gap:.12em;margin-top:10px;font-family:var(--f-num);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.big b{font-size:var(--fs-hero);letter-spacing:-.005em}
+.big>span:not(.emo){font-family:var(--f-cn);font-size:15px;font-weight:700;color:var(--fg-2)}
+.meta{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--fg-3)}
+.meta b{margin-right:5px;font-weight:600;font-size:14px;color:var(--fg);font-variant-numeric:tabular-nums}
+.note{margin-top:14px;font-size:11px;line-height:1.6;letter-spacing:.04em;color:var(--fg-3)}
+.dash{margin-top:clamp(16px,3svh,24px);padding-top:clamp(14px,2.6svh,20px);border-top:1px dashed var(--rule)}
+
+/* ---------- 01 封面：深色卡纸，365 格拼出 2026 ---------- */
+.ygrid{display:block;width:100%;height:min(calc((100vw - 40px)*.6),28svh);overflow:visible}
+.yg-row rect{fill:var(--fg);fill-opacity:.1}
+.yg-digit rect{fill:var(--fg)}
+.ygrid--ghost .yg-row rect{fill-opacity:.07}
+.ygrid--ghost .yg-digit rect{fill-opacity:.42}
+.yg-first{fill:var(--fg)}
+/* 封面每颗亮像素底下垫一个径向光斑（见 yearGrid），这里只管低配关掉 */
+.ygrid .yg-glow{fill:url(#yglow)}
+.ygrid .yg-glow--far{fill:url(#yglow2)}
+[data-fx="low"] .yg-glow{display:none}
+.cover__title{margin-top:clamp(22px,4.4svh,36px);font-family:var(--f-num);font-weight:900;font-size:var(--fs-title);line-height:1.26;letter-spacing:.01em;text-align:center;text-wrap:balance}
+.cover__title .hand{font-family:"AHU Hand",var(--f-num);font-weight:400;letter-spacing:0;display:inline-block;line-height:1;color:var(--accent)}
+.cover__title .hand--an{font-size:1.5em}
+.cover__title .hand--da{font-size:1.2em}
+.cover__title .hand--tong{font-size:1.6em}
+.closing__title{margin-top:clamp(22px,4.4svh,36px);font-family:var(--f-num);font-weight:900;font-size:clamp(16px,5.2vw,20px);line-height:1.5;letter-spacing:.01em;text-align:center;text-wrap:balance}
+.acts{display:flex;justify-content:center;gap:10px;margin-top:clamp(20px,4svh,32px)}
+.act{padding:11px 24px;border:1px solid var(--fg-3);border-radius:999px;background:none;color:var(--fg);font:inherit;font-size:13px;letter-spacing:.08em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.act:active{opacity:.6}
+/* ---------- 分享前挑项目：底部弹层，纸色，勾最多 4 项、第一个勾的是主行 ---------- */
+.pick{position:fixed;inset:0;z-index:8;display:flex;align-items:flex-end;justify-content:center}
+.pick[hidden]{display:none}
+.pick__mask{position:absolute;inset:0;background:rgba(11,11,13,.55);animation:fadeIn .22s var(--ease) both}
+.pick__sheet{position:relative;width:100%;max-width:520px;max-height:calc(100% - var(--safe-t) - 40px);display:flex;flex-direction:column;background:#FCF9F3;color:#141312;border-radius:18px 18px 0 0;padding:22px 20px calc(var(--safe-b) + 16px);box-shadow:0 -12px 40px rgba(20,19,18,.25);animation:pickUp .3s var(--ease) both}
+@keyframes pickUp{from{transform:translateY(100%)}to{transform:none}}
+.pick__title{font-family:var(--f-cn);font-weight:900;font-size:17px;line-height:1.4;letter-spacing:.04em;text-align:center}
+.pick__sub{margin-top:4px;text-align:center;font-size:11px;letter-spacing:.08em;color:rgba(20,19,18,.48)}
+.pick__list{list-style:none;margin-top:12px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.pick__row{display:grid;grid-template-columns:26px 1fr auto;column-gap:12px;align-items:center;padding:12px 2px;border-bottom:1px dashed rgba(20,19,18,.2);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pick__row:last-child{border-bottom:0}
+.pick__no{width:22px;height:22px;border:1px solid rgba(20,19,18,.3);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--f-num);font-weight:700;font-size:12px;color:transparent;font-variant-numeric:tabular-nums;font-style:normal;transition:background-color .15s,border-color .15s,color .15s}
+.pick__row.is-on .pick__no{background:#141312;border-color:#141312;color:#FCF9F3}
+.pick__row.is-hero .pick__no{background:var(--accent);border-color:var(--accent)}
+.pick__lab{font-family:var(--f-cn);font-weight:700;font-size:15px;letter-spacing:.04em;color:rgba(20,19,18,.5)}
+.pick__row.is-on .pick__lab{color:#141312}
+.pick__row.is-hero .pick__lab,.pick__row.is-hero .pick__val{color:var(--accent-ink)}
+.pick__val{font-family:var(--f-num);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;color:rgba(20,19,18,.7)}
+.pick__row.is-on .pick__val{color:#141312}
+.pick__row.is-hero .pick__val{color:var(--accent-ink)}
+.pick__u{font-family:var(--f-cn);font-style:normal;font-size:12px;margin-left:3px}
+.pick__foot{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid rgba(20,19,18,.14)}
+.pick__n{flex:1;font-size:12px;letter-spacing:.06em;color:rgba(20,19,18,.5);font-variant-numeric:tabular-nums}
+.pick__btn{padding:10px 20px;border:1px solid rgba(20,19,18,.3);border-radius:999px;background:none;color:#141312;font-family:var(--f-cn);font-weight:700;font-size:13px;letter-spacing:.1em;text-indent:.1em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pick__btn.is-go{border-color:var(--accent);color:var(--accent-ink)}
+.pick__btn:disabled{border-color:rgba(20,19,18,.14);color:rgba(20,19,18,.3);cursor:default}
+@media (prefers-reduced-motion:reduce){.pick__mask,.pick__sheet{animation:none}}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:clamp(16px,3svh,24px)}
+.chip{max-width:100%;padding:7px 13px;border:1px solid var(--rule);border-radius:14px;font-size:var(--fs-chip);line-height:1.4;color:var(--fg-2);text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.chip__e{margin-right:5px;font-size:1.15em;line-height:1}
+@media (max-width:340px){.chrome__row{letter-spacing:.06em}}
+.cover__note{margin-top:12px;font-size:14px;letter-spacing:.18em;text-align:center;color:var(--fg-2)}
+.hint{position:absolute;left:0;right:0;bottom:calc(var(--safe-b) + 2px);display:flex;flex-direction:column;align-items:center;gap:7px;font-size:10px;letter-spacing:.32em;text-indent:.32em;color:var(--fg-3)}
+.hint svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 02 账单：热敏小票，12 格一格一月 ---------- */
+.hero{margin-top:10px;display:flex;align-items:flex-start;white-space:nowrap;font-family:var(--f-num);font-weight:700;line-height:1;letter-spacing:-.005em;font-size:min(72px,calc((100vw - 40px)/var(--w)),11svh)}
+.odo-cur{font-size:.62em;line-height:1;margin-right:.12em;transform:translateY(.56em);color:var(--fg-3)}
+.odo-col{position:relative;display:inline-block;width:.66em;height:1.2em;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 15%,#000 85%,transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 15%,#000 85%,transparent 100%)}
+.odo-strip{display:block;transform:translateY(calc(var(--d)*-1.2em))}
+.odo-strip>span{display:block;height:1.2em;line-height:1.2em;text-align:center}
+.odo-sep{display:inline-block;width:.28em;height:1.2em;line-height:1.2em;text-align:center}
+.chart{margin-top:clamp(18px,3.6svh,30px);padding-top:clamp(16px,3svh,24px);border-top:1px dashed var(--rule)}
+.chart__plot{position:relative;display:flex;align-items:flex-end;gap:6px;height:calc(var(--chart-h) + 28px);border-bottom:1px solid var(--rule)}
+.col{position:relative;flex:1;height:100%;display:flex;justify-content:center;align-items:flex-end}
+.col__bar{display:block;width:100%;max-width:18px;min-height:2px;height:calc(var(--v)/var(--max)*var(--chart-h));border-radius:3px 3px 0 0;background:var(--fg-4);transform-origin:50% 100%}
+.col.is-max .col__bar{background:var(--accent)}
+.col__val{position:absolute;left:50%;bottom:calc(var(--v)/var(--max)*var(--chart-h) + 8px);transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent-ink)}
+.col.is-min .col__val{color:var(--fg-3)}
+.col.is-edge-l .col__val{left:0;transform:none}
+.col.is-edge-r .col__val{left:auto;right:0;transform:none}
+.chart__mons{display:flex;gap:6px;margin-top:9px}
+.chart__mons span{flex:1;text-align:center;font-size:10px;font-variant-numeric:tabular-nums;color:var(--fg-3)}
+.chart__mons span.on{color:var(--fg)}
+.foot{margin-top:clamp(16px,3svh,24px);padding-top:clamp(14px,2.6svh,20px);border-top:1px dashed var(--rule);display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.foot__k{display:block;font-size:12px;color:var(--fg-2)}
+.foot__s{display:flex;gap:10px;margin-top:5px;font-size:11px;color:var(--fg-3)}
+.foot__v{font-family:var(--f-num);font-weight:700;font-size:24px;line-height:1;white-space:nowrap}
+
+/* ---------- 03 三餐：餐票，四段占比斜排加透视（全篇唯一真透视） ---------- */
+.plane{margin-top:6px;padding:34px 0 16px;perspective:1100px;perspective-origin:30% 10%;overflow:hidden}
+.plane__in{transform:rotateX(10deg) rotateY(-10deg) rotateZ(-5deg);transform-origin:0 0;display:flex;flex-direction:column;align-items:flex-start;gap:clamp(6px,1.6svh,14px)}
+.mline{display:flex;align-items:baseline;gap:.3em;margin-left:calc(var(--i)*var(--step));font-size:clamp(22px,calc(var(--v)*34vw),64px);line-height:1.05;white-space:nowrap}
+.mline__k{font-family:var(--f-cn);font-weight:900;font-size:15px;color:var(--fg-3)}
+.mline__v{font-family:var(--f-num);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--fg-4)}
+.mline.is-max .mline__v{color:var(--fg)}
+.mline.is-max .mline__k{color:var(--fg-2)}
+.axis{margin-top:clamp(12px,2.4svh,20px);font-size:11px;letter-spacing:.08em;color:var(--fg-3)}
+.counts{margin-top:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.counts div{font-size:11px;color:var(--fg-3)}
+.counts b{display:block;font-family:var(--f-num);font-weight:700;font-size:17px;color:var(--fg);font-variant-numeric:tabular-nums}
+
+/* ---------- 04 早餐：日历，301 个点里点亮 96 个 ---------- */
+.dots{display:grid;grid-template-columns:repeat(var(--cols,21),1fr);gap:clamp(3px,1.5vw,6px);margin-top:clamp(16px,3svh,26px)}
+.dots i{width:62%;aspect-ratio:1;border-radius:50%;background:var(--fg-4);justify-self:center}
+.dots i.on{background:var(--fg)}
+
+/* ---------- 05 时间极值：时刻表，24 小时带，两端各一个时间 ---------- */
+.band{position:relative;margin:clamp(18px,3.4svh,30px) 0 0;height:34px}
+.band__track{position:absolute;left:0;right:0;top:16px;height:2px;background:var(--fg-4)}
+.band__tick{position:absolute;top:12px;width:1px;height:10px;background:var(--fg-4)}
+.band__pin{position:absolute;top:9px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--fg)}
+.band__pin::after{content:"";position:absolute;left:50%;top:16px;width:1px;height:12px;background:var(--fg-3)}
+.band__mons{position:absolute;left:0;right:0;top:34px;display:flex;justify-content:space-between;font-size:10px;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.side{position:relative}
+.side--early{margin-top:26px;margin-left:calc(var(--x)*1%);text-align:left}
+.side--late{margin-top:clamp(26px,5svh,44px);margin-right:calc((100 - var(--x))*1%);text-align:right}
+.side__k{display:block;font-size:12px;color:var(--fg-2)}
+.side__t{display:block;margin-top:4px;font-family:var(--f-num);font-weight:700;font-size:clamp(32px,10vw,46px);line-height:1;font-variant-numeric:tabular-nums}
+.side__s{display:block;margin-top:6px;font-size:11px;color:var(--fg-3)}
+
+/* ---------- 06 窗口：招牌，一个窗口框 ---------- */
+.win{margin-top:clamp(18px,3.4svh,30px);border:1.5px solid var(--fg);border-radius:6px;padding:clamp(26px,5svh,38px) 18px;text-align:center;position:relative}
+.win::before{content:"";position:absolute;inset:5px;border:1px solid var(--fg-4);border-radius:3px;pointer-events:none}
+.win__tab{display:inline-block;padding:2px 10px;border:1px solid var(--fg-3);border-radius:999px;font-size:10px;letter-spacing:.3em;text-indent:.3em;color:var(--fg-2)}
+.win__name{display:block;margin-top:14px;font-family:var(--f-cn);font-weight:900;font-size:clamp(26px,8vw,36px);line-height:1.25;text-wrap:balance}
+.win__loc{display:block;margin-top:8px;font-size:12px;color:var(--fg-3);text-wrap:balance}
+
+/* ---------- 07 考试：答题卡，23 个点，座位号写在点里 ---------- */
+.exams{display:grid;grid-template-columns:repeat(var(--cols,6),1fr);gap:var(--gap,12px);margin-top:clamp(16px,3svh,26px);justify-items:center}
+.exams i{width:100%;max-width:46px;min-width:0;aspect-ratio:1;border-radius:50%;border:1px solid var(--fg-4);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:min(13px,calc((100vw - 40px)/var(--cols,6)*1.1/var(--len,2)));font-weight:600;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.exams i.on{background:var(--fg);border-color:var(--fg);color:var(--on-solid)}
+
+/* ---------- 08 最累的一天：时间条，课程名层叠错位 ---------- */
+.stack{margin-top:clamp(16px,3svh,26px);position:relative;height:calc(var(--n)*30px + 22px)}
+.stack__card{position:absolute;left:calc(var(--i)*16px);top:calc(var(--i)*30px);max-width:calc(100% - var(--i)*16px);padding:10px 16px;border:1px solid var(--fg);border-radius:4px;background:var(--bg);font-size:14px;line-height:1.35;color:var(--fg);text-wrap:balance}
+.stack__card.is-max{background:var(--fg);color:var(--on-solid)}
+.ruler{margin-top:clamp(14px,2.6svh,22px);display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.ruler i{flex:1;height:1px;margin:0 10px;background:var(--fg-4)}
+
+/* ---------- 09 出勤：点名册，46 个点排成环，文字沿弧线 ---------- */
+.ring{position:relative;margin-top:clamp(22px,4svh,34px);width:100%;aspect-ratio:260/300}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ring__num{position:absolute;left:50%;top:43.3%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap}
+.ring__num b{display:block;font-family:var(--f-num);font-weight:700;font-size:clamp(40px,13vw,58px);line-height:1;font-variant-numeric:tabular-nums}
+.ring__num span{display:block;margin-top:6px;font-size:11px;color:var(--fg-3)}
+.ring__tag{position:absolute;font-size:11px;color:var(--fg-2);white-space:nowrap}
+.ring__tag--absent{left:50%;top:0;transform:translate(-50%,-120%)}
+.ring__tag--leave{right:0;bottom:2%}
+
+/* ---------- 10 打卡：打卡纸，倒计时带，主数字斜切 ---------- */
+.cd{position:relative;margin-top:clamp(16px,3svh,26px);height:44px}
+.cd__track{position:absolute;left:0;right:0;top:14px;height:6px;border-radius:3px;background:var(--fg-4)}
+.cd__pin{position:absolute;top:9px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--fg-3)}
+.cd__pin.is-max{background:var(--accent)}
+.cd__end{position:absolute;right:0;top:-4px;width:2px;height:40px;background:var(--fg)}
+.cd__lab{position:absolute;right:0;top:40px;font-size:10px;color:var(--fg-2);white-space:nowrap}
+.cd__lab--l{left:0;right:auto}
+.skew{display:inline-block;transform:skewX(-10deg);transform-origin:0 100%}
+.rows{margin-top:clamp(14px,2.6svh,22px);display:flex;flex-direction:column;gap:10px}
+.rows div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12px;color:var(--fg-3)}
+.rows b{font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.rows span:last-child{text-align:right;text-wrap:balance}
+.rows--three div{display:grid;grid-template-columns:1fr auto 1fr;gap:12px}
+.rows--three span:nth-child(2){text-align:center}
+.rows--three span:last-child{text-align:right}
+
+/* ---------- 11 课表：课表格，612 个小格 ---------- */
+.cells{display:grid;grid-template-columns:repeat(var(--cols,36),1fr);gap:var(--gap,2.7px);margin-top:clamp(16px,3svh,26px)}
+.cells i{aspect-ratio:1;border-radius:1px;background:var(--fg-4)}
+.cells i.on{background:var(--fg)}
+
+/* ---------- 12 早八：一周七天条带，两个数字上下错位 ---------- */
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:clamp(18px,3.4svh,30px)}
+.week i{aspect-ratio:1;border-radius:4px;background:var(--fg-4);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;color:var(--fg-3)}
+.week i.on{background:var(--fg);color:var(--on-solid)}
+.pair{position:relative;height:clamp(96px,17svh,132px);margin-top:clamp(10px,2svh,18px)}
+.pair__a{position:absolute;left:0;top:0;font-family:var(--f-num);font-weight:700;font-size:clamp(52px,17vw,78px);line-height:.9;font-variant-numeric:tabular-nums}
+.pair__a>span:not(.emo),.pair__b>span:not(.emo){font-family:var(--f-cn);font-size:14px;font-weight:700;color:var(--fg-2);margin-left:6px}
+.pair__b{position:absolute;right:0;bottom:0;text-align:right;font-family:var(--f-num);font-weight:700;font-size:clamp(30px,10vw,44px);line-height:1;font-variant-numeric:tabular-nums;color:var(--fg-2)}
+
+/* ---------- 13 收尾：深色卡纸，覆盖区间时间带 ---------- */
+.fin__title{margin-top:clamp(18px,3.4svh,30px);font-family:var(--f-num);font-weight:900;font-size:var(--fs-title);line-height:1.3;text-wrap:balance}
+.cov{margin-top:clamp(20px,3.8svh,32px);display:flex;flex-direction:column;gap:clamp(12px,2.2svh,18px)}
+.cov__row{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:12px}
+.cov__k{font-size:12px;color:var(--fg-2)}
+.cov__track{position:relative;height:14px}
+.cov__track::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;background:var(--fg-4)}
+.cov__bar{position:absolute;top:3px;height:8px;border-radius:2px;background:var(--fg)}
+.cov__meta{grid-column:2;display:flex;justify-content:space-between;gap:10px;margin-top:-4px;font-size:11px;color:var(--fg-3);font-variant-numeric:tabular-nums}
+.cov__miss{grid-column:2;font:inherit;font-size:11px;color:var(--fg-3);background:none;border:0;padding:0;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fin__note{margin-top:clamp(18px,3.4svh,28px);font-size:11px;letter-spacing:.06em;color:var(--fg-3)}
+
+/* ---------- 15 谢谢你们：安大通自己的一年，一本流水 ---------- */
+.th__title{margin-top:clamp(14px,2.4svh,22px);font-family:var(--f-num);font-weight:900;font-size:var(--fs-title);line-height:1.34;letter-spacing:.01em;text-wrap:balance}
+.th__title .hand{font-family:"AHU Hand",var(--f-cn);font-weight:400;letter-spacing:0;display:inline-block;line-height:1;color:var(--accent)}
+.th__title .hand--an{font-size:1.36em}
+.th__title .hand--da{font-size:1.1em}
+.th__title .hand--tong{font-size:1.45em}
+.th{margin-top:clamp(16px,2.8svh,26px);display:flex;flex-direction:column;gap:clamp(10px,1.8svh,16px)}
+.th__row{display:flex;flex-direction:column}
+.th__k{font-family:var(--f-cn);font-weight:700;font-size:15px;line-height:1.4;letter-spacing:.04em;color:var(--fg-2)}
+.th__n{display:flex;align-items:baseline;gap:.12em;margin-top:5px;font-family:var(--f-num);font-weight:900;line-height:1;letter-spacing:-.005em;font-variant-numeric:tabular-nums}
+.th__n b{font-size:calc(var(--fs-hero)*.72);font-weight:900}
+.th__row.is-hero .th__n b{font-size:var(--fs-hero)}
+.th__n>span{font-family:var(--f-cn);font-size:15px;font-weight:700;letter-spacing:0;color:var(--fg-2)}
+.th__sub{display:block;margin-top:8px;font-size:13px;color:var(--fg-3)}
+.th__sub b{margin-right:4px;font-family:var(--f-num);font-weight:700;font-size:15px;color:var(--fg);font-variant-numeric:tabular-nums}
+.th__say{margin-top:clamp(16px,2.8svh,24px);font-family:var(--f-cn);font-weight:700;font-size:16px;line-height:1.72;letter-spacing:.03em;text-wrap:balance}
+.th__date{margin-top:10px;font-size:11px;letter-spacing:.06em;color:var(--fg-3)}
+.is-in .th__title{animation:fadeUp .42s var(--ease) both}
+.is-in .th__row{animation:fadeUp .4s var(--ease) both;animation-delay:calc(140ms + var(--i)*140ms)}
+.is-in .th__row.is-hero .th__n b{display:inline-block;animation:riseIn .5s var(--ease) both;animation-delay:420ms}
+.is-in .th__say{animation:fadeUp .4s var(--ease) both;animation-delay:620ms}
+.is-in .th__date{animation:fadeIn .4s var(--ease) both;animation-delay:760ms}
+
+/* ---------- 末尾页：2026 亮着，从后往前灭，只留第一格闪烁，同时 6 变 7 ---------- */
+.ygrid--sweep .yg-row rect{fill-opacity:1;opacity:.05}
+.ygrid--sweep .yg-digit rect{fill-opacity:1;opacity:.42}
+.ygrid--sweep .yg-digit--old rect{opacity:0}
+.ygrid--sweep .yg-digit--new rect{opacity:.42}
+.ygrid--sweep .yg-row rect.is-first{opacity:1}
+.is-in .ygrid--sweep .yg-row rect:not(.is-first){animation:sweepField .5s var(--ease) both;animation-delay:calc(900ms + (364 - var(--i))*3ms)}
+.is-in .ygrid--sweep .yg-digit rect{animation:sweepGlyph .5s var(--ease) both;animation-delay:calc(900ms + (364 - var(--i))*3ms)}
+.is-in .ygrid--sweep .yg-digit--old rect{animation:sweepOut .5s var(--ease) both;animation-delay:calc(900ms + (364 - var(--i))*3ms)}
+.is-in .ygrid--sweep .yg-digit--new rect{animation:sweepIn .5s var(--ease) both;animation-delay:calc(900ms + (364 - var(--i))*3ms)}
+.is-in .ygrid--sweep .yg-row rect.is-first{animation:blink .8s ease-in-out 2000ms 4 both}
+@keyframes sweepField{from{opacity:.1}to{opacity:.05}}
+@keyframes sweepGlyph{from{opacity:1}to{opacity:.42}}
+@keyframes sweepOut{from{opacity:1}to{opacity:0}}
+@keyframes sweepIn{from{opacity:0}to{opacity:.42}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.12}}
+
+
+
+/* ---------- 02 人生进度：一根人生条，安大那段实心 ---------- */
+.life__line{margin-top:12px;font-family:var(--f-num);font-weight:900;font-size:clamp(21px,6.8vw,31px);line-height:1.32;letter-spacing:.01em;text-wrap:balance}
+.scene--lifeShare .big{margin-top:2px}
+.life{position:relative;margin-top:clamp(20px,3.8svh,32px);height:62px}
+.life__track{position:absolute;left:0;right:0;top:26px;height:2px;background:var(--fg-4)}
+.life__fill{position:absolute;top:21px;right:0;height:12px;border-radius:2px;background:var(--fg)}
+.life__tick{position:absolute;top:21px;width:1px;height:12px;background:var(--fg-4)}
+.life__lab{position:absolute;top:42px;font-size:10px;letter-spacing:.04em;color:var(--fg-3);white-space:nowrap}
+.life__lab--top{top:0}
+.life__mark{position:absolute;top:18px;width:2px;height:16px;margin-left:-1px;background:var(--fg)}
+
+/* ---------- 08 校园卡余额：竖直余额刻度 ---------- */
+.cur{font-family:var(--f-num);font-weight:700;font-size:clamp(26px,9vw,40px);color:var(--fg-3);margin-right:2px}
+.scale{position:relative;margin:clamp(20px,3.8svh,32px) auto 0;width:100%;height:clamp(150px,26svh,220px)}
+.scale__line{position:absolute;left:50%;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--fg-4)}
+.scale__tick{position:absolute;left:50%;width:11px;height:1px;margin-left:-5.5px;background:var(--fg-4)}
+.scale__dot{position:absolute;left:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--fg)}
+.scale__lab{position:absolute;left:calc(50% + 16px);transform:translateY(-50%);white-space:nowrap}
+.scale__lab b{display:block;font-family:var(--f-num);font-weight:700;font-size:19px;line-height:1.1;font-variant-numeric:tabular-nums}
+.scale__lab span{display:block;font-size:11px;color:var(--fg-3)}
+
+/* ---------- 17 在校日常：52 周热力图 ---------- */
+.heat{display:grid;grid-template-columns:repeat(53,1fr);gap:1px;margin-top:clamp(16px,3svh,26px)}
+.heat i{aspect-ratio:1;border-radius:1px;background:var(--fg-4)}
+.heat i.on{background:var(--fg)}
+.heat i.streak{background:var(--accent)}
+.heat i.void{background:none}
+.heat__mons{position:relative;height:14px;margin-top:7px;font-size:9px;color:var(--fg-3)}
+.heat__mons span{position:absolute;top:0;white-space:nowrap}
+
+/* ---------- 19 人格码：三个大词，命中实心，没命中空心 ---------- */
+.traits{margin-top:clamp(20px,3.8svh,32px);display:flex;flex-direction:column;gap:clamp(6px,1.6svh,14px)}
+.trait{font-family:var(--f-cn);font-weight:900;font-size:clamp(46px,16vw,70px);line-height:1.12;letter-spacing:.06em}
+.trait.is-on{color:var(--fg)}
+.trait.is-off{color:transparent;-webkit-text-stroke:1.2px var(--fg-3)}
+
+/* ---------- 入场动效（仅 transform / opacity） ---------- */
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes riseIn{from{opacity:0;transform:translateY(.32em)}to{opacity:1;transform:none}}
+@keyframes growX{from{transform:scaleX(0)}to{transform:none}}
+@keyframes rowIn{from{opacity:0}to{opacity:1}}
+@keyframes grow{from{transform:scaleY(0)}to{transform:none}}
+@keyframes roll{from{transform:translateY(0)}to{transform:translateY(calc(var(--d)*-1.2em))}}
+@keyframes bob{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(4px);opacity:1}}
+@keyframes pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+
+.is-in .eyebrow,.is-in .fin__title{animation:fadeUp .34s var(--ease) both}
+.is-in .big,.is-in .hero{animation:fadeIn .3s var(--ease) both}
+.is-in .meta,.is-in .note,.is-in .counts,.is-in .rows,.is-in .cov,.is-in .fin__note{animation:fadeIn .32s var(--ease) both;animation-delay:240ms}
+.is-in .dots i,.is-in .cells i{animation:fadeIn .26s var(--ease) both;animation-delay:calc(var(--i)*2ms)}
+.is-in .exams i,.is-in .week i{animation:fadeIn .28s var(--ease) both;animation-delay:calc(120ms + var(--i)*22ms)}
+.is-in .yg-row{animation:rowIn .28s var(--ease) both;animation-delay:calc(var(--r)*24ms)}
+.is-in .yg-digit{animation:rowIn .34s var(--ease) both;animation-delay:calc(300ms + var(--k)*70ms)}
+.is-in .yg-first{animation:rowIn .34s var(--ease) both;animation-delay:560ms}
+.is-in .cover__title,.is-in .closing__title{animation:fadeUp .42s var(--ease) both;animation-delay:380ms}
+.is-in .chip{animation:fadeUp .34s var(--ease) both;animation-delay:calc(520ms + var(--i)*60ms)}
+.is-in .cover__note{animation:fadeIn .34s var(--ease) both;animation-delay:460ms}
+.is-in .hint{animation:fadeIn .4s var(--ease) both;animation-delay:860ms}
+.is-in .hint svg{animation:bob 1.5s ease-in-out 1.3s 3 both}
+.is-in .odo-strip{animation:roll .62s var(--ease) both;animation-delay:calc(var(--i)*34ms)}
+.is-in .col__bar{animation:grow .34s var(--ease) both;animation-delay:calc(160ms + var(--i)*26ms)}
+.is-in .col__val{animation:fadeIn .3s var(--ease) both;animation-delay:560ms}
+.is-in .chart__mons{animation:fadeIn .3s var(--ease) both;animation-delay:260ms}
+.is-in .foot{animation:fadeUp .34s var(--ease) both;animation-delay:600ms}
+.is-in .plane__in{animation:fadeIn .42s var(--ease) both;animation-delay:120ms}
+.is-in .band__pin,.is-in .cd__pin{animation:fadeIn .3s var(--ease) both;animation-delay:420ms}
+.is-in .side--early{animation:fadeUp .34s var(--ease) both;animation-delay:200ms}
+.is-in .side--late{animation:fadeUp .34s var(--ease) both;animation-delay:340ms}
+.is-in .win{animation:fadeUp .4s var(--ease) both;animation-delay:140ms}
+.is-in .stack__card{animation:fadeUp .34s var(--ease) both;animation-delay:calc(160ms + var(--i)*90ms)}
+.is-in .ruler{animation:fadeIn .3s var(--ease) both;animation-delay:520ms}
+.is-in .ring svg{animation:fadeIn .42s var(--ease) both;animation-delay:140ms}
+.is-in .ring__num{animation:fadeIn .36s var(--ease) both;animation-delay:300ms}
+.is-in .ring__tag{animation:fadeIn .3s var(--ease) both;animation-delay:520ms}
+.is-in .pair__a{animation:fadeUp .36s var(--ease) both;animation-delay:140ms}
+.is-in .pair__b{animation:fadeUp .36s var(--ease) both;animation-delay:280ms}
+
+.is-in .scale,.is-in .heat,.is-in .traits{animation:fadeIn .4s var(--ease) both;animation-delay:160ms}
+.is-in .life__line{animation:fadeUp .42s var(--ease) both;animation-delay:60ms}
+.scene--lifeShare.is-in .big{animation:none}
+.scene--lifeShare.is-in .big b{display:inline-block;animation:riseIn .5s var(--ease) both;animation-delay:180ms}
+.is-in .life{animation:fadeIn .3s var(--ease) both;animation-delay:360ms}
+.is-in .life__fill{transform-origin:left center;animation:growX .55s var(--ease) both;animation-delay:460ms}
+.is-in .scale__dot,.is-in .scale__lab{animation:fadeIn .3s var(--ease) both;animation-delay:420ms}
+.is-in .heat__mons{animation:fadeIn .3s var(--ease) both;animation-delay:520ms}
+/* ---------- 矮屏压缩（320×568 一类） ---------- */
+@media (max-height:640px){
+  .scene{padding-top:calc(var(--safe-t) + 48px);--chart-h:clamp(76px,16.5svh,180px)}
+  .meta{gap:3px 14px;line-height:1.4}
+  .chart{margin-top:12px;padding-top:10px}
+  .chart__plot{height:calc(var(--chart-h) + 22px)}
+  .hero{margin-top:6px}
+  .foot{margin-top:10px;padding-top:10px}
+  .scene--cover{padding-bottom:calc(var(--safe-b) + 46px)}
+  .ygrid{height:min(calc((100vw - 40px)*.6),24svh)}
+  .cover__title{margin-top:16px}
+  .chips{margin-top:12px;gap:6px}
+  .chip{padding:5px 11px;font-size:11px}
+  .cover__note{margin-top:8px}
+  .note{margin-top:8px}
+  .chart{margin-top:14px;padding-top:12px}
+  .foot{margin-top:14px;padding-top:12px}
+  .scale{height:clamp(110px,21svh,170px)}
+  .th__title{margin-top:10px;font-size:clamp(20px,6.4vw,24px);line-height:1.3}
+  .th{margin-top:12px;gap:8px}
+  .th__k{font-size:13px}
+  .th__n{margin-top:3px}
+  .th__n b{font-size:clamp(28px,11vw,36px)}
+  .th__row.is-hero .th__n b{font-size:clamp(36px,14vw,44px)}
+  .th__n>span{font-size:13px}
+  .th__sub{margin-top:5px;font-size:12px}
+  .th__sub b{font-size:13px}
+  .th__say{margin-top:12px;font-size:14px;line-height:1.6}
+  .th__date{margin-top:6px;font-size:10px}
+  .rows{gap:8px}
+  .stack{height:calc(var(--n)*26px + 40px)}
+  .stack__card{top:calc(var(--i)*26px);padding:7px 12px;font-size:12px}
+}
+
+/* ---------- 减弱动效 / 低配 ---------- */
+@media (prefers-reduced-motion:reduce){
+  .is-in *,.is-in *::before,.is-in *::after{animation:none !important}
+  .scene__body{animation:fadeIn .2s both}
+  .ticks i::after{transition:none}
+  .boot{transition:none}
+  .bgm__disc{animation:none}
+}
+[data-fx="low"]{--grain-dark:none;--grain-light:none}
+
+/* ---------- 首屏加载态 / 等待页（四段进度） ---------- */
+.boot{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0B0B0D;transition:opacity .26s var(--ease)}
+.boot.is-done{opacity:0;pointer-events:none}
+.boot__mark{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 1.1s ease-in-out infinite}
+.boot.has-list .boot__mark{display:none}
+.boot__t{font-size:11px;letter-spacing:.26em;text-indent:.26em;color:rgba(243,238,228,.42)}
+.boot__list{width:min(272px,80vw);margin-top:10px;display:flex;flex-direction:column;font-family:var(--f-cn)}
+.boot__row{display:grid;grid-template-columns:auto 1fr auto;column-gap:12px;row-gap:3px;align-items:center;padding:8px 0;font-size:14px;font-weight:700;letter-spacing:.06em;line-height:1.3;color:rgba(243,238,228,.88)}
+.boot__row .mk{width:6px;height:6px;border-radius:50%;border:1px solid rgba(243,238,228,.34);transition:background-color .2s,border-color .2s}
+.boot__row .st{font-size:12px;font-weight:700;letter-spacing:.02em;color:rgba(243,238,228,.55);font-variant-numeric:tabular-nums;text-align:right}
+.boot__row .why{grid-column:2/4;font-size:11px;font-weight:400;letter-spacing:.02em;line-height:1.5;color:#D9776B}
+.boot__row .why:empty{display:none}
+.boot__row.is-pending,.boot__row.is-failed{color:rgba(243,238,228,.34)}
+.boot__row.is-running .mk{background:var(--accent);border-color:var(--accent);animation:pulse 1.1s ease-in-out infinite}
+.boot__row.is-running .st{color:var(--accent)}
+.boot__row.is-done .mk{background:rgba(243,238,228,.88);border-color:transparent}
+.boot.is-error .boot__row .mk{animation:none}
+.boot.is-error .boot__mark{animation:none;opacity:.4}
+/* 名字：数据到了也不能开场，等用户写完点确认；留空也能进 */
+.boot__form{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:clamp(14px,3svh,26px)}
+.boot__field{position:relative;display:block;width:min(280px,78vw)}
+.boot__in{display:block;width:100%;padding:8px 34px 9px 4px;border:0;border-bottom:1px solid rgba(243,238,228,.28);border-radius:0;background:none;color:var(--paper);font-family:var(--f-cn);font-weight:700;font-size:16px;line-height:1.4;letter-spacing:.06em;text-align:center;outline:none;-webkit-tap-highlight-color:transparent}
+.boot__in::placeholder{color:rgba(243,238,228,.34);font-weight:700;letter-spacing:.06em}
+.boot__in:focus{border-bottom-color:var(--accent)}
+.boot__count{position:absolute;right:2px;bottom:10px;font-family:var(--f-ui);font-size:11px;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:rgba(243,238,228,.3);pointer-events:none}
+.boot__count.is-max{color:var(--accent)}
+.boot__go{padding:10px 24px;border:1px solid rgba(243,238,228,.3);border-radius:999px;background:none;color:rgba(243,238,228,.6);font-family:var(--f-cn);font-weight:700;font-size:13px;letter-spacing:.12em;text-indent:.12em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.boot.is-ready .boot__go{border-color:var(--accent);color:var(--accent)}
+.boot__go:disabled{border-color:rgba(243,238,228,.14);color:rgba(243,238,228,.3);cursor:default}
+.boot.is-error .boot__form{display:none}
+/* 键盘弹出后视口变矮：改成从上排、可滚动，内容不被裁 */
+@media (max-height:520px){.boot{justify-content:flex-start;padding:24px 0;overflow-y:auto}}
+</style>
+</head>
+<body>
+
+<div class="chrome" aria-hidden="true">
+  <div class="chrome__row"><span id="chromeTitle">安大通 2026 年度报告</span><span class="chrome__idx" id="chromeIdx">01 / 13</span></div>
+  <div class="ticks" id="ticks"></div>
+</div>
+
+<main class="deck" id="deck"></main>
+
+<div class="foot-note" aria-hidden="true">
+  <span>打开安大通<br>点击首页「年度报告」</span>
+  <span class="foot-note__r">openahu.org<br>QQ 1006203134</span>
+</div>
+
+<audio id="bgm" loop autoplay preload="auto" src="music.mp3"></audio>
+<button class="bgm" id="bgmBtn" type="button" aria-label="暂停背景音乐"><span class="bgm__disc" aria-hidden="true"><svg viewBox="0 0 48 48" width="16" height="16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 6V35"/><path d="M10 36.04C10 33.2565 12.2565 31 15.04 31H24V36.96C24 39.7435 21.7435 42 18.96 42H15.04C12.2565 42 10 39.7435 10 36.96V36.04Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M24 14.0664L36.8834 17.1215V9.01341L24 6.00002V14.0664Z"/></svg></span></button>
+
+<div class="boot" id="boot">
+  <span class="boot__mark"></span>
+  <span class="boot__t">正在生成你的 2026</span>
+  <div class="boot__list" id="bootList"></div>
+  <form class="boot__form" id="bootForm" autocomplete="off">
+    <span class="boot__field"><input class="boot__in" id="bootName" type="text" maxlength="8" placeholder="想留在报告上的名字" aria-label="想展示的名字" enterkeyhint="go"><span class="boot__count" id="bootCount" aria-hidden="true">0/8</span></span>
+    <button class="boot__go" id="bootGo" type="submit">生成我的报告</button>
+  </form>
+</div>
+
+<div class="pick" id="pick" hidden>
+  <div class="pick__mask" id="pickMask"></div>
+  <div class="pick__sheet" role="dialog" aria-label="挑要印在小票上的项目">
+    <p class="pick__title">制作你的专属分享海报</p>
+    <p class="pick__sub">最多 4 项，先勾的是主行</p>
+    <ul class="pick__list" id="pickList"></ul>
+    <div class="pick__foot">
+      <span class="pick__n" id="pickN">已选 0/4</span>
+      <button class="pick__btn" id="pickCancel" type="button">取消</button>
+      <button class="pick__btn is-go" id="pickGo" type="button" disabled>生成</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var qs = new URLSearchParams(location.search);
+  var mock = ['v3', 'normal', 'empty', 'extreme', 'v2'].indexOf(qs.get('mock')) > -1 ? qs.get('mock') : 'v3';
+  if (qs.get('fx') === 'low') document.documentElement.setAttribute('data-fx', 'low');
+
+  var deck = document.getElementById('deck');
+  var boot = document.getElementById('boot');
+
+  /* 原生壳在就在，不在就是浏览器里预览 */
+  var hasNative = !!(window.AHU_NATIVE && window.AHU_NATIVE.postEvent);
+  function post(type, extra) {
+    if (!hasNative) return;
+    var ev = { type: type }, k;
+    if (extra) for (k in extra) ev[k] = extra[k];
+    window.AHU_NATIVE.postEvent(JSON.stringify(ev));
+  }
+
+  var TITLES = {
+    cover: '安大通 2026 年度报告', bill: '年度账单', meals: '三餐占比', breakfast: '早餐出勤率',
+    extremes: '时间极值', window: '最常去窗口', exam: '考试', hardestDay: '最累的一天',
+    attendance: '出勤率', punch: '打卡之最', timetable: '年度课表', earlyWeekend: '早八与周末课',
+    lifeShare: '人生进度', wallet: '校园卡余额', activity: '在校日常', finale: '收尾',
+    thanks: '谢谢你们', closing: '辞旧迎新'
+  };
+  var RENDER = {
+    cover: renderCover, bill: renderBill, meals: renderMeals, breakfast: renderBreakfast,
+    extremes: renderExtremes, window: renderWindow, exam: renderExam, hardestDay: renderHardestDay,
+    attendance: renderAttendance, punch: renderPunch, timetable: renderTimetable,
+    earlyWeekend: renderEarlyWeekend, wallet: renderWallet, activity: renderActivity,
+    lifeShare: renderLifeShare, finale: renderFinale, thanks: renderThanks, closing: renderClosing
+  };
+  var THEME = { cover: 'dark', finale: 'dark', closing: 'dark' };
+
+  /* 整幕缺失：契约里 scenes 已经剔过一遍，这里再按保留条件兜一次，避免留下空白页 */
+  var HAS = {
+    bill: function (p) { return !!p.bill; },
+    meals: function (p) {
+      var m = p.meals, c = m && m.counts;
+      return !!c && (c.breakfast + c.lunch + c.dinner + c.night) > 0;
+    },
+    breakfast: function (p) { return !!p.breakfast; },
+    extremes: function (p) { var e = p.extremes; return !!e && !!(e.earliestMeal || e.latestNight); },
+    window: function (p) { return !!(p.window && p.window.top); },
+    exam: function (p) { return !!p.exam && p.exam.count > 0; },
+    hardestDay: function (p) { return !!p.exam; },
+    attendance: function (p) { var a = p.attendance; return !!a && (a.normal + a.late + a.absent) > 0; },
+    punch: function (p) { var u = p.punch; return !!u && !!(u.earliest || u.tightest || u.topBuilding); },
+    timetable: function (p) { return !!p.timetable; },
+    earlyWeekend: function (p) { return !!p.timetable; },
+    wallet: function (p) { return !!p.wallet; },
+    activity: function (p) {
+      return !!(p.activity && p.coverage && p.coverage.card && p.coverage.card.available);
+    },
+    lifeShare: function (p) {
+      var s = p.persona;
+      return !!(s && s.lifeShareAtAHU != null && s.daysSinceAdmission != null && s.daysSinceBirth != null);
+    }
+  };
+  var EMO = {
+    cover: { e: '📅', s: 52, r: 6, pos: 'tr' },
+    bill: { e: '🧾', s: 40, r: -6, pos: 'tr' },
+    meals: { e: '🍚', s: 48, r: -5, pos: 'tr' },
+    breakfast: { e: '🥐', s: 36, r: 0, pos: 'in' },
+    extremes: { e: '🌅', s: 44, r: 0, pos: 'blk' },
+    window: { e: '🍲', s: 48, r: 0, pos: 'blk' },
+    exam: { e: '📝', s: 40, r: 0, pos: 'in' },
+    hardestDay: { e: '😪', s: 46, r: 0, pos: 'in' },
+    attendance: { e: '✅', s: 36, r: 0, pos: 'ring' },
+    punch: { e: '⏰', s: 50, r: 6, pos: 'tr' },
+    timetable: { e: '📚', s: 40, r: 0, pos: 'in' },
+    earlyWeekend: { e: '🥱', s: 48, r: 0, pos: 'in' },
+    lifeShare: { e: '⏳', s: 50, r: -6, pos: 'tr' },
+    wallet: { e: '💰', s: 48, r: 6, pos: 'tr' },
+    activity: { e: '🔥', s: 44, r: -5, pos: 'tr' },
+    finale: { e: '📮', s: 52, r: -8, pos: 'br' },
+    thanks: { e: '💌', s: 44, r: -6, pos: 'tr' },
+    closing: { e: '🎆', s: 56, r: 6, pos: 'tr' }
+  };
+  function emo(id) {
+    var c = EMO[id];
+    return '<span class="emo emo--' + c.pos + '" style="--s:' + c.s + 'px;--r:' + c.r + 'deg" aria-hidden="true">' + c.e + '</span>';
+  }
+
+  /* 小字：留空则不渲染；可以是函数，按真实数据生成 */
+  var WHEN = { breakfast: '早上', lunch: '中午', dinner: '晚上', night: '夜宵' };
+  var NOTE = {
+    bill: '新的一年，也要吃饱喝好，天天开心呀',
+    meals: function (p) {
+      var m = p.meals, k = ['breakfast', 'lunch', 'dinner', 'night'].sort(function (a, b) {
+        return (m.amountShare[b] || 0) - (m.amountShare[a] || 0);
+      })[0];
+      return '看来，' + WHEN[k] + '你的食欲更好';
+    },
+    breakfast: function (p) {
+      var b = p.breakfast;
+      return b && b.rate >= 0.8 ? '吃早饭是个好习惯，新的一年继续保持呀！' : '新的一年，别再忘了吃早饭啦';
+    },
+    extremes: '还记得这么早起，是为了忙什么吗',
+    window: '这么爱吃这一家？！那一定得多来尝尝！',
+    exam: '辛苦了老己，考了这么多场试',
+    hardestDay: '小字占位',
+    attendance: '考勤高手！',
+    punch: '有点危险！连我都替你捏了一把汗~',
+    timetable: '自己也没想到吧，不管是认真学还是水课，在教室居然度过了这么长时间！',
+    earlyWeekend: '呜啊，好困！希望新学期不要再有早八了！',
+    wallet: '该省省该花花，余额跨度有点大~',
+    activity: '看看全年的星图，回味一下在安大度过的这些天吧',
+    lifeShare: '从昨天，迈向明天'
+  };
+  function note(id, p) {
+    var t = NOTE[id];
+    if (typeof t === 'function') t = p ? t(p) : '';
+    return t ? '<p class="note">' + esc(t) + '</p>' : '';
+  }
+
+  /* ---------- 工具 ---------- */
+  function yuan(fen) {
+    var s = (Math.abs(fen) / 100).toFixed(2).split('.');
+    return s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + s[1];
+  }
+  function md(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? (+m[2]) + '月' + (+m[3]) + '日' : '';
+  }
+  function pct(v, d) { return (v * 100).toFixed(d === undefined ? 1 : d) + '%'; }
+  function hm(t) { var p = String(t).split(':'); return (+p[0]) + (+p[1]) / 60 + ((+p[2] || 0) / 3600); }
+  function doy(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return null;
+    return (new Date(+m[1], +m[2] - 1, +m[3]) - new Date(+m[1], 0, 1)) / 86400000;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /* 按码点拆字，emoji 不会被拆成半个 */
+  function cps(s) { return String(s).match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g) || []; }
+  /* 把 k 个"实心"均匀撒进 n 个位置，不暗示具体是哪几天 */
+  function spread(i, n, k) { return Math.floor((i + 1) * k / n) > Math.floor(i * k / n); }
+  /* 少量标记用黄金比撒，避免在方阵里排成一列 */
+  function scatter(n, k) {
+    var set = {}, j;
+    for (j = 0; j < k; j++) set[Math.floor(((j * 0.6180339887) % 1) * n)] = 1;
+    return set;
+  }
+
+  /* 格子多密由数据定，但列数不能太少，否则数据少时格子会被撑大 */
+  function gridCols(n, rows, maxPitch) {
+    var vw = (document.documentElement.clientWidth || 390) - 40;
+    return Math.max(Math.ceil(n / rows), Math.ceil(vw / maxPitch));
+  }
+
+  /* ---------- 01 封面：365 格日历拼出 2026 ---------- */
+  var D2 = ['.#####.', '.....##', '.....##', '.....##', '....##.', '..###..', '###....', '##.....', '##.....', '##.....', '##.....', '#######'];
+  var D0 = ['.#####.', '##...##', '##...##', '##...##', '##...##', '##...##', '##...##', '##...##', '##...##', '##...##', '##...##', '.#####.'];
+  var D6 = ['..####.', '.##....', '##.....', '##.....', '##.....', '#######', '##...##', '##...##', '##...##', '##...##', '##...##', '.#####.'];
+  var D7 = ['#######', '.....##', '.....##', '.....##', '....##.', '....##.', '...##..', '...##..', '..##...', '..##...', '.##....', '.##....'];
+  var DIGITS = [D2, D0, D2, D6];
+  var DIGITS_NEXT = [D2, D0, D2, D7];
+  var GX = .12, CW = .76, GY = .07, CH = .86, RX = .17, RY = .13;
+
+  function cell(x, y) {
+    return '<rect x="' + (x + GX) + '" y="' + (y + GY) + '" width="' + CW + '" height="' + CH + '" rx="' + RX + '" ry="' + RY + '"/>';
+  }
+  /* 每颗亮像素底下的光斑：紧的一圈亮、远的一圈散，都是比格子大的径向渐变。光斑各自独立叠加，密处自然更亮，不走滤镜 */
+  var YGLOW = '<defs><radialGradient id="yglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFF3DA" stop-opacity=".8"/><stop offset=".3" stop-color="#FBEBD2" stop-opacity=".42"/><stop offset=".55" stop-color="#F3EEE4" stop-opacity=".16"/><stop offset=".8" stop-color="#F3EEE4" stop-opacity=".04"/><stop offset="1" stop-color="#F3EEE4" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="yglow2" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFE6C2" stop-opacity=".14"/><stop offset=".45" stop-color="#F3EEE4" stop-opacity=".05"/><stop offset=".75" stop-color="#F3EEE4" stop-opacity=".02"/><stop offset="1" stop-color="#F3EEE4" stop-opacity="0"/></radialGradient></defs>';
+  /* 格子是竖长的矩形（约 8.6×15px），光斑按格子等比放大：上下左右的边缘亮度和衰减距离一致，圆光斑会让上下方向的光变薄 */
+  function glowCell(x, y, far) {
+    var s = far ? 4.6 : 2.8, ex = CW * (s - 1) / 2, ey = CH * (s - 1) / 2;
+    return '<rect class="yg-glow' + (far ? ' yg-glow--far' : '') + '" x="' + (x + GX - ex) + '" y="' + (y + GY - ey) + '" width="' + (CW + ex * 2) + '" height="' + (CH + ey * 2) + '" fill="url(#' + (far ? 'yglow2' : 'yglow') + ')"/>';
+  }
+  function yearGrid(year, digits) {
+    var days = [], total = 0, m, d, k, r, q, field = '', glyph = '';
+    for (m = 0; m < 12; m++) { days.push(new Date(year, m + 1, 0).getDate()); total += days[m]; }
+    for (m = 0; m < 12; m++) {
+      var row = '';
+      for (d = 0; d < days[m]; d++) row += cell(d, m);
+      field += '<g class="yg-row" style="--r:' + m + '">' + row + '</g>';
+    }
+    for (k = 0; k < 4; k++) {
+      var g = '', glow = '', far = '';
+      for (r = 0; r < 12; r++) for (q = 0; q < 7; q++) if (digits[k][r][q] === '#') { far += glowCell(k * 8 + q, r, 1); glow += glowCell(k * 8 + q, r, 0); g += cell(k * 8 + q, r); }
+      glyph += '<g class="yg-digit" style="--k:' + k + '">' + far + glow + g + '</g>';
+    }
+    return { total: total, svg: '<svg class="ygrid" viewBox="0 0 31 12" preserveAspectRatio="none" role="img" aria-label="' + year + '">' + YGLOW + field + glyph + '</svg>' };
+  }
+
+  /* 封面称号：按数据三选一。早餐、打卡、吃饭有中间态，数据在就必出一枚；早八、出勤、在校只在极端时出现。最多六枚。每枚 [emoji, 文案] */
+  function titles(p) {
+    var bf = p.breakfast || {}, tg = (p.punch || {}).tightest || {}, tt = p.timetable || {}, a = p.attendance || {}, act = p.activity || {}, b = p.bill || {};
+    var out = [];
+    if (bf.rate != null) out.push(bf.rate >= .8 ? ['🥐', '早餐出勤达人'] : bf.rate < .5 ? ['🛌', '不爱吃早饭之人'] : ['🤷', '吃不吃早餐看心情啦']);
+    if (tg.leadSeconds != null) out.push(tg.leadSeconds >= 600 ? ['☕', '上课最从容之人'] : tg.leadSeconds < 120 ? ['🏃', '不卡点打卡算浪费时间'] : ['🚶', '从从容容打卡']);
+    if (tt.earlyEightCount != null) {
+      if (tt.earlyEightCount >= 20) out.push(['⏰', '早八战神']);
+      else if (tt.earlyEightCount === 0) out.push(['😴', '早八绝缘体']);
+    }
+    if (a.normal + a.late + a.absent > 0) {
+      if (a.absent === 0 && a.late === 0) out.push(['🏅', '满勤模范']);
+      else if (a.absent >= 10) out.push(['🧭', '教室认路困难户']);
+    }
+    if (act.longestStreak != null) {
+      if (act.longestStreak >= 30) out.push(['📍', '在校钉子户']);
+      else if (act.longestStreak <= 5) out.push(['👻', '校园稀客']);
+    }
+    if (b.canteenCount != null) out.push(b.canteenCount >= 600 ? ['🍚', '食堂老饕'] : b.canteenCount < 100 ? ['🛵', '外卖艺术家'] : ['🍜', '食堂熟人']);
+    return out;
+  }
+
+  function renderCover(p) {
+    var year = p.year;
+    var grid = yearGrid(year, DIGITS);
+    var chips = titles(p);
+
+    return '' + emo('cover') + grid.svg +
+      '<h1 class="cover__title">在<span class="hand hand--an">安</span><span class="hand hand--da">大</span>，<span class="hand hand--tong">通</span>关' + year + '</h1>' +
+      '<p class="cover__note">' + (NICK ? esc(NICK) + ' 的 ' : '安大通 ') + year + ' 年度报告</p>' +
+      (chips.length ? '<ul class="chips">' + chips.map(function (c, i) {
+        return '<li class="chip" style="--i:' + i + '"><span class="chip__e" aria-hidden="true">' + c[0] + '</span>' + esc(c[1]) + '</li>';
+      }).join('') + '</ul>' : '') +
+      '<div class="hint"><span>向上滑动</span><svg viewBox="0 0 16 16"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg></div>';
+  }
+
+  /* ---------- 末尾页：辞旧迎新，来年的 365 格还空着 ---------- */
+  function closingGrid(year) {
+    var days = [], total = 0, m, d, k, r, q, field = '', glyph = '', idx = 0;
+    for (m = 0; m < 12; m++) { days.push(new Date(year, m + 1, 0).getDate()); total += days[m]; }
+    for (m = 0; m < 12; m++) {
+      var row = '';
+      for (d = 0; d < days[m]; d++) {
+        row += '<rect' + (idx === 0 ? ' class="is-first"' : '') + ' x="' + (d + GX) + '" y="' + (m + GY) + '" width="' + CW + '" height="' + CH + '" rx="' + RX + '" ry="' + RY + '" style="--i:' + idx + '"/>';
+        idx++;
+      }
+      field += '<g class="yg-row" style="--r:' + m + '">' + row + '</g>';
+    }
+    var gi = function (x, y) {
+      return '<rect x="' + (x + GX) + '" y="' + (y + GY) + '" width="' + CW + '" height="' + CH + '" rx="' + RX + '" ry="' + RY + '" style="--i:' + (y * 31 + x) + '"/>';
+    };
+    for (k = 0; k < 3; k++) {
+      var g = '';
+      for (r = 0; r < 12; r++) for (q = 0; q < 7; q++) if (DIGITS_NEXT[k][r][q] === '#') g += gi(k * 8 + q, r);
+      glyph += '<g class="yg-digit" style="--k:' + k + '">' + g + '</g>';
+    }
+    var oldG = '', newG = '';
+    for (r = 0; r < 12; r++) for (q = 0; q < 7; q++) {
+      if (D6[r][q] === '#') oldG += gi(24 + q, r);
+      if (D7[r][q] === '#') newG += gi(24 + q, r);
+    }
+    glyph += '<g class="yg-digit yg-digit--old" style="--k:3">' + oldG + '</g>' +
+      '<g class="yg-digit yg-digit--new" style="--k:3">' + newG + '</g>';
+    return {
+      total: total,
+      svg: '<svg class="ygrid ygrid--sweep" viewBox="0 0 31 12" preserveAspectRatio="none" role="img" aria-label="' + year + '">' + field + glyph + '</svg>'
+    };
+  }
+
+  function renderClosing(p) {
+    var year = p.year + 1;
+    var grid = closingGrid(year);
+    return '' + emo('closing') + grid.svg +
+      '<h1 class="closing__title">新元肇启，前路灿然。<br>' + year + '，让安大通陪你继续走下去吧~</h1>' +
+      '<div class="acts">' +
+      '<button class="act" type="button" id="actTop">回到顶部</button>' +
+      '<button class="act" type="button" id="actShare">分享报告</button>' +
+      '</div>';
+  }
+
+  /* ---------- 02 人生进度：一根人生条，安大那段实心 ---------- */
+  function renderLifeShare(p) {
+    var s = p.persona;
+    if (!s || s.lifeShareAtAHU == null || s.daysSinceAdmission == null || s.daysSinceBirth == null) return '';
+    var share = s.lifeShareAtAHU, days = s.daysSinceAdmission, born = s.daysSinceBirth;
+    var years = Math.max(1, Math.round(born / 365.25));  /* 人生多少年，一年一格 */
+    var i, ticks = '';
+    for (i = 0; i < years; i++) {
+      ticks += '<i class="life__tick" style="left:' + (years > 1 ? i / (years - 1) * 100 : 0).toFixed(2) + '%"></i>';
+    }
+    var at = ((1 - share) * 100).toFixed(2);
+    var labAlign = (1 - share) > 0.9 ? 'transform:translateX(-100%)' : 'transform:translateX(-50%)';
+    var line = s.highSchool
+      ? '距离你离开' + s.highSchool + '来到安大，已经有 ' + days + ' 天了'
+      : '距离你来到安大，已经有 ' + days + ' 天了';
+
+    return '' + emo('lifeShare') +
+      '<p class="eyebrow">' + line + '</p>' +
+      '<h1 class="life__line">你在安大度过了人生的</h1>' +
+      '<div class="big"><b>' + (share * 100).toFixed(1) + '%</b></div>' +
+      '<div class="life"><div class="life__track"></div>' + ticks +
+      '<div class="life__fill" style="left:' + at + '%"></div>' +
+      '<i class="life__mark" style="left:' + at + '%"></i>' +
+      '<span class="life__lab" style="left:0">出生</span>' +
+      '<span class="life__lab life__lab--top" style="left:' + at + '%;' + labAlign + '">来到安大</span>' +
+      '<span class="life__lab" style="right:0">今天</span>' +
+      '</div>' +
+      '<p class="meta"><span>人生 <b>' + born + '</b> 天</span><span>安大 <b>' + days + '</b> 天</span></p>' +
+      note('lifeShare', p);
+  }
+
+  /* ---------- 02 年度账单：12 格，一格一月 ---------- */
+  function odo(str) {
+    var html = '<span class="odo-cur">¥</span>', i = 0;
+    var strip = '01234567890123456789'.split('').map(function (x) { return '<span>' + x + '</span>'; }).join('');
+    str.split('').forEach(function (ch) {
+      if (/\d/.test(ch)) {
+        html += '<span class="odo-col"><span class="odo-strip" style="--d:' + (+ch) + ';--i:' + (i++) + '">' + strip + '</span></span>';
+      } else {
+        html += '<span class="odo-sep">' + ch + '</span>';
+      }
+    });
+    return html;
+  }
+
+  function renderBill(p) {
+    var b = p.bill;
+    if (!b) return '';
+
+    var total = yuan(b.totalExpenseFen);
+    var nDigit = (total.match(/\d/g) || []).length;
+    var w = nDigit * .66 + (total.length - nDigit) * .28 + .8;
+
+    var monthly = b.monthly || [];
+    var vals = monthly.map(function (x) { return x.expenseFen; });
+    var max = Math.max.apply(null, vals.concat([0]));
+    var min = Math.min.apply(null, vals.concat([max]));
+    var iMax = vals.indexOf(max), iMin = vals.indexOf(min);
+    var last = monthly.length - 1;
+
+    var cols = monthly.map(function (x, i) {
+      var cls = 'col' + (i === iMax && max > 0 ? ' is-max' : '') + (i === iMin && iMin !== iMax && min < max ? ' is-min' : '') +
+        (i === 0 ? ' is-edge-l' : '') + (i === last ? ' is-edge-r' : '');
+      var show = (i === iMax && max > 0) || (i === iMin && iMin !== iMax && min < max);
+      return '<div class="' + cls + '" style="--v:' + x.expenseFen + ';--i:' + i + '">' +
+        (show ? '<span class="col__val">¥' + yuan(x.expenseFen) + '</span>' : '') +
+        '<i class="col__bar"></i></div>';
+    }).join('');
+
+    var mons = monthly.map(function (x, i) {
+      return '<span class="' + (i === iMax && max > 0 ? 'on' : '') + '">' + (+x.month.slice(5)) + '</span>';
+    }).join('');
+
+    var d = b.maxDay;
+    var foot = d ? '<div class="foot"><div><span class="foot__k">单日最高</span>' +
+      '<span class="foot__s"><span>' + md(d.date) + '</span><span>' + d.count + ' 笔</span></span></div>' +
+      '<div class="foot__v">¥' + yuan(d.expenseFen) + '</div></div>' : '';
+
+    /* 口径：totalExpenseFen 是全部支出，吃饭要看 canteenFen */
+    var split = '';
+    if (b.canteenFen != null) split += '<span>吃饭 <b>¥' + yuan(b.canteenFen) + '</b></span>';
+    if (b.nonCanteenFen != null) split += '<span>非食堂 <b>¥' + yuan(b.nonCanteenFen) + '</b></span>';
+
+    return '' + emo('bill') +
+      '<p class="eyebrow">今年校园卡一共花了</p>' +
+      '<div class="hero" style="--w:' + w.toFixed(2) + '" role="img" aria-label="¥' + total + '">' + odo(total) + '</div>' +
+      '<p class="meta"><span><b>' + b.expenseCount + '</b>笔</span><span><b>' + b.activeDays + '</b>天有消费</span>' + split + '</p>' +
+      (monthly.length ? '<div class="chart" style="--max:' + (max || 1) + '"><div class="chart__plot">' + cols + '</div><div class="chart__mons">' + mons + '</div></div>' : '') +
+      foot +
+      note('bill', p);
+  }
+
+  /* ---------- 03 三餐：四段占比斜排加透视 ---------- */
+  function renderMeals(p) {
+    var m = p.meals;
+    if (!m) return '';
+    var NAMES = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', night: '夜宵' };
+    var segs = ['breakfast', 'lunch', 'dinner', 'night'].map(function (k) {
+      return { k: k, name: NAMES[k], share: m.amountShare[k] || 0, count: m.counts[k] || 0, cshare: m.countShare[k] || 0 };
+    }).sort(function (a, b) { return b.share - a.share; });
+
+    var lines = segs.map(function (s, i) {
+      return '<div class="mline' + (i === 0 ? ' is-max' : '') + '" style="--v:' + s.share + ';--i:' + i + ';--step:14px">' +
+        '<span class="mline__k">' + s.name + '</span><b class="mline__v">' + pct(s.share) + '</b></div>';
+    }).join('');
+
+    var counts = segs.map(function (s) {
+      return '<div>' + s.name + '<b>' + pct(s.cshare) + '</b></div>';
+    }).join('');
+
+    return '' + emo('meals') +
+      '<p class="eyebrow">钱主要花在' + segs[0].name + '上了</p>' +
+      '<p class="axis">金额占比</p>' +
+      '<div class="plane"><div class="plane__in">' + lines + '</div></div>' +
+      '<p class="axis">笔数占比</p>' +
+      '<div class="counts">' + counts + '</div>' +
+      note('meals', p);
+  }
+
+  /* ---------- 04 早餐：301 个点里点亮 96 个 ---------- */
+  function renderBreakfast(p) {
+    var b = p.breakfast;
+    if (!b) return '';
+    var n = b.eligibleDays, lit = b.breakfastDays, i, dots = '';
+    for (i = 0; i < n; i++) dots += '<i class="' + (spread(i, n, lit) ? 'on' : '') + '" style="--i:' + i + '"></i>';
+
+    var line;
+    var miss = 1 - b.rate;
+    var tail = '，早餐出勤率达到了';
+    if (lit === 0) line = '这一年，你一顿早饭都没吃' + tail;
+    else if (lit === n) line = '这一年，一顿早饭都没落下' + tail;
+    else if (Math.abs(miss - 2 / 3) < 0.02) line = '三分之二的日子，你没吃早饭' + tail;
+    else line = pct(miss, 0) + ' 的日子，你没吃早饭' + tail;
+
+    return '' +
+      '<p class="eyebrow">' + line + '</p>' +
+      '<div class="big"><b>' + pct(b.rate) + '</b>' + emo('breakfast') + '</div>' +
+      '<div class="dots" style="--cols:' + gridCols(n, 15, 20) + '">' + dots + '</div>' +
+      '<p class="meta"><span><b>' + n + '</b>天里</span><span><b>' + lit + '</b>天吃了</span></p>' +
+      note('breakfast', p);
+  }
+
+  /* ---------- 05 时间极值：24 小时带，两端各一个时间 ---------- */
+  function renderExtremes(p) {
+    var e = p.extremes;
+    if (!e) return '';
+    var a = e.earliestMeal, z = e.latestNight;
+    var ticks = '';
+    for (var h = 0; h <= 24; h += 6) ticks += '<i class="band__tick" style="left:' + (h / 24 * 100) + '%"></i>';
+
+    var early = a ? '<div class="side side--early" style="--x:' + (hm(a.time) / 24 * 100).toFixed(1) + '">' + emo('extremes') +
+      '<span class="side__k">最早的一顿</span><b class="side__t">' + a.time + '</b>' +
+      '<span class="side__s">' + md(a.date) + '　¥' + yuan(a.amountFen) + '</span></div>' : '';
+
+    var late = z ? '<div class="side side--late" style="--x:' + (hm(z.time) / 24 * 100).toFixed(1) + '">' +
+      '<span class="side__k">最晚的一顿</span><b class="side__t">' + z.time + '</b>' +
+      '<span class="side__s">' + md(z.date) + '　¥' + yuan(z.amountFen) + '</span></div>' : '';
+
+    return '' +
+      '<p class="eyebrow">一年里，最早的一顿和最晚的一顿</p>' +
+      '<div class="band">' +
+      '<div class="band__track"></div>' + ticks +
+      (a ? '<i class="band__pin" style="left:' + (hm(a.time) / 24 * 100).toFixed(1) + '%"></i>' : '') +
+      (z ? '<i class="band__pin" style="left:' + (hm(z.time) / 24 * 100).toFixed(1) + '%"></i>' : '') +
+      '<div class="band__mons"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>' +
+      '</div>' + early + late + note('extremes', p);
+  }
+
+  /* ---------- 06 窗口：一个窗口框 ---------- */
+  function renderWindow(p) {
+    var w = p.window;
+    if (!w || !w.top) return '';
+    var t = w.top;
+    var name = t.windowName || t.location || t.canteen;
+    return '' +
+      '<p class="eyebrow">你的固定食堂席位</p>' +
+      '<div class="win">' + emo('window') + '<span class="win__tab">窗口</span>' +
+      '<b class="win__name">' + esc(name) + '</b>' +
+      (t.windowName && t.location ? '<span class="win__loc">' + esc(t.location) + '</span>' : '') +
+      '</div>' +
+      '<p class="meta"><span><b>' + t.mealCount + '</b>次</span><span>均价 <b>¥' + yuan(t.avgFen) + '</b></span></p>' + note('window', p);
+  }
+
+  /* ---------- 07 考试：23 个点，座位号写在点里 ---------- */
+  function renderExam(p) {
+    var x = p.exam;
+    if (!x) return '';
+    var seat = x.luckySeat, k = seat ? seat.count : 0, i, dots = '';
+    var marks = scatter(x.count, k);
+    for (i = 0; i < x.count; i++) {
+      var on = marks[i];
+      dots += '<i class="' + (on ? 'on' : '') + '" style="--i:' + i + '">' + (on ? esc(seat.seatNum) : '') + '</i>';
+    }
+    var cols = Math.max(6, Math.ceil(x.count / 4));
+    return '' +
+      '<p class="eyebrow">' + x.count + ' 场考试，散在 ' + x.roomCount + ' 个考场</p>' +
+      '<div class="big"><b>' + x.count + '</b><span>场</span>' + emo('exam') + '</div>' +
+      (seat ? '<p class="eyebrow eyebrow--under">' + esc(seat.seatNum) + ' 号是你的幸运座位号，这一年坐它考了 ' + seat.count + ' 场试</p>' : '') +
+      '<div class="exams" style="--cols:' + cols + ';--gap:' + (cols > 10 ? 4 : 12) + 'px;--len:' + Math.max(1, String(seat ? seat.seatNum : '').length) + '">' + dots + '</div>' +
+      note('exam', p);
+  }
+
+  /* ---------- 08 最累的一天：时间条，课程名层叠错位 ---------- */
+  function renderHardestDay(p) {
+    var x = p.exam;
+    if (!x) return '';
+    var h = x.hardestDay, b = x.busiestDay;
+    if (!h) {
+      if (!b) {
+        /* 契约只要考试可用就保留这一幕，三项都空时给个不空白的底 */
+        return '' +
+          '<p class="eyebrow">' + x.count + ' 场考试，没有排出连考</p>' +
+          '<div class="big"><b>' + x.count + '</b><span>场</span>' + emo('hardestDay') + '</div>' +
+          note('hardestDay', p);
+      }
+      return '' +
+        '<p class="eyebrow">' + md(b.date) + '，一天 ' + b.count + ' 门</p>' +
+        '<div class="big"><b>' + b.count + '</b><span>门</span>' + emo('hardestDay') + '</div>' +
+        note('hardestDay', p);
+    }
+    var hours = h.spanMinutes / 60;
+    var cards = (h.courses || []).map(function (c, i) {
+      return '<div class="stack__card' + (i === 0 ? ' is-max' : '') + '" style="--i:' + i + '">' + esc(c) + '</div>';
+    }).join('');
+    var extra = [];
+    if (x.backToBackCount) extra.push('<span>连考 <b>' + x.backToBackCount + '</b>次</span>');
+    if (b && b.date !== h.date) extra.push('<span>最忙 <b>' + md(b.date) + '</b>　' + b.count + ' 门</span>');
+
+    return '' +
+      '<p class="eyebrow">' + md(h.date) + '，从 ' + h.startTime + ' 考到 ' + h.endTime + '</p>' +
+      '<div class="big"><b>' + (Math.round(hours * 10) / 10) + '</b><span>小时</span>' + emo('hardestDay') + '</div>' +
+      (cards ? '<div class="stack" style="--n:' + (h.courses || []).length + '">' + cards + '</div>' : '') +
+      '<div class="ruler"><span>' + h.startTime + '</span><i></i><span>' + h.endTime + '</span></div>' +
+      (extra.length ? '<p class="meta">' + extra.join('') + '</p>' : '');
+  }
+
+  /* 珠子分配：总次数超过上限就按比例取整，非零状态至少 1 颗 */
+  function beadAlloc(normal, late, absent, max) {
+    var total = normal + late + absent;
+    if (!total) return null;
+    var n = Math.min(total, max);
+    var parts = [['absent', absent], ['late', late], ['normal', normal]], alloc = {};
+    if (total <= max) {
+      parts.forEach(function (s) { alloc[s[0]] = s[1]; });
+      return { n: n, alloc: alloc };
+    }
+    var left = max;
+    parts.forEach(function (s) { alloc[s[0]] = Math.floor(s[1] / total * max); left -= alloc[s[0]]; });
+    parts.map(function (s) { return { k: s[0], r: s[1] / total * max - alloc[s[0]] }; })
+      .sort(function (a, b) { return b.r - a.r; }).slice(0, left)
+      .forEach(function (s) { alloc[s.k] += 1; });
+    parts.forEach(function (s) {
+      if (s[1] > 0 && !alloc[s[0]]) {
+        var big = parts.slice().sort(function (a, b) { return alloc[b[0]] - alloc[a[0]]; })[0];
+        alloc[big[0]] -= 1; alloc[s[0]] = 1;
+      }
+    });
+    return { n: n, alloc: alloc };
+  }
+  function beadMarks(n, alloc) {
+    var marks = {}, j, step;
+    step = alloc.absent ? n / alloc.absent : 0;
+    for (j = 0; j < alloc.absent; j++) marks[j === 0 ? 0 : Math.round((j + .5) * step) % n] = 'absent';
+    step = alloc.late ? n / alloc.late : 0;
+    for (j = 0; j < alloc.late; j++) marks[Math.min(n - 1, Math.round((j + 1) * step - 1))] = 'late';
+    return marks;
+  }
+
+  /* ---------- 09 出勤：46 个点排成环，文字沿弧线 ---------- */
+  function renderAttendance(p) {
+    var a = p.attendance;
+    if (!a) return '';
+    var total = a.normal + a.late + a.absent;
+    if (!total) return '';
+
+    var beads = beadAlloc(a.normal, a.late, a.absent, 46);
+    if (!beads) return '';
+    var n = beads.n, alloc = beads.alloc;
+    var marks = beadMarks(n, alloc);
+
+    var R = 112, cx = 130, cy = 130, i, dots = '';
+
+    for (i = 0; i < n; i++) {
+      var ang = -Math.PI / 2 + i * 2 * Math.PI / n;
+      var x = (cx + R * Math.cos(ang)).toFixed(1), y = (cy + R * Math.sin(ang)).toFixed(1);
+      if (marks[i] === 'absent') dots += '<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="none" stroke="currentColor" stroke-width="1.2"/>';
+      else if (marks[i] === 'late') dots += '<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2"/>';
+      else dots += '<circle cx="' + x + '" cy="' + y + '" r="5.5" fill="currentColor"/>';
+    }
+
+    var leave = '', ln = Math.min(a.leave, 8), lg = ln > 1 ? Math.min(20, 160 / (ln - 1)) : 0;
+    for (i = 0; i < ln; i++) {
+      leave += '<circle cx="' + (cx - (ln - 1) * lg / 2 + i * lg).toFixed(1) + '" cy="' + (cy + R + 34) + '" r="5.5" fill="currentColor" fill-opacity=".3"/>';
+    }
+
+    return '' +
+      '<p class="eyebrow">' + total + ' 次点名，' + a.normal + ' 次按时到</p>' +
+      '<div class="ring">' + emo('attendance') +
+      '<svg viewBox="0 0 260 300" role="img" aria-label="出勤率 ' + pct(a.rate) + '">' +
+      '<defs><path id="arcTop" d="M46,130 A84,84 0 0 1 214,130"/></defs>' +
+      '<text font-size="12" letter-spacing="4" fill="currentColor" fill-opacity=".66"><textPath href="#arcTop" startOffset="50%" text-anchor="middle">出勤率</textPath></text>' +
+      '<g fill="currentColor">' + dots + '</g>' + leave +
+      '</svg>' +
+      '<div class="ring__num"><b>' + pct(a.rate) + '</b><span>' + a.courseCount + ' 门课有记录</span></div>' +
+      (a.absent ? '<span class="ring__tag ring__tag--absent">缺勤 ' + a.absent + '</span>' : '') +
+      (a.leave ? '<span class="ring__tag ring__tag--leave">请假 ' + a.leave + ' 次，不计入</span>' : '') +
+      '</div>' +
+      note('attendance', p);
+  }
+
+  /* ---------- 10 打卡：倒计时带，主数字斜切 ---------- */
+  function renderPunch(p) {
+    var u = p.punch;
+    if (!u) return '';
+    var e = u.earliest, t = u.tightest, tb = u.topBuilding;
+    var base = 7, span = 1; /* 07:00 → 08:00 */
+    function pos(time) { return Math.max(0, Math.min(100, (hm(time) - base) / span * 100)); }
+
+    var hero, line, band = '';
+    if (t) {
+      hero = '<div class="big"><b class="skew">' + t.leadSeconds + '</b><span>秒</span></div>';
+      line = '最险的一次，只提前 ' + t.leadSeconds + ' 秒';
+    } else if (e) {
+      hero = '<div class="big"><b class="skew">' + e.leadMinutes + '</b><span>分钟</span></div>';
+      line = '最早的一次，提前 ' + e.leadMinutes + ' 分钟';
+    } else if (tb) {
+      hero = '<div class="big"><b>' + tb.count + '</b><span>次</span></div>';
+      line = '最常打卡的教学楼';
+    } else {
+      hero = '';
+      line = '打卡记录';
+    }
+
+    var rows = '';
+    if (e) rows += '<div><span>' + md(e.date) + '　' + e.punchTime + '</span><span>提前 <b>' + e.leadMinutes + '</b> 分钟　' + esc(e.courseName) + '</span></div>';
+    if (t) rows += '<div><span>' + md(t.date) + '　' + t.punchTime + '</span><span>提前 <b>' + t.leadSeconds + '</b> 秒　' + esc(t.courseName) + '</span></div>';
+    if (tb) rows += '<div><span>最常打卡</span><span>' + esc(tb.name) + '　<b>' + tb.count + '</b> 次</span></div>';
+
+    if (e || t) {
+      band = '<div class="cd"><div class="cd__track"></div>' +
+        (e ? '<i class="cd__pin" style="left:' + pos(e.punchTime).toFixed(1) + '%"></i>' : '') +
+        (t ? '<i class="cd__pin is-max" style="left:' + pos(t.punchTime).toFixed(1) + '%"></i>' : '') +
+        '<i class="cd__end"></i><span class="cd__lab">08:00 上课</span>' +
+        '<span class="cd__lab cd__lab--l">07:00</span></div>';
+    }
+
+    return '' + emo('punch') +
+      '<p class="eyebrow">' + line + '</p>' + hero + band +
+      (rows ? '<div class="rows">' + rows + '</div>' : '') + note('punch', p);
+  }
+
+  /* ---------- 11 课表：612 个小格 ---------- */
+  function renderTimetable(p) {
+    var t = p.timetable;
+    if (!t) return '';
+    var top = t.topBuilding, k = top ? top.count : 0, i, cells = '';
+    for (i = 0; i < t.sessionCount; i++) cells += '<i class="' + (spread(i, t.sessionCount, k) ? 'on' : '') + '" style="--i:' + i + '"></i>';
+    var hours = Math.round(t.totalMinutes / 60);
+    var cols = gridCols(t.sessionCount, t.sessionCount > 700 ? 24 : 17, 12.7);
+
+    return '' +
+      '<p class="eyebrow">' + t.sessionCount + ' 课次，' + t.courseCount + ' 门课</p>' +
+      '<div class="big"><b>' + t.sessionCount + '</b><span>课次</span>' + emo('timetable') + '</div>' +
+      '<div class="cells" style="--cols:' + cols + ';--gap:' + (cols > 80 ? .5 : cols > 50 ? 1 : 2.7) + 'px">' + cells + '</div>' +
+      '<p class="meta"><span><b>' + t.semesterCount + '</b>个学期</span><span><b>' + hours + '</b>小时</span></p>' +
+      (top ? note('timetable', p) : '');
+  }
+
+  /* ---------- 12 早八：一周七天条带，两个数字上下错位 ---------- */
+  function renderEarlyWeekend(p) {
+    var t = p.timetable;
+    if (!t) return '';
+    var days = ['一', '二', '三', '四', '五', '六', '日'], week = '';
+    days.forEach(function (d, i) {
+      week += '<i class="' + (i >= 5 ? 'on' : '') + '" style="--i:' + i + '">' + d + '</i>';
+    });
+    return '' +
+      '<p class="eyebrow">早八和周末课</p>' +
+      '<div class="pair"><div class="pair__a">' + t.earlyEightCount + '<span>次早八</span>' + emo('earlyWeekend') + '</div>' +
+      '<div class="pair__b">' + t.weekendSessionCount + '<span>次周末课</span></div></div>' +
+      '<div class="week">' + week + '</div>' +
+      note('earlyWeekend', p);
+  }
+
+  /* ---------- 校园卡余额：一根竖直刻度，两端是最低和最高 ---------- */
+  function renderWallet(p) {
+    var w = p.wallet;
+    if (!w) return '';
+    var min = w.balanceMinFen, max = w.balanceMaxFen, i;
+    var ticks = '';
+    for (i = 0; i <= 10; i++) ticks += '<i class="scale__tick" style="top:' + (i * 10) + '%"></i>';
+
+    var rows = '';
+    [['今年的第一顿', w.firstMeal], ['最贵的一顿', w.priciestMeal]].forEach(function (it) {
+      var m = it[1];
+      if (!m) return;
+      rows += '<div><span>' + it[0] + '</span><span>' + md(m.date) + '　' + m.time + '</span><span><b>¥' + yuan(m.amountFen) + '</b></span></div>';
+    });
+
+    var scale = '';
+    if (min !== null && min !== undefined) {
+      scale = '<div class="scale"><div class="scale__line"></div>' + ticks +
+        (max !== null && max !== undefined
+          ? '<i class="scale__dot" style="top:0"></i><div class="scale__lab" style="top:0"><b>¥' + yuan(max) + '</b><span>最高</span></div>'
+          : '') +
+        '<i class="scale__dot" style="top:100%"></i><div class="scale__lab" style="top:100%"><b>¥' + yuan(min) + '</b><span>最低</span></div>' +
+        '</div>';
+    }
+
+    return '' + emo('wallet') +
+      '<p class="eyebrow">卡里最低的时候，只剩</p>' +
+      '<div class="big"><span class="cur">¥</span><b>' + yuan(min) + '</b></div>' +
+      scale +
+      (rows ? '<div class="rows rows--three">' + rows + '</div>' : '') +
+      note('wallet', p);
+  }
+
+  /* ---------- 在校日常：52 周热力图，连续那段点亮 ---------- */
+  function renderActivity(p) {
+    var a = p.activity;
+    if (!a) return '';
+    var year = p.year, jan1 = new Date(year, 0, 1);
+    var off = (jan1.getDay() + 6) % 7;          /* 周一为 0 */
+    var weeks = 53, wd, w, n;
+    var lit = {};
+    (a.days || []).forEach(function (d) {
+      var k = doy(d.date);
+      if (k !== null) lit[k] = 1;
+    });
+    var st = doy(a.streakStart), en = doy(a.streakEnd);
+
+    var cells = '';
+    for (wd = 0; wd < 7; wd++) {
+      for (w = 0; w < weeks; w++) {
+        n = w * 7 + wd - off;
+        if (n < 0 || n > 364) { cells += '<i class="void"></i>'; continue; }
+        var cls = lit[n] ? 'on' : '';
+        if (st !== null && en !== null && n >= st && n <= en) cls = 'streak';
+        cells += '<i class="' + cls + '"></i>';
+      }
+    }
+
+    var mons = '';
+    for (var m = 0; m < 12; m++) {
+      var first = new Date(year, m, 1);
+      var wk = Math.floor(((first - jan1) / 86400000 + off) / 7);
+      mons += '<span style="left:' + Math.min(94, wk / weeks * 100).toFixed(1) + '%">' + (m + 1) + '月</span>';
+    }
+
+    return '' + emo('activity') +
+      '<p class="eyebrow">最长的一次，你连续 ' + a.longestStreak + ' 天都在学校</p>' +
+      '<div class="big"><b>' + a.longestStreak + '</b><span>天</span></div>' +
+      '<div class="heat">' + cells + '</div>' +
+      '<div class="heat__mons">' + mons + '</div>' +
+      '<p class="meta"><span><b>' + a.activeDays + '</b>天有事件</span>' +
+      (st !== null && en !== null ? '<span><b>' + md(a.streakStart) + '</b> 到 <b>' + md(a.streakEnd) + '</b></span>' : '') +
+      '</p>' +
+      note('activity', p);
+  }
+
+  /* ---------- 13 收尾：覆盖区间时间带 ---------- */
+  function renderFinale(p) {
+    var c = p.coverage || {};
+    var LABELS = { card: '校园卡', attendance: '考勤', exam: '考试', timetable: '课表' };
+    var ACTIONS = {};
+    (p.missingSources || []).forEach(function (s) { ACTIONS[s.id] = s.action; });
+    var days = 365, rows = '';
+
+    ['card', 'attendance', 'exam', 'timetable'].forEach(function (k) {
+      var s = c[k];
+      if (!s || !s.available) {
+        rows += '<div class="cov__row"><span class="cov__k">' + LABELS[k] + '</span>' +
+          '<button class="cov__miss" type="button" data-source="' + k + '">没有数据　' + esc(ACTIONS[k] || '去绑定') + '</button></div>';
+        return;
+      }
+      var a = doy(s.from), z = doy(s.to);
+      if (a === null || z === null) {
+        rows += '<div class="cov__row"><span class="cov__k">' + LABELS[k] + '</span>' +
+          '<span class="cov__miss">覆盖区间未知</span></div>';
+        return;
+      }
+      var left = a / days * 100, width = (z - a + 1) / days * 100;
+      var count = s.recordCount !== undefined ? s.recordCount + ' 条' : (s.semesterCount !== undefined ? s.semesterCount + ' 个学期' : '');
+      rows += '<div class="cov__row"><span class="cov__k">' + LABELS[k] + '</span>' +
+        '<span class="cov__track"><i class="cov__bar" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%"></i></span>' +
+        '<span class="cov__meta"><span>' + md(s.from) + ' 至 ' + md(s.to) + '</span><span>' + count + '</span></span></div>';
+    });
+
+    return '' +
+      '<p class="eyebrow">' + p.year + ' 年度报告</p>' +
+      '<h1 class="fin__title">这些数字，<br>是你 ' + p.year + ' 的一部分</h1>' +
+      '<div class="cov">' + rows + '</div>' +
+      (c.dataStartAt ? '<p class="fin__note">数据自 ' + esc(c.dataStartAt) + ' 起</p>' : '') +
+      emo('finale');
+  }
+
+  /* ---------- 15 谢谢你们：安大通自己的一年。纯硬编码，不读 payload ---------- */
+  function renderThanks(p) {
+    function n(v) { return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+    var BRAND = '<span class="hand hand--an">安</span><span class="hand hand--da">大</span><span class="hand hand--tong">通</span>';
+    function row(i, k, v, sub) {
+      return '<div class="th__row' + (sub ? ' is-hero' : '') + '" style="--i:' + i + '">' +
+        '<span class="th__k">' + k + '</span>' +
+        '<div class="th__n"><b>' + n(v) + '</b><span>次</span></div>' +
+        (sub || '') + '</div>';
+    }
+    return emo('thanks') +
+      '<h1 class="th__title">其实，' + BRAND + '今年也陪你们走了很久……</h1>' +
+      '<div class="th">' +
+        row(0, '课程表被全体用户使用了', 130517) +
+        row(1, '校园卡支付码被使用了', 66808) +
+        row(2, '有效使用行为', 320477, '<span class="th__sub">覆盖用户超 <b>2000</b> 人</span>') +
+      '</div>' +
+      '<p class="th__say">是你们的一条条反馈、一个个愿望和建议才有了现在的安大通。来年我们一起携手做得更好～</p>' +
+      '<p class="th__date">数据截至 2026-12-15</p>';
+  }
+
+  /* ---------- 分享前挑项目：候选按此顺序列出有数据的，勾最多 4 项，第一个勾的是主行 ---------- */
+  var PICKS = [
+    { id: 'canteen', lab: '全年吃饭花费', val: function (p) { var b = p.bill || {}; return b.canteenFen != null ? { v: '¥' + yuan(b.canteenFen) } : null; } },
+    { id: 'breakfast', lab: '吃早餐率', val: function (p) { var b = p.breakfast || {}; return b.rate != null ? { v: (b.rate * 100).toFixed(1), u: '%' } : null; } },
+    { id: 'early', lab: '早八次数', val: function (p) { var t = p.timetable || {}; return t.earlyEightCount != null ? { v: String(t.earlyEightCount), u: '次' } : null; } },
+    { id: 'tight', lab: '最极限打卡', val: function (p) { var t = (p.punch || {}).tightest || {}; return t.leadSeconds != null ? { pre: '上课前', v: String(t.leadSeconds), u: '秒' } : null; } },
+    { id: 'att', lab: '出勤率', val: function (p) { var a = p.attendance || {}; return a.rate != null && a.normal + a.late + a.absent > 0 ? { v: (a.rate * 100).toFixed(1), u: '%' } : null; } },
+    { id: 'streak', lab: '最长连续在校', val: function (p) { var a = p.activity || {}; return a.longestStreak != null ? { v: String(a.longestStreak), u: '天' } : null; } },
+    { id: 'hours', lab: '上课总时长', val: function (p) { var t = p.timetable || {}; return t.totalMinutes != null ? { v: String(Math.round(t.totalMinutes / 60)), u: '小时' } : null; } },
+    { id: 'active', lab: '在校活跃天数', val: function (p) { var a = p.activity || {}; return a.activeDays != null ? { v: String(a.activeDays), u: '天' } : null; } }
+  ];
+  var pick = document.getElementById('pick'), pickList = document.getElementById('pickList'), pickGo = document.getElementById('pickGo'), pickN = document.getElementById('pickN');
+  var picked = null, pickBackup = null;
+  function candidates(p) {
+    return PICKS.map(function (c) { var v = c.val(p); return v ? { id: c.id, lab: c.lab, v: v } : null; }).filter(Boolean);
+  }
+  function defaultPick(p) { return candidates(p).slice(0, 4).map(function (c) { return c.id; }); }
+  function drawPickList() {
+    pickList.innerHTML = candidates(PAYLOAD).map(function (c) {
+      var k = picked.indexOf(c.id), on = k > -1;
+      return '<li class="pick__row' + (on ? ' is-on' : '') + (k === 0 ? ' is-hero' : '') + '" data-id="' + c.id + '">' +
+        '<i class="pick__no">' + (on ? k + 1 : '') + '</i><span class="pick__lab">' + c.lab + '</span>' +
+        '<span class="pick__val">' + (c.v.pre ? esc(c.v.pre) + ' ' : '') + esc(c.v.v) + (c.v.u ? '<i class="pick__u">' + esc(c.v.u) + '</i>' : '') + '</span></li>';
+    }).join('');
+    pickN.textContent = '已选 ' + picked.length + '/4';
+    pickGo.disabled = !picked.length;
+  }
+  function openPick() {
+    if (!PAYLOAD) return;
+    picked = (picked && picked.length ? picked : defaultPick(PAYLOAD));
+    pickBackup = picked.slice();
+    drawPickList();
+    pick.hidden = false;
+  }
+  function closePick(cancel) {
+    if (cancel) picked = pickBackup;
+    pick.hidden = true;
+  }
+  pickList.addEventListener('click', function (e) {
+    var r = e.target.closest ? e.target.closest('.pick__row') : null;
+    if (!r) return;
+    var k = picked.indexOf(r.dataset.id);
+    if (k > -1) picked.splice(k, 1); else if (picked.length < 4) picked.push(r.dataset.id);
+    drawPickList();
+  });
+  document.getElementById('pickMask').addEventListener('click', function () { closePick(true); });
+  document.getElementById('pickCancel').addEventListener('click', function () { closePick(true); });
+  pickGo.addEventListener('click', function () { closePick(false); doShare(); });
+
+  /* ---------- 分享卡：食堂小票，1080×1440（设计稿 poster-03-receipt） ---------- */
+  var BARCODE = (function () {
+    /* 伪 Code128：固定种子，每次画出来都一样。宽 576，右端 120 让给二维码 */
+  var M = 2, W = 576, px = 8, seed = 20261216, out = [];
+    function rnd(n) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; }
+    function bar(w) { out.push([px, w * M]); px += w * M; }
+    function symbol(w) { for (var i = 0; i < 6; i += 2) { bar(w[i]); if (i < 5) px += w[i + 1] * M; } }
+    symbol([2, 1, 1, 2, 3, 2]);
+    while (px + 22 + 26 <= W - 8) {
+      var w = [1 + rnd(4), 1 + rnd(4), 1 + rnd(4), 1 + rnd(4), 1 + rnd(4), 1 + rnd(4)];
+      var s = w[0] + w[1] + w[2] + w[3] + w[4] + w[5], k;
+      while (s < 11) { k = rnd(6); if (w[k] < 4) { w[k]++; s++; } }
+      while (s > 11) { k = rnd(6); if (w[k] > 1) { w[k]--; s--; } }
+      symbol(w);
+    }
+    symbol([2, 3, 3, 1, 1, 1]); bar(2);
+    return out;
+  })();
+  /* 二维码：https://openahu.org/projects/ahutong/ 的 29×29 模块矩阵（纠错 M），离线算好，1 = 墨 */
+  var QR = [
+    '11111110110100110110001111111', '10000010001100001101101000001', '10111010001010100111001011101',
+    '10111010101000011010101011101', '10111010101110111110001011101', '10000010101010000111101000001',
+    '11111110101010101010101111111', '00000000101111000100000000000', '10001011111111010101011111001',
+    '10110001100001111010001111111', '00000111001110010110111110001', '00001100100100100111101011011',
+    '00110011111001110100110000010', '11100100011000011010101111111', '01010110100101111000110001101',
+    '10010101110001010111111000011', '01011110101101001101110000010', '10010100011011111000011111011',
+    '00000011001000010110001100101', '00100101000000110101001100011', '11011010000111101101111111001',
+    '00000000100010011000100010001', '11111110101111111001101011101', '10000010000001011111100010001',
+    '10111010110101010111111111010', '10111010001001111110000100001', '10111010010101110011110001111',
+    '10000010000000011110100011011', '11111110111001000100101101010'
+  ];
+  var grainTile = null;
+  function grain() {
+    /* 180×180 颗粒瓦片：黑色，透明度 0–.1。两层格点噪声双线性插值、环形拼接，模拟 feTurbulence 的
+       fractalNoise；相邻像素相关，PNG 才压得动（纯白噪声一张卡要多出三四百 KB）。首次出图时才算 */
+    if (grainTile) return grainTile;
+    var S = 180, t = document.createElement('canvas');
+    t.width = t.height = S;
+    var c = t.getContext('2d'), im = c.createImageData(S, S), seed = 7;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    function lattice(n) { var a = new Float32Array(n * n); for (var i = 0; i < a.length; i++) a[i] = rnd() * 2 - 1; return a; }
+    function sample(a, n, u, v) {
+      var i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, i1 = (i + 1) % n, j1 = (j + 1) % n;
+      i %= n; j %= n;
+      return (a[j * n + i] * (1 - fu) + a[j * n + i1] * fu) * (1 - fv) + (a[j1 * n + i] * (1 - fu) + a[j1 * n + i1] * fu) * fv;
+    }
+    var n1 = 153, n2 = 306, A = lattice(n1), B = lattice(n2), d = im.data;
+    for (var y = 0; y < S; y++) for (var x = 0; x < S; x++) {
+      var v = (sample(A, n1, x / S * n1, y / S * n1) + .5 * sample(B, n2, x / S * n2, y / S * n2)) / 1.5;
+      d[(y * S + x) * 4 + 3] = Math.round((v + 1) / 2 * 25.5);
+    }
+    c.putImageData(im, 0, 0);
+    return (grainTile = t);
+  }
+
+  function drawShareCard(p) {
+    var W = 1080, H = 1440, RW = 840, PL = 58, CR = RW - PL, year = String(p.year);
+    var INK = '#141312', PAPER = '#FCF9F3', AMBER = '#D98A14', RED = '#C0392B';
+    var DISP = '"Poster Sans","Noto Serif SC",sans-serif', BLK = '"Archivo","Noto Serif SC",sans-serif';
+    var CN = '"Noto Serif SC",serif';
+    var HANDF = '"AHU Hand Full","Noto Serif SC",serif';
+    var UI = '"PingFang SC","Microsoft YaHei UI",sans-serif';
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var x = cv.getContext('2d');
+    var nls = 'letterSpacing' in x;
+    x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+
+    function fnt(w, s, fam) { return w + ' ' + s + 'px ' + fam; }
+    /* 字距按 DOM 口径：每个字后面都加，最后一个字也加 */
+    function adv(str, font, ls) {
+      var w = 0, i;
+      x.font = font;
+      if (!ls) return x.measureText(str).width;
+      if (nls) { x.letterSpacing = ls + 'px'; w = x.measureText(str).width; x.letterSpacing = '0px'; return w; }
+      for (i = 0; i < str.length; i++) w += x.measureText(str.charAt(i)).width + ls;
+      return w;
+    }
+    /* align：l / c / r；返回前进宽度 */
+    function text(str, font, ls, color, ax, align, by) {
+      var w = adv(str, font, ls), i;
+      var sx = align === 'c' ? ax - w / 2 : align === 'r' ? ax - w : ax;
+      x.font = font; x.fillStyle = color;
+      if (nls) { x.letterSpacing = (ls || 0) + 'px'; x.fillText(str, sx, by); x.letterSpacing = '0px'; }
+      else if (!ls) x.fillText(str, sx, by);
+      else for (i = 0; i < str.length; i++) { x.fillText(str.charAt(i), sx, by); sx += x.measureText(str.charAt(i)).width + ls; }
+      return w;
+    }
+    /* 中英混排、居中的一行：西文一个字体、中文一个字体。Canvas 里 webfont 缺字不会按字体栈回退到后面的系统字体，只能逐字指定 */
+    function mixed(str, west, east, ls, color, cx, by) {
+      var w = 0, i, f;
+      for (i = 0; i < str.length; i++) w += adv(str.charAt(i), str.charCodeAt(i) > 0x2e7f ? east : west, ls);
+      var sx = cx - w / 2;
+      for (i = 0; i < str.length; i++) {
+        f = str.charCodeAt(i) > 0x2e7f ? east : west;
+        x.font = f; x.fillStyle = color; x.fillText(str.charAt(i), sx, by);
+        sx += adv(str.charAt(i), f, ls);
+      }
+    }
+    function line(x1, x2, y, w, color, dash, cap) {
+      x.save(); x.beginPath(); x.setLineDash(dash); x.lineCap = cap || 'butt';
+      x.lineWidth = w; x.strokeStyle = color; x.moveTo(x1, y); x.lineTo(x2, y); x.stroke(); x.restore();
+    }
+
+    /* 行：用户挑的最多 4 项，第一个是主行；没挑过按默认顺序取前 4 */
+    var sel = picked && picked.length ? picked : defaultPick(p), rows = [];
+    sel.forEach(function (id, k) {
+      var c = null, i;
+      for (i = 0; i < PICKS.length; i++) if (PICKS[i].id === id) c = PICKS[i];
+      var v = c && c.val(p);
+      if (v) rows.push({ hero: k === 0, lab: c.lab, val: v.v, u: v.u, pre: v.pre });
+    });
+    var rowsH = 0;
+    rows.forEach(function (r) { rowsH += r.hero ? 99 : 89; });
+    var RH = 66 + 159.88 + (rows.length ? 111 + rowsH : 0) + 390.14 + 58;
+
+    /* 底：纸色渐变 + 颗粒 */
+    var g = x.createRadialGradient(540, 0, 0, 540, 0, 1296);
+    g.addColorStop(0, '#EFE9DD'); g.addColorStop(.6, '#E2DBCD'); g.addColorStop(1, '#D6CEBE');
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = x.createPattern(grain(), 'repeat'); x.fillRect(0, 0, W, H);
+
+    /* 小票：居中，微微歪一点。条码行加高后票变长，缩放从 1.1 收到 1.06，印章不贴边 */
+    x.save();
+    x.translate(540, H / 2); x.rotate(-1.6 * Math.PI / 180); x.scale(1.06, 1.06);
+    x.translate(-RW / 2, -RH / 2);
+    x.fillStyle = PAPER;
+    x.shadowColor = 'rgba(20,19,18,.22)'; x.shadowBlur = 99; x.shadowOffsetX = 1; x.shadowOffsetY = 37;
+    x.fillRect(0, 0, RW, RH);
+    x.shadowColor = 'rgba(20,19,18,.12)'; x.shadowBlur = 13; x.shadowOffsetX = 0; x.shadowOffsetY = 4;
+    x.fillRect(0, 0, RW, RH);
+    x.shadowColor = 'rgba(0,0,0,0)'; x.shadowBlur = 0; x.shadowOffsetX = x.shadowOffsetY = 0;
+    x.beginPath();
+    x.moveTo(0, 1);
+    for (var zx = 0; zx < RW; zx += 28) { x.lineTo(zx + 14, -13); x.lineTo(zx + 28, 1); }
+    x.lineTo(RW, RH - 1);
+    for (zx = RW; zx > 0; zx -= 28) { x.lineTo(zx - 14, RH + 13); x.lineTo(zx - 28, RH - 1); }
+    x.closePath(); x.fill();
+
+    /* 票头：手写体的名字（留空写安大通）/ 2026 年度报告。名字超过 5 个字按一行 400px 缩字号，右边不碰印章 */
+    var y = 66, i, brand = cps(NICK || '安大通');
+    var hs = Math.min(71.68, 400 / brand.length / 1.04), HF = fnt(400, hs, HANDF), hls = hs * .0357, hw = 0;
+    brand.forEach(function (c) { hw += adv(c, HF, hls); });
+    var hx = RW / 2 - hw / 2, hby = y + 63 + (71.68 - hs) * .45;
+    brand.forEach(function (c) { hx += text(c, HF, hls, AMBER, hx, 'l', hby); });
+    y += 97.69;
+    var YF = fnt(900, 52, BLK), SF = fnt(900, 52, DISP);
+    var sw = 6.24 + adv(year, YF, .52) + 13.52 + adv('年度报告', SF, 6.24);
+    var sx = RW / 2 - sw / 2 + 6.24;
+    sx += text(year, YF, .52, INK, sx, 'l', y + 51);
+    sx += text('年度报告', SF, 6.24, INK, sx + 13.52, 'l', y + 51);
+    y += 62.19;
+
+    /* 清单 */
+    var LF = fnt(700, 31, CN), VF = fnt(900, 52, BLK), VFH = fnt(900, 62, BLK), UF = fnt(900, 26, CN), PF = fnt(900, 30, CN);
+    if (rows.length) {
+      y += 30; line(PL, CR, y + 1.5, 3, 'rgba(20,19,18,.34)', [6.5, 2.5]); y += 11;
+      text('项目', fnt(700, 22, CN), 4.4, 'rgba(20,19,18,.5)', PL, 'l', y + 25);
+      text('数值', fnt(700, 22, CN), 4.4, 'rgba(20,19,18,.5)', CR, 'r', y + 25);
+      y += 37;
+      rows.forEach(function (r) {
+        var hero = !!r.hero, by = y + (hero ? 70 : 62.5), cx = CR, ux = 0, nx = 0, px = 0, col = hero ? AMBER : INK;
+        var uF = hero ? fnt(900, 30, CN) : UF, pF = hero ? fnt(900, 34, CN) : PF;
+        var lw = adv(r.lab, LF, 2.48);
+        text(r.lab, LF, 2.48, col, PL, 'l', by);
+        if (r.u) { ux = cx - adv(r.u, uF, 1.56); cx = ux - 8; }
+        nx = cx - adv(r.val, hero ? VFH : VF);
+        if (r.pre) px = nx - 10 - adv(r.pre, pF, 2.4);
+        line(PL + lw + 18, (r.pre ? px : nx) - 18, by - 9, 2, 'rgba(20,19,18,.3)', [.01, 4], 'round');
+        if (r.pre) text(r.pre, pF, 2.4, col, px, 'l', by);
+        text(r.val, hero ? VFH : VF, 0, col, nx, 'l', by);
+        if (r.u) text(r.u, uF, 1.56, col, ux, 'l', by);
+        y += hero ? 99 : 89;
+        line(PL, CR, y - .5, 1, 'rgba(20,19,18,.22)', [3.5, 1.5]);
+      });
+      y += 30; line(PL, CR, y + 1.5, 3, 'rgba(20,19,18,.34)', [6.5, 2.5]); y += 3;
+    }
+
+    /* 合计 */
+    y += 26;
+    text('合计', fnt(900, 28, CN), 5.6, 'rgba(20,19,18,.62)', PL, 'l', y + 32);
+    var KF = fnt(900, 70, DISP);
+    text('通关', KF, 1.4, INK, PL, 'l', y + 115);
+    text(year, fnt(900, 70, BLK), 1.4, AMBER, PL + adv('通关', KF, 1.4), 'l', y + 115);
+    text('完美通关！', fnt(900, 38, CN), 6.08, INK, CR, 'r', y + 118.5);
+    y += 129.5;
+
+    /* 条形码 + 二维码，等高 120：码在左占 576，二维码在右占 116（29 模块 × 4px，整像素不出缝） */
+    y += 32;
+    x.fillStyle = INK;
+    BARCODE.forEach(function (b) { x.fillRect(PL + b[0], y, b[1], 120); });
+    var qm = 4, qs = 29 * qm, qx = CR - qs - 2, qy = y + (120 - qs) / 2;
+    QR.forEach(function (r, ri) { for (var qi = 0; qi < 29; qi++) if (r.charAt(qi) === '1') x.fillRect(qx + qi * qm, qy + ri * qm, qm, qm); });
+    y += 142;
+
+    /* 尾注 */
+    text('打开安大通\u3000点击首页「年度报告」', fnt(900, 19, CN), 2.66, INK, RW / 2, 'c', y + 24);
+    mixed('https://openahu.org\u3000现已上线 安卓 / 鸿蒙 / iOS', fnt(500, 15.5, '"Inter"'), fnt(500, 15.5, UI), 1.395, 'rgba(20,19,18,.55)', RW / 2, y + 52.29);
+
+    /* 印章 */
+    x.save();
+    x.translate(RW - 72, 108); x.rotate(-14 * Math.PI / 180);
+    x.globalAlpha = .9; x.strokeStyle = RED;
+    x.lineWidth = 9; x.beginPath(); x.arc(0, 0, 119.5, 0, 7); x.stroke();
+    x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 113, 0, 7); x.stroke();
+    text('已通关', fnt(900, 58, CN), 2.32, RED, 0, 'c', 6.5);
+    text('安徽大学 · ' + year, fnt(900, 19, CN), 2.28, RED, 0, 'c', 42.5);
+    x.restore();
+
+    x.restore();
+    return cv;
+  }
+
+  function doShare() {
+    if (!PAYLOAD) return;
+    var ready = (document.fonts && document.fonts.load)
+      ? Promise.all(['900 100px "Archivo"', '900 100px "Poster Sans"', '400 100px "AHU Hand"', '700 100px "Noto Serif SC"', '900 100px "Noto Serif SC"', '500 100px "Inter"', '400 100px "AHU Hand Full"']
+          .map(function (f) { return document.fonts.load(f); }))
+      : Promise.resolve();
+    ready.then(function () {
+      var url = drawShareCard(PAYLOAD).toDataURL('image/png');
+    if (hasNative) {
+      post('shareImage', { base64: url.split(',')[1] });
+    } else {
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'annual-report-' + PAYLOAD.year + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    });
+  }
+
+  /* ---------- 装配 ---------- */
+  var played = {};
+  var active = null;
+
+  function setChrome(sec) {
+    var id = sec.dataset.scene, idx = +sec.dataset.index;
+    document.documentElement.setAttribute('data-theme', THEME[id] || 'light');
+    document.getElementById('chromeTitle').textContent = TITLES[id] || '';
+    document.getElementById('chromeIdx').textContent = idx < 0 ? '' : pad(idx + 1) + ' / ' + pad(sec.dataset.total);
+    var ticks = document.getElementById('ticks').children;
+    for (var i = 0; i < ticks.length; i++) ticks[i].className = (idx < 0 || i <= idx) ? 'on' : '';
+  }
+  function mount(sec) {
+    if (sec.dataset.mounted) return;
+    sec.dataset.mounted = '1';
+    sec.innerHTML = '<div class="scene__body">' + RENDER[sec.dataset.scene](PAYLOAD) + '</div>';
+    if (played[sec.dataset.scene]) sec.classList.add('is-set');
+  }
+  function unmount(sec) {
+    if (!sec.dataset.mounted) return;
+    delete sec.dataset.mounted;
+    sec.classList.remove('is-in', 'is-set');
+    sec.innerHTML = '<div class="scene__body"></div>';
+  }
+  function activate(sec) {
+    if (active === sec) return;
+    active = sec;
+    setChrome(sec);
+    var id = sec.dataset.scene, idx = +sec.dataset.index;
+    if (idx >= 0) post('sceneChanged', { index: idx, sceneId: id });
+    if (!played[id]) { played[id] = 1; sec.classList.add('is-in'); }
+  }
+
+  var PAYLOAD = null;
+
+  function start(p) {
+    PAYLOAD = p;
+    if (payloadTimer) { clearTimeout(payloadTimer); payloadTimer = null; }
+    var list = p.scenes.filter(function (id) { return RENDER[id] && (!HAS[id] || HAS[id](p)); });
+    /* 人生进度不在契约的 scenes 里，数据齐就插在封面后面；钱包按用户要求挪到账单下面 */
+    if (HAS.lifeShare(p)) list.splice(1, 0, 'lifeShare');
+    var wi = list.indexOf('wallet'), bi = list.indexOf('bill');
+    if (wi > 1 && bi > -1 && wi !== bi + 1) { list.splice(wi, 1); list.splice(bi + 1, 0, 'wallet'); }
+    /* 「谢谢你们」不在契约的 scenes 里，恒在收尾之后，占编号 */
+    list.push('thanks');
+    /* 末尾页不在契约的 scenes 里，恒在，但不占编号和进度段 */
+    var total = list.length;
+    list.push('closing');
+    var ticks = document.getElementById('ticks');
+    for (var i = 0; i < total; i++) ticks.appendChild(document.createElement('i'));
+
+    list.forEach(function (id, i) {
+      var sec = document.createElement('section');
+      sec.className = 'scene scene--' + id;
+      sec.dataset.scene = id;
+      sec.dataset.index = i < total ? i : -1;
+      sec.dataset.total = total;
+      sec.innerHTML = '<div class="scene__body"></div>';
+      sec.addEventListener('click', function () { sec.classList.remove('is-in'); sec.classList.add('is-set'); });
+      deck.appendChild(sec);
+    });
+
+    var secs = Array.prototype.slice.call(deck.children);
+    mount(secs[0]);
+    activate(secs[0]);
+
+    var ioMount = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { e.isIntersecting ? mount(e.target) : unmount(e.target); });
+    }, { root: deck, rootMargin: '80% 0px' });
+
+    var ioActive = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) activate(e.target); });
+    }, { root: deck, threshold: .55 });
+
+    secs.forEach(function (s) { ioMount.observe(s); ioActive.observe(s); });
+
+    /* 末尾页的回到顶部；收尾页的「去绑定/去授权」；分享报告先留空 */
+    deck.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t) return;
+      if (t.id === 'actTop') { deck.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (t.id === 'actShare') { openPick(); return; }
+      var b = t.closest ? t.closest('[data-source]') : null;
+      if (b) post('openSource', { sourceId: b.getAttribute('data-source') });
+    });
+
+    var done = function () {
+      boot.classList.add('is-done');
+      setTimeout(function () { boot.remove(); }, 320);
+    };
+    if (document.fonts && document.fonts.ready) {
+      Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 800); })]).then(done);
+    } else { done(); }
+  }
+
+  function fail(err, code) {
+    if (window.console) console.error('[annual-report]', err);
+    halted = true;
+    if (payloadTimer) { clearTimeout(payloadTimer); payloadTimer = null; }
+    post('error', { code: code || 'renderFailed' });
+    boot.classList.add('is-error');
+    boot.querySelector('.boot__t').textContent = '报告生成失败，请返回重试';
+  }
+
+  /* ---------- 原生注入数据 ---------- */
+  var payloadTimer = null, halted = false, waitStart = 0;
+  function arm(sec, code) {
+    if (payloadTimer) clearTimeout(payloadTimer);
+    payloadTimer = setTimeout(function () {
+      payloadTimer = null;
+      fail(new Error(code), code);
+    }, sec * 1000);
+  }
+
+  /* 等待页：原生每推一次四段快照就重画一遍，并重置超时（两次调用之间最长几秒，给到 15 秒；总共超过两分钟判死） */
+  var UNIT = { card: '页', timetable: '学期', attendance: '页' };
+  function stageText(s) {
+    var u = UNIT[s.id] || '';
+    if (s.state === 'running') {
+      if (s.done != null && s.total != null) return s.done + ' / ' + s.total + (u ? ' ' + u : '');
+      if (s.done != null) return s.done + (u ? ' ' + u : '');
+      return '进行中';
+    }
+    if (s.state === 'done') {
+      if (s.total != null) return s.total + (u ? ' ' + u : '');
+      if (s.done != null) return s.done + (u ? ' ' + u : '');
+      return '完成';
+    }
+    return '';
+  }
+  function setProgress(progress) {
+    if (halted || !progress || !Array.isArray(progress.stages)) return;
+    if (payloadTimer) { clearTimeout(payloadTimer); payloadTimer = null; }
+    if (!waitStart) waitStart = Date.now();
+    if (Date.now() - waitStart > 120000) { fail(new Error('wait too long'), 'payloadTimeout'); return; }
+    var list = document.getElementById('bootList');
+    if (!list.children.length) boot.classList.add('has-list');
+    progress.stages.forEach(function (s, i) {
+      /* 数据已经到了就不再降级：失败的段保留原因，其余一律完成 */
+      var state = pending && s.state !== 'failed' ? 'done' : s.state;
+      var row = list.children[i];
+      if (!row) {
+        row = document.createElement('div');
+        row.innerHTML = '<i class="mk"></i><span class="lb"></span><span class="st"></span><span class="why"></span>';
+        list.appendChild(row);
+      }
+      row.className = 'boot__row is-' + state;
+      row.querySelector('.lb').textContent = s.label;
+      row.querySelector('.st').textContent = stageText({ id: s.id, state: state, done: s.done, total: s.total });
+      row.querySelector('.why').textContent = state === 'failed' ? (s.reason || '') : '';
+    });
+    if (!pending) arm(15, 'payloadTimeout');
+  }
+
+  /* ---------- 数据到了先不开场：等用户写完名字点确认。两边谁先到都行 ---------- */
+  var NICK = '', pending = null, nameDone = false;
+  var bootForm = document.getElementById('bootForm'), bootName = document.getElementById('bootName'), bootGo = document.getElementById('bootGo'), bootCount = document.getElementById('bootCount');
+  function cleanName(s) { return String(s || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 8); }
+  function syncCount() {
+    var n = bootName.value.length;
+    bootCount.textContent = n + '/8';
+    bootCount.classList.toggle('is-max', n >= 8);
+  }
+  bootName.addEventListener('input', syncCount);
+  function begin() {
+    if (!pending) return;
+    var p = pending;
+    pending = null;
+    start(p);
+    post('started');
+  }
+  function ready(p) {
+    pending = p;
+    /* 数据到了就是统计完了：清单里没失败的段一律标完成，不管最后一次进度推的是什么（快照路径常只推一次全 pending） */
+    Array.prototype.forEach.call(document.getElementById('bootList').children, function (row) {
+      if (row.classList.contains('is-failed')) return;
+      row.className = 'boot__row is-done';
+      row.querySelector('.st').textContent = '完成';
+    });
+    boot.querySelector('.boot__t').textContent = '等待你打开你的 ' + p.year;
+    if (nameDone) { begin(); return; }
+    boot.classList.add('is-ready');
+    bootGo.textContent = '进入报告';
+  }
+  bootForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    NICK = cleanName(bootName.value);
+    nameDone = true;
+    bootName.blur();
+    if (pending) { begin(); return; }
+    boot.classList.remove('is-ready');
+    bootGo.disabled = true;
+    bootGo.textContent = '等统计完成…';
+  });
+
+  window.AHU_REPORT = {
+    setNickname: function (n) { bootName.value = cleanName(n); syncCount(); },
+    setProgress: setProgress,
+    render: function (base64) {
+      if (halted) return;
+      if (payloadTimer) { clearTimeout(payloadTimer); payloadTimer = null; }
+      try {
+        var bytes = Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
+        var p = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+        if (!p || p.schemaVersion !== 2) { fail(new Error('bad schemaVersion'), 'renderFailed'); return; }
+        if (!Array.isArray(p.scenes) || !p.scenes.length) throw new Error('bad payload');
+        ready(p);
+      } catch (e) {
+        fail(e, 'renderFailed');
+      }
+    }
+  };
+
+  if (hasNative) {
+    post('ready');
+    arm(6, 'payloadTimeout');
+  } else {
+    /* 没有原生壳：浏览器里预览，用 ?mock= 指定的本地数据；?wait=1 先把等待页演一遍 */
+    var loadMock = function () {
+      new Promise(function (ok, no) {
+        var s = document.createElement('script');
+        s.src = 'data/' + mock + '.js';
+        s.onload = ok;
+        s.onerror = function () { no(new Error('payload load failed: ' + mock)); };
+        document.head.appendChild(s);
+      }).then(function () {
+        var p = window.__PAYLOAD__;
+        if (!p || !Array.isArray(p.scenes) || !p.scenes.length) throw new Error('bad payload');
+        ready(p);
+      }).catch(function (e) { fail(e, 'renderFailed'); });
+    };
+    if (/[?&]wait=1/.test(location.search)) {
+      var S = function (id, label, state, done, total, reason) { return { id: id, label: label, state: state, done: done, total: total, reason: reason || null }; };
+      var P = function (id, label) { return S(id, label, 'pending', null, null); };
+      var demo = [
+        [S('card', '校园卡流水', 'running', null, null), P('timetable', '课表'), P('exam', '考试安排'), P('attendance', '考勤记录')],
+        [S('card', '校园卡流水', 'running', 12, 30), P('timetable', '课表'), P('exam', '考试安排'), P('attendance', '考勤记录')],
+        [S('card', '校园卡流水', 'done', 30, 30), S('timetable', '课表', 'running', 1, 2), P('exam', '考试安排'), P('attendance', '考勤记录')],
+        [S('card', '校园卡流水', 'done', 30, 30), S('timetable', '课表', 'done', 2, 2), S('exam', '考试安排', 'failed', null, null, '教务系统暂时连不上，今年考试先跳过'), S('attendance', '考勤记录', 'running', 40, 120)],
+        [S('card', '校园卡流水', 'done', 30, 30), S('timetable', '课表', 'done', 2, 2), S('exam', '考试安排', 'failed', null, null, '教务系统暂时连不上，今年考试先跳过'), S('attendance', '考勤记录', 'done', 120, 120)]
+      ];
+      demo.forEach(function (st, i) { setTimeout(function () { setProgress({ stages: st }); }, 400 + i * 600); });
+      setTimeout(loadMock, 400 + demo.length * 600);
+    } else {
+      loadMock();
+    }
+  }
+
+  /* ---------- 背景音乐：原生放开了自动播放；浏览器预览被拦时页面第一次点按就开始，用户手动暂停过就不再自动开 ---------- */
+  var bgm = document.getElementById('bgm'), bgmBtn = document.getElementById('bgmBtn');
+  if (bgm && bgmBtn) {
+    var bgmUserPaused = false, bgmKicked = false;
+    function bgmSync() {
+      bgmBtn.classList.toggle('is-on', !bgm.paused);
+      bgmBtn.setAttribute('aria-label', bgm.paused ? '播放背景音乐' : '暂停背景音乐');
+    }
+    bgm.addEventListener('play', bgmSync);
+    bgm.addEventListener('pause', bgmSync);
+    bgm.addEventListener('error', function () { bgmBtn.hidden = true; });
+    bgmBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (bgm.paused) bgm.play().catch(function () {});
+      else { bgm.pause(); bgmUserPaused = true; }
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (bgmKicked || bgmUserPaused || !bgm.paused) return;
+      if (e.target.closest && e.target.closest('#bgmBtn')) return;
+      bgmKicked = true;
+      bgm.play().catch(function () {});
+    }, true);
+  }
+})();
+</script>
+</body>
+</html>

@@ -45,6 +45,9 @@ import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.crawler.manager.TokenManager
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.debug.DebugClock
+import com.ahu.ahutong.data.annualreport.AnnualReportPackageManager
+import com.ahu.ahutong.ui.screen.main.DebugBadgeState
+import com.ahu.ahutong.ui.screen.main.home.AnnualReportEntry
 import com.ahu.ahutong.ui.screen.main.home.BirthdayMode
 import com.ahu.ahutong.data.gray.GrayFeatureState
 import com.ahu.ahutong.data.gray.GrayOverride
@@ -111,6 +114,9 @@ fun Debug(
     var overrideCount by remember { mutableStateOf(MockScenarioController.overriddenEndpointCount()) }
     var mockTimeEnabled by remember { mutableStateOf(DebugClock.isMocked()) }
     var birthdayForced by remember { mutableStateOf(BirthdayMode.isDebugForced()) }
+    var annualForced by remember { mutableStateOf(AnnualReportEntry.debugForced) }
+    var badgeHidden by remember { mutableStateOf(DebugBadgeState.hidden) }
+    var manifestUrlInput by remember { mutableStateOf(AnnualReportPackageManager.debugManifestUrl(context)) }
     var effectiveTimeText by remember { mutableStateOf(formatter.format(DebugClock.nowLocalDateTime())) }
     var graySectionUnlockTapCount by remember { mutableStateOf(0) }
     val graySectionVisible = graySectionUnlockTapCount >= 8
@@ -501,6 +507,67 @@ fun Debug(
                 onCheckedChange = {
                     birthdayForced = it
                     BirthdayMode.setDebugForced(it)
+                }
+            )
+        }
+
+        DebugSection(
+            title = "年度报告",
+            subtitle = "主页顶栏的年报入口胶囊，正式由云控 annual_report 下发",
+            cardColor = cardColor
+        ) {
+            DebugToggleRow(
+                title = "强制年报入口",
+                subtitle = if (annualForced) "已强制开启，重启后恢复按云控判断" else "云控未下发时入口隐藏",
+                checked = annualForced,
+                backdrop = backdrop,
+                onCheckedChange = {
+                    annualForced = it
+                    AnnualReportEntry.debugForced = it
+                }
+            )
+            OutlinedTextField(
+                value = manifestUrlInput,
+                onValueChange = { manifestUrlInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("在线包清单 URL（调试）") },
+                singleLine = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DebugActionButton(
+                    text = "保存",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        AnnualReportPackageManager.setDebugManifestUrl(context, manifestUrlInput)
+                        manifestUrlInput = AnnualReportPackageManager.debugManifestUrl(context)
+                        Toast.makeText(context, "已保存，重进年报生效", Toast.LENGTH_SHORT).show()
+                    }
+                )
+                DebugActionButton(
+                    text = "清除",
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        AnnualReportPackageManager.setDebugManifestUrl(context, null)
+                        manifestUrlInput = ""
+                        Toast.makeText(context, "已清除", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+        }
+
+        DebugSection(
+            title = "调试标识",
+            subtitle = "主页标题栏的红色 DEBUG 徽标",
+            cardColor = cardColor
+        ) {
+            DebugToggleRow(
+                title = "隐藏 DEBUG 徽标",
+                subtitle = if (badgeHidden) "已隐藏，重启后恢复显示" else "截屏或录屏前可暂时隐藏",
+                checked = badgeHidden,
+                backdrop = backdrop,
+                onCheckedChange = {
+                    badgeHidden = it
+                    DebugBadgeState.hidden = it
                 }
             )
         }

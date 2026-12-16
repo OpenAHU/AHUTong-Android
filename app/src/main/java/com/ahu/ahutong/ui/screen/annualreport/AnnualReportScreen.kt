@@ -1,0 +1,291 @@
+package com.ahu.ahutong.ui.screen.annualreport
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.util.Base64
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.ahu.ahutong.data.annualreport.AnnualReportJson
+import com.ahu.ahutong.data.annualreport.AnnualReportPackageManager
+import com.ahu.ahutong.data.annualreport.AnnualReportStats
+import com.ahu.ahutong.ui.components.AppButton
+import com.ahu.ahutong.ui.components.AppButtonVariant
+import com.ahu.ahutong.ui.components.AppModalBottomSheet
+import com.ahu.ahutong.ui.components.AppStateCard
+import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
+import java.io.File
+import java.nio.charset.StandardCharsets
+import android.view.ViewGroup
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/**
+ * 年度报告页：进页面就起 WebView，等待阶段由 H5 自己的开场承担，原生把统计进度推给页面，
+ * 统计完再注入数据。H5 没就绪、上报错误或加载失败时退回原生文字版。
+ * H5 与原生之间只走 h5-contract.md 约定的两条通道：原生调 window.AHU_REPORT，页面调 AHU_NATIVE.postEvent。
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun AnnualReportScreen(
+    viewModel: AnnualReportViewModel = hiltViewModel(),
+    onOpenSource: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null
+) {
+    val state by viewModel.state.collectAsState()
+    var h5Failed by rememberSaveable { mutableStateOf(false) }
+    if (h5Failed || state is AnnualReportUiState.Failed) {
+        AnnualReportFallbackScreen(viewModel, onBack)
+        return
+    }
+
+    val context = LocalContext.current
+    // 在线包：先用本地已装的那版（秒开）；一版都没有才联网拉；已装则在后台检查更新，供下次使用
+    var pkg by remember { mutableStateOf(AnnualReportPackageManager.installed(context)) }
+    var preparing by remember { mutableStateOf(pkg == null && AnnualReportPackageManager.manifestUrl(context) != null) }
+    LaunchedEffect(Unit) {
+        val installedFirst = pkg
+        if (installedFirst == null) {
+            if (AnnualReportPackageManager.manifestUrl(context) != null) {
+                pkg = AnnualReportPackageManager.ensure(context)
+            }
+            preparing = false
+            viewModel.loadIfNeeded(pkg?.year ?: AnnualReportConfig.YEAR)
+        } else {
+            viewModel.loadIfNeeded(installedFirst.year)
+            launch(Dispatchers.IO) { AnnualReportPackageManager.ensure(context) }
+        }
+    }
+    if (preparing) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AppStateCard.Loading(message = "正在下载年度报告…", modifier = Modifier.padding(vertical = 88.dp))
+        }
+        return
+    }
+
+    val pageUrl = remember(pkg) {
+        pkg?.let { "file://${it.dir.absolutePath}/${it.entry}" } ?: ASSET_PAGE_URL
+    }
+    val packagePrefix = remember(pkg) { pkg?.dir?.canonicalPath?.let { it + File.separator } }
+    val webView = remember(pageUrl) {
+        WebView(context).apply {
+            // 按 viewport 声明排版：默认的「非宽视口」模式会忽略 meta viewport，视口单位 vh 会算成 0
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            // H5 是本地文件（在线包装到 filesDir，测试期包内 assets 走 file://），需要开放文件访问
+            settings.allowFileAccess = true
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // 背景音乐进页面就自动播；WebView 默认要求用户手势才出声
+            settings.mediaPlaybackRequiresUserGesture = false
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+    }
+    var pageReady by remember { mutableStateOf(false) }
+    var rendered by remember { mutableStateOf(false) }
+
+    val payload = (state as? AnnualReportUiState.Ready)?.payload
+    val encoded = remember(payload) {
+        payload?.let {
+            Base64.encodeToString(AnnualReportJson.encode(it).toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+        }
+    }
+    // 页面就绪且数据到了：注入一次；重新统计时再注入一次
+    LaunchedEffect(state is AnnualReportUiState.Loading) {
+        if (state is AnnualReportUiState.Loading) rendered = false
+    }
+    LaunchedEffect(encoded, pageReady) {
+        if (encoded != null && pageReady && !rendered) {
+            rendered = true
+            webView.evaluateJavascript("window.AHU_REPORT.render('$encoded')", null)
+        }
+    }
+    // 等待阶段：每次进度变化推一份四段快照；页面没实现 setProgress 就什么都不发生
+    val progress = (state as? AnnualReportUiState.Loading)?.progress
+    LaunchedEffect(progress, pageReady) {
+        if (progress != null && pageReady && !rendered) {
+            webView.evaluateJavascript(
+                "(function(){var r=window.AHU_REPORT;if(r&&typeof r.setProgress==='function')" +
+                    "r.setProgress(${progress.toJson()});})()",
+                null
+            )
+        }
+    }
+
+    val bridgeScope = rememberCoroutineScope()
+    DisposableEffect(webView) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var ready = false
+        var loaded = false
+        val giveUp = Runnable {
+            if (!ready) h5Failed = true
+        }
+        val bridge = AnnualReportBridge(
+            scope = bridgeScope,
+            onReady = {
+                if (ready) return@AnnualReportBridge
+                ready = true
+                handler.removeCallbacks(giveUp)
+                pageReady = true
+            },
+            onError = { code ->
+                // 数据没到之前页面报的超时不算数：旧版页面等 6 秒就报，统计还在继续，render 到了会照常开始
+                if (code == "payloadTimeout" && !rendered) return@AnnualReportBridge
+                handler.removeCallbacks(giveUp)
+                h5Failed = true
+            },
+            onOpenSource = onOpenSource,
+            onShareImage = { bytes ->
+                // 匿名计数：用户点「分享报告」且真的出图时记一次 share
+                AnnualReportStats.report(context, AnnualReportStats.EVENT_SHARE)
+                viewModel.onShareImage(bytes)
+            }
+        )
+        webView.addJavascriptInterface(bridge, "AHU_NATIVE")
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url
+                val path = url.path ?: ""
+                val ours = url.scheme == "file" &&
+                    (path.startsWith("/android_asset/annual/") || (packagePrefix != null && path.startsWith(packagePrefix)))
+                return !ours
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                // 页面加载完 5 秒内没发 ready 就不再等
+                handler.postDelayed(giveUp, READY_TIMEOUT_MS)
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) h5Failed = true
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                if (request.isForMainFrame) h5Failed = true
+            }
+        }
+        // 等 WebView 真正布局完再加载：页面每幕按视口高度定高，控件没量出尺寸时加载，视口单位会算成 0
+        webView.doOnLayout {
+            if (!loaded) {
+                loaded = true
+                webView.loadUrl(pageUrl)
+            }
+        }
+        onDispose {
+            handler.removeCallbacks(giveUp)
+            webView.removeJavascriptInterface("AHU_NATIVE")
+            webView.destroy()
+        }
+    }
+
+    // 加载页有名字输入框：键盘弹出时压缩 WebView 的可视区（边到边下 adjustResize 不再自动生效，要自己吃掉 ime 内边距）
+    Box(modifier = Modifier.fillMaxSize().imePadding()) {
+        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+    }
+
+    // 分享卡：H5 出图，这里存相册和拉分享面板
+    val albumPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.saveShareToAlbum(context) else viewModel.notifyShareFailed("没有存储权限，无法保存到相册")
+    }
+    viewModel.shareCard?.let { card ->
+        AnnualReportShareSheet(
+            card = card,
+            onDismiss = viewModel::dismissShare,
+            onAlbum = {
+                if (needsAlbumPermission(context)) albumPermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                else viewModel.saveShareToAlbum(context)
+            },
+            onTarget = { viewModel.shareTo(context, it) }
+        )
+    }
+    viewModel.shareMessage?.let { message ->
+        LaunchedEffect(message) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.consumeShareMessage()
+        }
+    }
+}
+
+@Composable
+private fun AnnualReportShareSheet(
+    card: AnnualReportShareCard,
+    onDismiss: () -> Unit,
+    onAlbum: () -> Unit,
+    onTarget: (AnnualReportShareTarget) -> Unit
+) {
+    AppModalBottomSheet(title = "分享报告", onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Image(
+                bitmap = card.thumbnail.asImageBitmap(),
+                contentDescription = "年度报告分享卡",
+                modifier = Modifier
+                    .width(168.dp)
+                    .aspectRatio(0.75f)
+                    .clip(SmoothRoundedCornerShape(10.dp)),
+                contentScale = ContentScale.Crop
+            )
+            AppButton(onClick = onAlbum, modifier = Modifier.fillMaxWidth()) { Text("保存到相册") }
+            AppButton(
+                onClick = { onTarget(AnnualReportShareTarget.WECHAT) },
+                modifier = Modifier.fillMaxWidth(),
+                variant = AppButtonVariant.Secondary
+            ) { Text("分享到微信") }
+            AppButton(
+                onClick = { onTarget(AnnualReportShareTarget.QQ) },
+                modifier = Modifier.fillMaxWidth(),
+                variant = AppButtonVariant.Secondary
+            ) { Text("分享到 QQ") }
+        }
+    }
+}
+
+/** 测试期包内资产；在线包不可用且没有已装版本时退回这里（正式版不再打包内 H5，直接退原生文字版）。 */
+private const val ASSET_PAGE_URL = "file:///android_asset/annual/index.html"
+private const val READY_TIMEOUT_MS = 5_000L

@@ -1,0 +1,86 @@
+package com.ahu.ahutong.data.annualreport
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** 统计进度的四段，顺序固定；H5 的等待页和原生兜底页都按这个顺序画。 */
+enum class AnnualReportStage(val id: String, val label: String) {
+    CARD("card", "校园卡流水"),
+    TIMETABLE("timetable", "课表"),
+    EXAM("exam", "考试安排"),
+    ATTENDANCE("attendance", "考勤记录");
+}
+
+enum class AnnualReportStageState(val id: String) {
+    PENDING("pending"),
+    RUNNING("running"),
+    DONE("done"),
+    FAILED("failed");
+}
+
+data class AnnualReportStageProgress(
+    val stage: AnnualReportStage,
+    val state: AnnualReportStageState = AnnualReportStageState.PENDING,
+    /** 进行中已完成的份数（页或学期）；总数可知时才给，校园卡流水最多 60 页但实际页数事先不知道。 */
+    val done: Int? = null,
+    val total: Int? = null,
+    /** 失败时给用户看的原因。 */
+    val reason: String? = null,
+)
+
+/** 一次进度快照：四段都在，顺序固定。 */
+data class AnnualReportProgress(val stages: List<AnnualReportStageProgress>) {
+
+    /** 契约里 setProgress 的参数：整数和原因不可知时为 null，键总是存在。 */
+    fun toJson(): JSONObject = JSONObject().put(
+        "stages",
+        JSONArray().also { array ->
+            stages.forEach { item ->
+                array.put(
+                    JSONObject()
+                        .put("id", item.stage.id)
+                        .put("label", item.stage.label)
+                        .put("state", item.state.id)
+                        .put("done", item.done ?: JSONObject.NULL)
+                        .put("total", item.total ?: JSONObject.NULL)
+                        .put("reason", item.reason ?: JSONObject.NULL)
+                )
+            }
+        }
+    )
+
+    companion object {
+        val IDLE = AnnualReportProgress(AnnualReportStage.entries.map { AnnualReportStageProgress(it) })
+    }
+
+    /** 原生兜底页用的文字版：一段一行。 */
+    fun summary(): String = stages.joinToString("\n") { item ->
+        val status = when (item.state) {
+            AnnualReportStageState.PENDING -> "等待"
+            AnnualReportStageState.RUNNING -> when {
+                item.done != null && item.total != null -> "${item.done}/${item.total}"
+                item.done != null -> "第 ${item.done + 1} 页"
+                else -> "进行中"
+            }
+            AnnualReportStageState.DONE -> "完成"
+            AnnualReportStageState.FAILED -> item.reason?.let { "失败：$it" } ?: "失败"
+        }
+        "${item.stage.label} $status"
+    }
+}
+
+/** 仓库内部用：改一段就发一次整份快照。只在取数协程里顺序调用，不加锁。 */
+class AnnualReportReporter(private val emit: (AnnualReportProgress) -> Unit) {
+    private val stages = AnnualReportStage.entries.associateWith { AnnualReportStageProgress(it) }.toMutableMap()
+
+    fun update(
+        stage: AnnualReportStage,
+        state: AnnualReportStageState,
+        done: Int? = null,
+        total: Int? = null,
+        reason: String? = null
+    ) {
+        stages[stage] = AnnualReportStageProgress(stage, state, done, total, reason)
+        emit(AnnualReportProgress(AnnualReportStage.entries.map(stages::getValue)))
+    }
+}

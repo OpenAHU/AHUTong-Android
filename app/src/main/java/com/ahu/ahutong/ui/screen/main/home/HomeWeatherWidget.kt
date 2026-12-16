@@ -297,14 +297,7 @@ private fun CompactHomeWeatherCard(
         hasRain -> Color(0xFFF5C542) // 有雨：暖黄
         else -> MaterialTheme.colorScheme.primary // 无雨：主题色
     }
-    Row(
-        modifier = HomeHeaderGlass(backdrop, modifier)
-            .height(HomeHeaderControlHeight)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    HomeHeaderPill(onClick = onClick, modifier = modifier, backdrop = backdrop, tint = contentColor) {
         Icon(
             painter = painterResource(
                 if (hasRain) R.drawable.ic_home_umbrella else R.drawable.ic_home_weather

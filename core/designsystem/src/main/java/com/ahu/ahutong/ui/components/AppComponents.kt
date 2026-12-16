@@ -53,6 +53,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.ahu.ahutong.ui.haptics.HapticButton as MaterialButton
 import androidx.compose.material3.ButtonDefaults as MaterialButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card as MaterialCard
 import androidx.compose.material3.CardDefaults as MaterialCardDefaults
 import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
@@ -368,6 +369,20 @@ fun AppHeaderIconButton(
     )
 }
 
+/** 标题栏的「图标 + 文字」胶囊，材质与 [AppHeaderIconButton] 同套分发；高度由调用方的 modifier 决定。 */
+@Composable
+fun AppHeaderPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+    tint: Color? = null,
+    content: @Composable RowScope.() -> Unit
+) {
+    LocalComponentPack.current.HeaderPillButton(
+        rememberHapticAction(action = onClick), modifier, backdrop, tint, content
+    )
+}
+
 /** 标题栏与自绘子页共用的返回键；导航行为由页面显式提供。 */
 @Composable
 fun AppPageBackButton(
@@ -481,6 +496,85 @@ internal fun RadiantHeaderIconButtonImpl(
             tint = tint ?: MaterialTheme.colorScheme.onSurface
         )
     }
+}
+
+@Composable
+internal fun MaterialHeaderPillButtonImpl(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    tint: Color?,
+    content: @Composable RowScope.() -> Unit
+) {
+    // 与 IconButton 同路：无容器，只有状态层
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = MaterialButtonDefaults.textButtonColors(
+            contentColor = tint ?: MaterialTheme.colorScheme.onSurface
+        )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+internal fun MiuixHeaderPillButtonImpl(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    tint: Color?,
+    content: @Composable RowScope.() -> Unit
+) {
+    val onWallpaper = LocalAppBackground.current != null
+    val contentColor = tint ?: MiuixTheme.colorScheme.onSurface
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+        MiuixIconButton(
+            onClick = onClick,
+            modifier = if (onWallpaper) modifier.appWallpaperFrostedSurface(
+                AppComponentTokens.ControlShape,
+                MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.66f)
+            ) else modifier,
+            minWidth = AppComponentTokens.TouchTarget,
+            minHeight = AppComponentTokens.TouchTarget,
+            backgroundColor = if (onWallpaper) Color.Transparent
+            else MiuixTheme.colorScheme.surfaceContainer
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RadiantHeaderPillButtonImpl(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    backdrop: Backdrop?,
+    tint: Color?,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        modifier = modifier
+            .appLiquidGlassSurface(
+                shape = AppComponentTokens.ControlShape,
+                fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                level = LiquidGlassSurfaceLevel.Control,
+                backdrop = backdrop
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        content = content
+    )
 }
 
 @Composable

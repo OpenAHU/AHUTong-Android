@@ -459,6 +459,9 @@
 -keep class org.scilab.forge.jlatexmath.** { *; }
 -keep class ru.noties.jlatexmath.** { *; }
 
+# 年度报告 H5 桥：@JavascriptInterface 方法靠反射调用，release 下不能被剥。
+-keep class com.ahu.ahutong.ui.screen.annualreport.AnnualReportBridge { *; }
+
 # Uptime Kuma status page DTOs and Retrofit interface read reflectively by Gson/Retrofit.
 -keep class com.ahu.ahutong.data.network.StatusPage* { *; }
 -keep class com.ahu.ahutong.data.network.StatusHeartbeat* { *; }

@@ -147,6 +147,7 @@ object AppActionCatalog {
         spec(AppActionId.VIEW_ATTENDANCE, ActionFamily.CAMPUS_SERVICE, "attendance_records", "教务考勤", sideEffect = SideEffect.READ_ONLY, suggestible = false),
         spec(AppActionId.OPEN_STUDENT_MAIL, ActionFamily.CAMPUS_SERVICE, "student_mail", "学生邮箱", sideEffect = SideEffect.SENSITIVE_READ, sensitivity = Sensitivity.AUTHENTICATION, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.VIEW_PROGRAM_COMPLETION, ActionFamily.ACADEMIC, "program_completion", "培养方案", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.VIEW_ANNUAL_REPORT, ActionFamily.ACADEMIC, "annual_report", "年度报告", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.OPEN_IDENTITY_CODE, ActionFamily.CAMPUS_SERVICE, "identity_code", "淘身份码", sensitivity = Sensitivity.AUTHENTICATION, suggestible = false),
         spec(AppActionId.OPEN_PDD_IDENTITY_CODE, ActionFamily.CAMPUS_SERVICE, "pdd_identity_code", "多身份码", sensitivity = Sensitivity.AUTHENTICATION, suggestible = false),
         spec(AppActionId.OPEN_PLUGIN, ActionFamily.TECHNICAL, "plugin/{pluginId}", "打开插件", labelEligible = false, predictable = false, suggestible = false),
@@ -280,7 +281,7 @@ object AppActionCatalog {
         "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce",
         "plugin/{pluginId}", "settings__early_access", "settings__privacy_policy", "settings__privacy_general", "settings__ai_privacy",
         "settings__theme_lab", "settings__theme_color", "settings__ai", "settings__ai_official_trial",
-        "scan", "camera", "billing", "billing_stats"
+        "scan", "camera", "billing", "billing_stats", "annual_report"
     )
 
     init {

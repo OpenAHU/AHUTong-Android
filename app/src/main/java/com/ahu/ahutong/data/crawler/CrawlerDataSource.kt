@@ -14,6 +14,7 @@ import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundResponse
 import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
 import com.ahu.ahutong.data.schoolbus.SchoolBusJson
 import com.ahu.ahutong.data.crawler.model.jwxt.CourseTable
+import com.ahu.ahutong.data.crawler.model.jwxt.Activity as JwxtActivity
 import com.ahu.ahutong.data.crawler.model.jwxt.CurrentSemester
 import com.ahu.ahutong.data.crawler.model.jwxt.GradeResponse
 import com.ahu.ahutong.data.crawler.model.ycard.BathroomPaymentRequest
@@ -241,6 +242,13 @@ class CrawlerDataSource(
         // 与既有下学期入口保持一致：路径指定目标学期，查询参数保留当前学期上下文。
         // 已用真实账号验证历史课表请求；可用历史 ID 仍只取服务端目录，不由参数关系推算。
         return AhuResult.Success(jwxt.getCourse(semesterId, currentSemester.id).toCourseList())
+    }
+
+    /** 年度报告要读排课的原始字段（校区、教学楼、上课钟点）：同一请求，不做模型转换。 */
+    suspend fun getSemesterActivities(semesterId: Int): List<JwxtActivity> {
+        val currentSemester = fetchCurrentSemester(jwxt)
+        return jwxt.getCourse(semesterId, currentSemester.id)
+            .studentTableVms.firstOrNull()?.activities.orEmpty()
     }
 
     private suspend fun <T> optionalSemesterLookup(block: suspend () -> T): T? = try {

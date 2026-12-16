@@ -730,6 +730,22 @@ fun Main(
                     onBack = { navController.popBackStack() }
                 )
             }
+            animatedComposable("annual_report") {
+                com.ahu.ahutong.ui.screen.annualreport.AnnualReportScreen(
+                    onOpenSource = { sourceId ->
+                        // 报告里「去授权」的目标页：数据源 id → 现有路由
+                        when (sourceId) {
+                            "card" -> "card_balance_deposit"
+                            "attendance" -> "attendance_records"
+                            "exam" -> "exam"
+                            "timetable" -> "schedule"
+                            "persona" -> "info"
+                            else -> null
+                        }?.let(navController::navigate)
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
             animatedComposable("evaluation") {
                 Evaluation(onBack = { navController.popBackStack() })
             }

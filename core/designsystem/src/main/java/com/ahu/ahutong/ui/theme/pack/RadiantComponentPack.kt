@@ -151,6 +151,19 @@ object RadiantComponentPack : AppComponentPack() {
     }
 
     @Composable
+    override fun HeaderPillButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        backdrop: Backdrop?,
+        tint: Color?,
+        content: @Composable RowScope.() -> Unit
+    ) {
+        com.ahu.ahutong.ui.components.RadiantHeaderPillButtonImpl(
+            onClick, modifier, backdrop, tint, content
+        )
+    }
+
+    @Composable
     override fun TextField(
         value: String,
         onValueChange: (String) -> Unit,

@@ -25,6 +25,7 @@ import com.ahu.ahutong.ui.components.MaterialCardImpl
 import com.ahu.ahutong.ui.components.MaterialFabImpl
 import com.ahu.ahutong.ui.components.MaterialFilterChipImpl
 import com.ahu.ahutong.ui.components.MaterialHeaderIconButtonImpl
+import com.ahu.ahutong.ui.components.MaterialHeaderPillButtonImpl
 import com.ahu.ahutong.ui.components.MaterialModalBottomSheetImpl
 import com.ahu.ahutong.ui.components.MaterialProgressImpl
 import com.ahu.ahutong.ui.components.MaterialSelectFieldImpl
@@ -195,6 +196,17 @@ open class AppComponentPack {
         tint: Color?
     ) {
         MaterialHeaderIconButtonImpl(imageVector, contentDescription, onClick, modifier, tint)
+    }
+
+    @Composable
+    open fun HeaderPillButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        backdrop: Backdrop?,
+        tint: Color?,
+        content: @Composable RowScope.() -> Unit
+    ) {
+        MaterialHeaderPillButtonImpl(onClick, modifier, tint, content)
     }
 
     @Composable
