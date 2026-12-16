@@ -110,7 +110,7 @@ class TeachingWeekPolicyTest {
                 isInSemester = true
             }
             val current = cached.forDate(LocalDate.parse(date),
-                weekCount = PostgraduateTeachingWeek.MAX_WEEK, zoneId = zone)
+                weekCount = 60, zoneId = zone)
             assertEquals(expected.first, current.week, date)
             assertEquals(expected.second, current.weekDay, date)
             assertTrue(current.isInSemester)

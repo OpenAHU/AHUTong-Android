@@ -10,7 +10,8 @@ import com.ahu.ahutong.data.debug.DebugClock
 import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.model.ScheduleConfigBean
 import com.ahu.ahutong.data.model.User
-import com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek
+import com.ahu.ahutong.data.schedule.TeachingWeekPolicy
+import com.ahu.ahutong.data.schedule.CurrentWeekResolver
 import com.ahu.ahutong.data.schedule.WidgetScheduleSnapshot
 import com.ahu.ahutong.data.schedule.gmis.GmisTimetableAdapter
 import com.ahu.ahutong.data.security.SecureBoxStore
@@ -27,6 +28,8 @@ internal class GraduateWidgetSchedule(
     private val write: (String, String, String) -> Unit,
     private val newClient: (User) -> GmisScheduleClient,
     private val today: () -> LocalDate,
+    private val calendarStart: () -> LocalDate?,
+    private val syncCalendar: suspend () -> Unit,
     private val now: () -> Long = System::currentTimeMillis
 ) {
     fun cached(user: User): WidgetScheduleSnapshot {
@@ -47,10 +50,7 @@ internal class GraduateWidgetSchedule(
             else -> record?.snapshot() ?: page
         }
         val fetchedAt = record?.fetchedAt.takeUnless { usePage || changedTermWithoutTable }
-        val firstMonday = snapshot?.let {
-            PostgraduateTeachingWeek.parseStored(read(user.xh,
-                PostgraduateTeachingWeek.storageKey(it.selectedTerm.code)))
-        }
+        val firstMonday = calendarStart()
         return graduateWidgetSnapshot(snapshot, firstMonday, today(), fetchedAt,
             read(user.xh, STATUS_KEY))
     }
@@ -62,6 +62,8 @@ internal class GraduateWidgetSchedule(
             GmisTermPolicy.current(terms, today()).code
         }
         try {
+            syncCalendar()
+            requireSession(user)
             val client = newClient(user)
             val terms = client.terms()
             requireSession(user)
@@ -142,6 +144,11 @@ internal class GraduateWidgetSchedule(
                     SecureBoxStore.put(SecureBoxStore.userBox(account), key, value)
                 },
                 newClient = GraduateWidgetSession::client,
+                calendarStart = {
+                    CurrentWeekResolver.resolveLocalConfig()?.config?.startTime?.toInstant()
+                        ?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate()
+                },
+                syncCalendar = { CurrentWeekResolver.graduateCalendar(DebugClock.nowLocalDate()) },
                 today = DebugClock::nowLocalDate
             )
         }
@@ -155,11 +162,11 @@ internal fun graduateWidgetSnapshot(
     fetchedAt: Long?,
     status: String?
 ): WidgetScheduleSnapshot {
-    val week = firstMonday?.let { PostgraduateTeachingWeek.weekOn(it, today) }
+    val week = firstMonday?.let { TeachingWeekPolicy.weekForDate(it, today) }
     val config = ScheduleConfigBean().apply {
         this.week = week ?: 0
         weekDay = today.dayOfWeek.value
-        isInSemester = week != null && week in 1..PostgraduateTeachingWeek.MAX_WEEK
+        isInSemester = firstMonday != null && TeachingWeekPolicy.resolveLocalSemesterState(firstMonday, today, null, null)
     }
     val grid = snapshot?.let {
         // Damaged cache clocks must never fall back to the undergraduate section clock.
@@ -173,7 +180,7 @@ internal fun graduateWidgetSnapshot(
     }
     val unavailable = when {
         snapshot == null -> "请打开安大通获取研究生课表"
-        firstMonday == null -> "请在课表页设置当前教学周"
+        firstMonday == null -> "教学周暂未同步，请刷新课表"
         grid?.courses.isNullOrEmpty() && !grid?.unplaced.isNullOrEmpty() -> "课程时间待确认，请查看课表页"
         else -> null
     }

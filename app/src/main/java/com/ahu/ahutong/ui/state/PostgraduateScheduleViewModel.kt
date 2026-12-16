@@ -12,8 +12,8 @@ import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.debug.DebugClock
 import com.ahu.ahutong.data.schedule.PostgraduateScheduleController
 import com.ahu.ahutong.data.schedule.PostgraduateScheduleState
-import com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek
-import java.time.LocalDate
+import com.ahu.ahutong.data.schedule.CurrentWeekResolver
+import java.time.ZoneId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -67,14 +67,16 @@ class PostgraduateScheduleViewModel @Inject constructor(
         mutableState.value = mutableState.value.copy(loading = true, error = null)
         job = viewModelScope.launch {
             try {
+                val today = DebugClock.nowLocalDate()
+                val calendar = CurrentWeekResolver.graduateCalendar(today, refresh = force)
                 val snapshot = withContext(Dispatchers.IO) {
                     if (force) repository.refresh(account, previousCode) else repository.current(account)
                 }
                 if (AHUCache.getCurrentUser()?.xh != account) return@launch
                 mutableState.value = PostgraduateScheduleState(
                     snapshot.terms, snapshot.selectedTerm, snapshot.timetable,
-                    firstWeekMonday = storedFirstMonday(snapshot.selectedTerm),
-                    today = DebugClock.nowLocalDate()
+                    firstWeekMonday = calendar?.startTime?.toInstant()?.atZone(ZoneId.systemDefault())?.toLocalDate(),
+                    today = today
                 )
                 if (force && snapshot.selectedTerm == GmisTermPolicy.current(snapshot.terms, mutableState.value.today)) {
                     refreshedTimetable = snapshot.timetable
@@ -97,7 +99,7 @@ class PostgraduateScheduleViewModel @Inject constructor(
         refreshedTimetable = null
         mutableState.value = mutableState.value.copy(
             selectedTerm = term, timetable = null, loading = true, error = null,
-            firstWeekMonday = storedFirstMonday(term), today = DebugClock.nowLocalDate()
+            today = DebugClock.nowLocalDate()
         )
         job = viewModelScope.launch {
             try {
@@ -116,28 +118,17 @@ class PostgraduateScheduleViewModel @Inject constructor(
 
     override fun refreshCalendar() {
         if (accountId == null || AHUCache.getCurrentUser()?.xh != accountId) return
-        val term = mutableState.value.selectedTerm ?: return
+        if (mutableState.value.selectedTerm == null) return
         val today = DebugClock.nowLocalDate()
         if (GmisTermPolicy.season(today) != GmisTermPolicy.season(mutableState.value.today)) {
             load(force = true, currentTerm = true)
             return
         }
-        mutableState.value = mutableState.value.copy(
-            firstWeekMonday = storedFirstMonday(term), today = DebugClock.nowLocalDate()
-        )
-    }
-
-    override fun saveCurrentWeek(week: Int): Boolean {
-        if (accountId == null || AHUCache.getCurrentUser()?.xh != accountId) return false
-        val term = mutableState.value.selectedTerm ?: return false
-        val today = DebugClock.nowLocalDate()
-        val firstMonday = runCatching { PostgraduateTeachingWeek.firstMonday(week, today) }.getOrNull()
-            ?: return false
-        AHUCache.savePostgraduateWeekStart(term.code, firstMonday.toString())
-        mutableState.value = mutableState.value.copy(firstWeekMonday = firstMonday, today = today)
-        val account = accountId ?: return true
-        viewModelScope.launch { syncCourses(account) }
-        return true
+        if (mutableState.value.firstWeekMonday == null && job?.isActive != true) {
+            load(force = false)
+        } else {
+            mutableState.value = mutableState.value.copy(today = today)
+        }
     }
 
     private suspend fun syncCourses(account: String) {
@@ -154,9 +145,6 @@ class PostgraduateScheduleViewModel @Inject constructor(
 
     private fun isCalendarOwner(account: String): Boolean =
         AHUCache.getCurrentUser()?.xh == account && !AHUCache.getMockData()
-
-    private fun storedFirstMonday(term: GmisTerm): LocalDate? =
-        PostgraduateTeachingWeek.parseStored(AHUCache.getPostgraduateWeekStart(term.code))
 
     private fun safeMessage(error: Exception): String = when (error) {
         is com.ahu.ahutong.data.crawler.gmis.GmisSessionExpiredException -> "研究生教务登录已失效，请重新登录后再试"

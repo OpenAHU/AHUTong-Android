@@ -2,7 +2,6 @@ package com.ahu.ahutong.appwidget
 
 import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.data.crawler.gmis.PostgraduateScheduleRepository
-import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.schedule.CustomCourseStore
 import com.ahu.ahutong.data.schedule.WidgetScheduleReadModel
@@ -26,13 +25,12 @@ class AppWidgetScheduleReadModel @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     init {
-        // Foreground page refreshes and teaching-week edits only request a cached widget redraw.
+        // Foreground page refreshes and custom course edits only request a cached widget redraw.
         scope.launch {
             combine(
                 PostgraduateScheduleRepository.instance.revision,
-                AHUCache.postgraduateWeekUpdates(),
                 customCourses.revision
-            ) { schedule, week, custom -> Triple(schedule, week, custom) }
+            ) { schedule, custom -> schedule to custom }
                 .drop(1)
                 .collect {
                     WidgetUpdateScheduler.renderCached(AppEnvironmentHolder.context())

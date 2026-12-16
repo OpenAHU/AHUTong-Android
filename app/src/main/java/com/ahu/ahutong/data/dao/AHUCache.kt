@@ -56,9 +56,6 @@ object AHUCache {
     >(null)
     private val gmisCacheLock = Any()
 
-    private val postgraduateWeekRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
-    fun postgraduateWeekUpdates(): kotlinx.coroutines.flow.StateFlow<Long> = postgraduateWeekRevision
-
     fun academicTypeUpdates(): kotlinx.coroutines.flow.StateFlow<com.ahu.ahutong.data.model.AcademicAccountType?> {
         getCurrentUser()
         return academicTypeFlow
@@ -193,18 +190,6 @@ object AHUCache {
         SessionStore.clearPersistedCurrentUser()
         academicTypeFlow.value = null
         homeWidgetSlotsCache = null
-    }
-
-    fun getPostgraduateWeekStart(termCode: String): String? =
-        userGetString(com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek.storageKey(termCode))
-
-    fun savePostgraduateWeekStart(termCode: String, firstMonday: String) {
-        require(com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek.parseStored(firstMonday) != null)
-        userPutString(
-            com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek.storageKey(termCode),
-            firstMonday
-        )
-        postgraduateWeekRevision.value += 1
     }
 
     fun getPostgraduateGrade(accountId: String): Grade? =

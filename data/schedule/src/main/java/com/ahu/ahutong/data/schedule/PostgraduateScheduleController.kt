@@ -22,5 +22,4 @@ interface PostgraduateScheduleController {
     fun refresh()
     fun selectTerm(term: GmisTerm)
     fun refreshCalendar()
-    fun saveCurrentWeek(week: Int): Boolean
 }

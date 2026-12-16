@@ -104,6 +104,13 @@ object CurrentWeekResolver {
         )
     }
 
+    suspend fun graduateCalendar(now: LocalDate, refresh: Boolean = false): ScheduleConfigBean? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val resolved = if (refresh) syncServerConfig(now) ?: resolveLocalConfig(now)
+                else resolveLocalFirst(now)
+            resolved?.takeUnless { it.source == Source.DEFAULT }?.config
+        }
+
     suspend fun resolveLocalFirst(now: LocalDate = DebugClock.nowLocalDate()): ResolvedConfig {
         val localConfig = resolveLocalConfig(now)
         if (DebugClock.isMocked()) {

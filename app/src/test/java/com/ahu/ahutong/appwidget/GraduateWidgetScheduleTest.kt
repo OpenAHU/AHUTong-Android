@@ -7,7 +7,6 @@ import com.ahu.ahutong.data.crawler.gmis.GmisSessionExpiredException
 import com.ahu.ahutong.data.crawler.login.PortalPage
 import com.ahu.ahutong.data.model.AcademicAccountType
 import com.ahu.ahutong.data.model.User
-import com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek
 import com.ahu.ahutong.data.schedule.ScheduleSectionTimes
 import com.ahu.ahutong.data.schedule.gmis.GmisCourse
 import com.ahu.ahutong.data.schedule.gmis.GmisTerm
@@ -37,6 +36,8 @@ class GraduateWidgetScheduleTest {
     private var reads = 0
     private var fetchedAt = 1000L
 
+    private var calendarStart: LocalDate? = null
+
     private fun repository() = GraduateWidgetSchedule(
         currentUser = { active },
         read = { account, key -> cache[account to key] },
@@ -53,6 +54,8 @@ class GraduateWidgetScheduleTest {
                     "z1":"新课程[1,5周] 教师 [教室]"}]}""")
             }) },
         today = { date },
+        calendarStart = { calendarStart },
+        syncCalendar = {},
         now = { fetchedAt }
     )
 
@@ -63,7 +66,7 @@ class GraduateWidgetScheduleTest {
     }
 
     private fun saveWeek() {
-        cache[user.xh to PostgraduateTeachingWeek.storageKey("54")] = firstMonday.toString()
+        calendarStart = firstMonday
     }
 
     @Test fun cacheRenderingNeverRequestsNetworkOrInventsFetchTime() {
@@ -79,12 +82,12 @@ class GraduateWidgetScheduleTest {
         assertEquals(before, cache)
     }
 
-    @Test fun unknownTeachingWeekShowsSetupMessageInsteadOfNoClasses() {
+    @Test fun unknownTeachingWeekPromptsRefresh() {
         savePage()
         val result = repository().cached(user)
         assertTrue(result.courses.isEmpty())
         assertFalse(result.config.isInSemester)
-        assertEquals("请在课表页设置当前教学周", result.unavailableMessage)
+        assertEquals("教学周暂未同步，请刷新课表", result.unavailableMessage)
     }
 
     @Test fun absentAndCorruptCacheShowAcquisitionMessage() {
@@ -104,7 +107,7 @@ class GraduateWidgetScheduleTest {
 
     @Test fun datesBeforeAndAfterTeachingCalendarNeverShowClasses() {
         assertFalse(graduateWidgetSnapshot(page, firstMonday, firstMonday.minusDays(1), null, null).config.isInSemester)
-        assertFalse(graduateWidgetSnapshot(page, firstMonday, firstMonday.plusWeeks(60), null, null).config.isInSemester)
+        assertFalse(graduateWidgetSnapshot(page, firstMonday, firstMonday.plusWeeks(20), null, null).config.isInSemester)
     }
 
     @Test fun damagedGraduateClockCannotUseUndergraduateFallback() {

@@ -72,9 +72,9 @@ import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.notice.CampusNoticeRepository
 import com.ahu.ahutong.data.schedule.gmis.GmisTimetableAdapter
 import com.ahu.ahutong.data.crawler.gmis.PostgraduateScheduleRepository
-import com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek
+import androidx.compose.runtime.produceState
+import com.ahu.ahutong.data.schedule.TeachingWeekPolicy
 import com.ahu.ahutong.ui.screen.main.home.selectHomeCourses
-import java.time.ZoneId
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import com.ahu.ahutong.data.dao.HomeWidgetLayoutFamily
@@ -242,7 +242,6 @@ internal fun Home(
     val graduateAccountId = if (undergraduateEnabled) null else accountId
     val graduateRepository = remember { PostgraduateScheduleRepository.instance }
     val graduateCacheRevision by graduateRepository.revision.collectAsState()
-    val graduateWeekRevision by AHUCache.postgraduateWeekUpdates().collectAsState()
     val loadedGraduateCache by rememberHomeAcademicValue(academicState.graduate, graduateAccountId, graduateCacheRevision, today) {
         graduateAccountId to withContext(Dispatchers.IO) {
             graduateAccountId?.let(graduateRepository::cachedCurrent)
@@ -266,23 +265,9 @@ internal fun Home(
     val graduateGrid = remember(graduateSnapshot?.timetable) {
         graduateSnapshot?.timetable?.let(GmisTimetableAdapter::adapt)
     }
-    val graduateTerm = graduateSnapshot?.selectedTerm
-    val graduateAnchor = remember(graduateAccountId, graduateTerm?.code, graduateWeekRevision) {
-        graduateTerm?.let {
-            PostgraduateTeachingWeek.parseStored(AHUCache.getPostgraduateWeekStart(it.code))
-        }
-    }
-    val graduateConfig = remember(graduateAnchor, today, graduateTerm?.code) {
-        graduateAnchor?.let { monday ->
-            ScheduleConfigBean().apply {
-                val actualWeek = PostgraduateTeachingWeek.weekOn(monday, today)
-                week = actualWeek.coerceIn(1, PostgraduateTeachingWeek.MAX_WEEK)
-                weekDay = today.dayOfWeek.value
-                startTime = Date.from(monday.atStartOfDay(ZoneId.systemDefault()).toInstant())
-                isInSemester = actualWeek in 1..PostgraduateTeachingWeek.MAX_WEEK &&
-                    (graduateTerm?.selected == true || graduateSnapshot?.terms?.none { it.selected } == true)
-            }
-        }
+    val graduateConfig by produceState<ScheduleConfigBean?>(null, graduateAccountId, today, isActive) {
+        if (graduateAccountId == null) value = null
+        else if (isActive) value = CurrentWeekResolver.graduateCalendar(today)
     }
     val homeAcademicReady = undergraduateEnabled || (graduateSnapshot != null && graduateConfig != null)
     val density = LocalDensity.current
@@ -312,7 +297,7 @@ internal fun Home(
         baseScheduleConfig?.isShowAll, baseScheduleConfig?.isInSemester, today, undergraduateEnabled
     ) {
         baseScheduleConfig?.forDate(today,
-            weekCount = if (undergraduateEnabled) 20 else PostgraduateTeachingWeek.MAX_WEEK)
+            weekCount = TeachingWeekPolicy.SCHEDULE_WEEK_COUNT)
     }
     val isInSemester = effectiveScheduleConfig?.isInSemester != false
     val mockRefreshRevision by MockScenarioController.refreshRevisions().collectAsState()

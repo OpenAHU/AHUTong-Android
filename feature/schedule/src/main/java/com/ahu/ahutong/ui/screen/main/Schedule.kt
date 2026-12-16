@@ -52,10 +52,9 @@ import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.data.schedule.gmis.GmisTermPolicy
 import com.ahu.ahutong.data.schedule.gmis.GmisTimetableAdapter
 import com.ahu.ahutong.data.schedule.PostgraduateScheduleController
-import com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek
+import com.ahu.ahutong.data.schedule.TeachingWeekPolicy
 import com.ahu.ahutong.data.model.ScheduleConfigBean
 import com.ahu.ahutong.data.model.Exam
-import com.ahu.ahutong.ui.screen.main.schedule.PostgraduateWeekDialog
 import com.ahu.ahutong.ui.screen.main.schedule.ScheduleNowIndicator
 import com.ahu.ahutong.ui.screen.main.schedule.nowIndicatorPosition
 import java.time.ZoneId
@@ -218,18 +217,17 @@ fun Schedule(
     val graduateCurrentTerm = graduateState?.selectedTerm?.let { term ->
         term == GmisTermPolicy.current(graduateState.terms, today)
     } == true
-    val requiresGraduateWeek = isGraduate && graduateCurrentTerm && graduateState?.firstWeekMonday == null
     val graduateConfig = remember(
         graduateState?.firstWeekMonday, graduateState?.today, graduateCurrentTerm
     ) {
         graduateState?.firstWeekMonday?.let { monday ->
             val today = requireNotNull(graduateState).today
-            val actualWeek = PostgraduateTeachingWeek.weekOn(monday, today)
+            val actualWeek = TeachingWeekPolicy.weekForDate(monday, today)
             ScheduleConfigBean().apply {
                 startTime = Date.from(monday.atStartOfDay(ZoneId.systemDefault()).toInstant())
-                week = actualWeek.coerceIn(1, PostgraduateTeachingWeek.MAX_WEEK)
+                week = actualWeek
                 weekDay = today.dayOfWeek.value
-                isInSemester = graduateCurrentTerm && actualWeek in 1..PostgraduateTeachingWeek.MAX_WEEK
+                isInSemester = graduateCurrentTerm && TeachingWeekPolicy.resolveLocalSemesterState(monday, today, null, null)
                 isShowAll = false
             }
         }
@@ -247,7 +245,7 @@ fun Schedule(
         examStart?.let { scheduleExamCourses(exams, it) }.orEmpty()
     }
     val currentTermWeekCount = maxOf(20, examCourses.maxOfOrNull { it.endWeek } ?: 0)
-    val calendarWeekCount = if (isGraduate) PostgraduateTeachingWeek.MAX_WEEK else currentTermWeekCount
+    val calendarWeekCount = if (isGraduate) TeachingWeekPolicy.SCHEDULE_WEEK_COUNT else currentTermWeekCount
     val baseScheduleConfig = if (isGraduate) graduateConfig else undergraduateConfig
     val scheduleConfig = remember(
         baseScheduleConfig?.startTime?.time, baseScheduleConfig?.week,
@@ -1088,22 +1086,6 @@ fun Schedule(
         }
     }
 
-    if (requiresGraduateWeek) {
-        graduateState?.selectedTerm?.let { term ->
-            PostgraduateWeekDialog(
-                termCode = term.code,
-                termName = term.name,
-                currentWeek = graduateConfig?.week,
-                required = true,
-                onSave = { week ->
-                    if (graduateController?.saveCurrentWeek(week) == true) {
-                        isOverviewSchedule = false
-                    }
-                },
-                onDismiss = {}
-            )
-        }
-    }
     val openSharePage: () -> Unit = {
         isSettingsVisible = false
         onOpenScheduleShare()
@@ -1189,12 +1171,6 @@ fun Schedule(
                     }
                 )
                 if (isGraduate) {
-                    val savedWeek = graduateConfig?.week
-                    var weekInput by rememberSaveable(graduateState?.selectedTerm?.code, savedWeek) {
-                        mutableStateOf(savedWeek?.toString().orEmpty())
-                    }
-                    val enteredWeek = weekInput.trim().toIntOrNull()
-                    val weekIsValid = enteredWeek != null && enteredWeek in 1..PostgraduateTeachingWeek.MAX_WEEK
                     val terms = graduateState?.terms.orEmpty()
                     AppSelectField(
                         label = "学期",
@@ -1206,29 +1182,6 @@ fun Schedule(
                             graduateController?.selectTerm(it)
                         } },
                         modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = weekInput,
-                        onValueChange = { weekInput = it.take(8) },
-                        label = { Text("当前教学周") },
-                        supportingText = { Text("请输入 1–${PostgraduateTeachingWeek.MAX_WEEK} 的整数") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        isError = weekInput.isNotBlank() && !weekIsValid
-                    )
-                    TextButton(
-                        enabled = weekIsValid && enteredWeek != savedWeek,
-                        onClick = {
-                            enteredWeek?.let { week ->
-                                if (graduateController?.saveCurrentWeek(week) == true) {
-                                    isOverviewSchedule = false
-                                }
-                            }
-                        }
-                    ) { Text("保存当前周") }
-                    Text(
-                        "当前周按日期自动更新；每个学期单独保存。",
-                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             },
