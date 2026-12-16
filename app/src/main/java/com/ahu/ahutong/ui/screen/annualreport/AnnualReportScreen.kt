@@ -101,10 +101,14 @@ fun AnnualReportScreen(
         return
     }
 
-    val pageUrl = remember(pkg) {
-        pkg?.let { "file://${it.dir.absolutePath}/${it.entry}" } ?: ASSET_PAGE_URL
+    val activePkg = pkg
+    if (activePkg == null) {
+        // 只认服务器下发的包；离线且没有已装版本时走原生兜底页
+        AnnualReportFallbackScreen(viewModel, onBack)
+        return
     }
-    val packagePrefix = remember(pkg) { pkg?.dir?.canonicalPath?.let { it + File.separator } }
+    val pageUrl = remember(activePkg) { "file://${activePkg.dir.absolutePath}/${activePkg.entry}" }
+    val packagePrefix = remember(activePkg) { activePkg.dir.canonicalPath + File.separator }
     val webView = remember(pageUrl) {
         WebView(context).apply {
             // 按 viewport 声明排版：默认的「非宽视口」模式会忽略 meta viewport，视口单位 vh 会算成 0
@@ -112,7 +116,7 @@ fun AnnualReportScreen(
             settings.loadWithOverviewMode = true
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            // H5 是本地文件（在线包装到 filesDir，测试期包内 assets 走 file://），需要开放文件访问
+            // H5 是 filesDir 里已下载的包，需要开放 file:// 访问
             settings.allowFileAccess = true
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -186,8 +190,7 @@ fun AnnualReportScreen(
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 val path = url.path ?: ""
-                val ours = url.scheme == "file" &&
-                    (path.startsWith("/android_asset/annual/") || (packagePrefix != null && path.startsWith(packagePrefix)))
+                val ours = url.scheme == "file" && path.startsWith(packagePrefix)
                 return !ours
             }
 
@@ -286,6 +289,4 @@ private fun AnnualReportShareSheet(
     }
 }
 
-/** 测试期包内资产；在线包不可用且没有已装版本时退回这里（正式版不再打包内 H5，直接退原生文字版）。 */
-private const val ASSET_PAGE_URL = "file:///android_asset/annual/index.html"
 private const val READY_TIMEOUT_MS = 5_000L
