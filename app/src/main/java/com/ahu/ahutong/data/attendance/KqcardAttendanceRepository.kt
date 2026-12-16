@@ -41,8 +41,7 @@ import org.json.JSONObject
 object KqcardAttendanceRepository {
 
     private const val ADWMH = "https://adwmh.ahu.edu.cn"
-    private const val PAGE_URL =
-        "https://kqcard.ahu.edu.cn/attendance-student/classWater/getClassWaterPage"
+    private const val API_BASE = "https://kqcard.ahu.edu.cn/attendance-student"
     private const val BASIC_AUTH = "Basic YWN0aXZpdHk6YWN0aXZpdHlfc2VjcmV0"
     private const val PAGE_SIZE = 10
     private const val UA =
@@ -66,21 +65,73 @@ object KqcardAttendanceRepository {
     private val tokenMutex = Mutex()
 
     suspend fun loadPage(status: Int, page: Int): AttendancePage = withContext(Dispatchers.IO) {
-        var token = token()
-        var (code, body) = requestPage(token, status, page)
-        if (code == 401) {
-            cachedToken = null
-            token = token()
-            val retried = requestPage(token, status, page)
-            code = retried.first
-            body = retried.second
+        val payload = JSONObject().apply {
+            put("classWaterBean", JSONObject().put("status", status))
+            put("current", page)
+            put("pageSize", PAGE_SIZE)
+            put("subjectBean", JSONObject().put("sCode", ""))
+            put("timeCondition", "")
         }
-        if (code !in 200..299) throw AttendanceException("考勤接口 HTTP $code")
+        val body = postAuthenticated("/classWater/getClassWaterPage", payload)
         val root = JSONObject(body)
         if (root.optInt("code", 0) != 200) {
             throw AttendanceException(root.optString("msg").ifBlank { "考勤接口返回异常" })
         }
         AttendanceJsonParser.parsePage(body)
+    }
+
+    /** 对齐网页版 /complain 的提交：jc 取 accountBean.jtNo，status 是原考勤状态 code。 */
+    suspend fun submitAppeal(record: AttendanceRecord, targetStatus: Int, remark: String) =
+        withContext(Dispatchers.IO) {
+            val payload = JSONObject().apply {
+                put("jc", record.jtNo)
+                put("aStatus", targetStatus)
+                put("remark", remark)
+                put("classNo", record.classNo)
+                put("sDate", record.classDate)
+                put("status", record.status.code)
+            }
+            val root = JSONObject(postAuthenticated("/apply/classWaterDissent", payload))
+            val code = root.optInt("code", 0)
+            if (code != 200 && code != 302) {
+                throw AttendanceException(root.optString("msg").ifBlank { "申诉提交失败" })
+            }
+        }
+
+    suspend fun appealHistory(record: AttendanceRecord): List<AttendanceAppeal> =
+        withContext(Dispatchers.IO) {
+            val payload = JSONObject().apply {
+                put("jc", record.jtNo)
+                put("classNo", record.classNo)
+                put("sDate", record.classDate)
+            }
+            val root = JSONObject(postAuthenticated("/apply/selectList", payload))
+            if (root.optInt("code", 0) != 200) {
+                throw AttendanceException(root.optString("msg").ifBlank { "申诉记录加载失败" })
+            }
+            AttendanceJsonParser.parseAppeals(root.toString())
+        }
+
+    suspend fun revokeAppeal(bh: String) = withContext(Dispatchers.IO) {
+        val root = JSONObject(postAuthenticated("/apply/deleteByBh", JSONObject().put("bh", bh)))
+        val code = root.optInt("code", 0)
+        if (code != 200 && code != 302) {
+            throw AttendanceException(root.optString("msg").ifBlank { "撤销申诉失败" })
+        }
+    }
+
+    private suspend fun postAuthenticated(path: String, payload: JSONObject): String {
+        var token = token()
+        var (code, body) = postRaw(token, path, payload)
+        if (code == 401) {
+            cachedToken = null
+            token = token()
+            val retried = postRaw(token, path, payload)
+            code = retried.first
+            body = retried.second
+        }
+        if (code !in 200..299) throw AttendanceException("考勤接口 HTTP $code")
+        return body
     }
 
     private suspend fun token(): String {
@@ -249,16 +300,9 @@ object KqcardAttendanceRepository {
         }.getOrDefault(fallback)
     }
 
-    private fun requestPage(token: String, status: Int, page: Int): Pair<Int, String> {
-        val payload = JSONObject().apply {
-            put("classWaterBean", JSONObject().put("status", status))
-            put("current", page)
-            put("pageSize", PAGE_SIZE)
-            put("subjectBean", JSONObject().put("sCode", ""))
-            put("timeCondition", "")
-        }
+    private fun postRaw(token: String, path: String, payload: JSONObject): Pair<Int, String> {
         val request = Request.Builder()
-            .url(PAGE_URL)
+            .url(API_BASE + path)
             .header("Content-Type", "application/json")
             .header("synjones-auth", "bearer $token")
             .header("Authorization", BASIC_AUTH)

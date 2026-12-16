@@ -57,7 +57,32 @@ object AttendanceJsonParser {
             endTime = detail?.optString("lessonstime_end_endtime").orEmpty(),
             punchTime = punchTime,
             status = AttendanceStatus.of(water?.optInt("status", 0) ?: 0),
-            canAppeal = record.optString("isSupportAppeal") == "1"
+            canAppeal = record.optString("isSupportAppeal") == "1",
+            recordId = account?.optString("bh").orEmpty(),
+            jtNo = account?.optString("jtNo").orEmpty(),
+            classNo = record.optJSONObject("stuClassBean")?.optString("classNo").orEmpty(),
+            appealDeadline = record.optString("notSupportAppealReason").orEmpty()
         )
     }
+
+    fun parseAppeals(raw: String): List<AttendanceAppeal> {
+        val root = JSONObject(raw)
+        val list = root.optJSONArray("data") ?: return emptyList()
+        return buildList {
+            for (i in 0 until list.length()) {
+                list.optJSONObject(i)?.let { add(parseAppeal(it)) }
+            }
+        }
+    }
+
+    private fun parseAppeal(o: JSONObject): AttendanceAppeal = AttendanceAppeal(
+        bh = o.optString("bh"),
+        aStatus = o.optInt("aStatus", 0),
+        status = o.optInt("status", 0),
+        remark = o.optString("remark"),
+        flag = o.optString("flag"),
+        applyDate = o.optString("applyDate"),
+        auditDate = o.optString("auditDate"),
+        auditUser = o.optString("auditUser")
+    )
 }
