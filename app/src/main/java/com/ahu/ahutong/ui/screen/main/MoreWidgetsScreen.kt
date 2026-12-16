@@ -1,7 +1,6 @@
 package com.ahu.ahutong.ui.screen.main
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,8 +100,6 @@ fun MoreWidgetsScreen(
                     )
                     WidgetTileRows(specs, onOpen = { navController.navigate(it.route) })
                 }
-                // 桌面课表微件卡（研究生不显示，组件内部自判）
-                Box(Modifier.padding(top = 12.dp)) { DesktopScheduleWidgetCard() }
             }
         }
     )

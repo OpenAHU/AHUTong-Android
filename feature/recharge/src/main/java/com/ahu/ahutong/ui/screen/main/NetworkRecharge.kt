@@ -220,12 +220,13 @@ private fun NetworkAccountContent(data: NetworkRechargeUiData) {
         ) {
             Text(
                 text = "充值账号",
-                style = MaterialTheme.typography.titleMedium
+                color = 40.n1 withNight 60.n1,
+                style = MaterialTheme.typography.bodyMedium
             )
             Text(
-                text = data.account.ifBlank { "--" },
+                text = formatStatValue(data.account.ifBlank { "--" }),
                 color = 10.n1 withNight 90.n1,
-                style = MaterialTheme.typography.bodyLarge
+                style = MaterialTheme.typography.bodyMedium
             )
         }
         data.stats.forEach { (label, value) ->
@@ -239,7 +240,7 @@ private fun NetworkAccountContent(data: NetworkRechargeUiData) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
-                    text = value.ifBlank { "--" },
+                    text = formatStatValue(value.ifBlank { "--" }),
                     color = 10.n1 withNight 90.n1,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -247,6 +248,10 @@ private fun NetworkAccountContent(data: NetworkRechargeUiData) {
         }
     }
 }
+
+// 服务端带了全角括号（如「4.19（元）」），结尾全角「）」的半个字宽留白会把右边缘顶出去，换半角对齐
+private fun formatStatValue(raw: String): String =
+    raw.replace("（", " (").replace("）", ")")
 
 @Composable
 private fun AmountCard(

@@ -98,12 +98,12 @@ import top.yukonga.miuix.kmp.icon.icons.useful.Edit
 
 
 @Composable
-internal fun DesktopScheduleWidgetCard() {
+internal fun DesktopScheduleWidgetCard(modifier: Modifier = Modifier) {
     if (!AHUCache.canUseUndergraduateAcademics()) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .appLiquidGlassSurface(
                 shape = SmoothRoundedCornerShape(32.dp),
@@ -112,7 +112,7 @@ internal fun DesktopScheduleWidgetCard() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "添加桌面课表微件",
+            text = "添加桌面课表小组件",
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
             style = MaterialTheme.typography.titleMedium
         )
@@ -160,7 +160,7 @@ internal fun DesktopScheduleWidgetPreview(modifier: Modifier = Modifier) {
             }
         } else if (remoteViews == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("课表微件预览暂不可用", style = MaterialTheme.typography.bodyMedium)
+                Text("课表小组件预览暂不可用", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
             androidx.compose.ui.viewinterop.AndroidView(

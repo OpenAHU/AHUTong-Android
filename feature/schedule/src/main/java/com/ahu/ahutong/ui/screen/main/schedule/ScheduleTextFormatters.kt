@@ -68,5 +68,23 @@ fun Course.weekRangeText(): String {
         return "$first-$last${parity}周"
     }
 
-    return weeks.joinToString("/") + "周"
+    return weeks.toWeekRanges().joinToString("、") + "周"
+}
+
+/** 连续周数折叠成「起-止」，如 1,2,3,4,6,7,9..18 → 1-4、6-7、9-18。 */
+private fun List<Int>.toWeekRanges(): List<String> {
+    val ranges = mutableListOf<String>()
+    var start = first()
+    var prev = start
+    for (week in drop(1)) {
+        if (week == prev + 1) {
+            prev = week
+            continue
+        }
+        ranges += if (start == prev) "$start" else "$start-$prev"
+        start = week
+        prev = week
+    }
+    ranges += if (start == prev) "$start" else "$start-$prev"
+    return ranges
 }

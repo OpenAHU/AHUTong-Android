@@ -77,6 +77,7 @@ import com.ahu.ahutong.ui.screen.attendance.AttendanceScreen
 import com.ahu.ahutong.ui.screen.main.BillingStats
 import com.ahu.ahutong.ui.screen.main.CardBalanceDeposit
 import com.ahu.ahutong.ui.screen.main.CampusNoticeScreen
+import com.ahu.ahutong.ui.screen.main.DesktopScheduleWidgetCard
 import com.ahu.ahutong.ui.screen.main.ElectricityDeposit
 import com.ahu.ahutong.ui.screen.main.ElectricityAlertSettings
 import com.ahu.ahutong.ui.screen.main.ElectricityRecentRooms
@@ -636,7 +637,10 @@ fun Main(
                         onEditCustomCourse = { id ->
                             navController.navigate("custom_courses?editId=${Uri.encode(id)}")
                         },
-                        onOpenScheduleShare = { navController.navigate("schedule_share") }
+                        onOpenScheduleShare = { navController.navigate("schedule_share") },
+                        moreBottomContent = {
+                            DesktopScheduleWidgetCard(Modifier.padding(top = 12.dp))
+                        }
                     )
                 }
             }

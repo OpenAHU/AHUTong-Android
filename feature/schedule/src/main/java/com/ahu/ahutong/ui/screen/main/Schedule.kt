@@ -204,7 +204,8 @@ fun Schedule(
     onEditCustomCourse: (String) -> Unit = {},
     onOpenScheduleShare: () -> Unit = {},
     exams: List<Exam> = emptyList(),
-    onLoadExams: (Boolean) -> Unit = {}
+    onLoadExams: (Boolean) -> Unit = {},
+    moreBottomContent: @Composable () -> Unit = {}
 ) {
     val isGraduate = graduateController != null
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1185,6 +1186,7 @@ fun Schedule(
                     )
                 }
             },
+            bottomContent = moreBottomContent,
             onOverviewChange = { enabled ->
                 if (enabled && sharedOverlayState.overlayEnabled) {
                     sharedOverlayViewModel.setOverlayEnabled(false)
@@ -1552,7 +1554,8 @@ private fun ScheduleSettingsDialog(
         onShowSectionEndTimeChange: (Boolean) -> Unit = {},
         onExportImage: (() -> Unit)? = null,
         onOpenShare: (() -> Unit)? = null,
-        extraSettings: @Composable () -> Unit = {}
+        extraSettings: @Composable () -> Unit = {},
+        bottomContent: @Composable () -> Unit = {}
     ) {
         val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.8f
         AppModalBottomSheet(
@@ -1608,8 +1611,8 @@ private fun ScheduleSettingsDialog(
                         onOverviewChange(!isOverviewSchedule)
                     }
                 }
-                extraSettings()
                 SchedulePaletteRow(selectedId = paletteId, onSelect = onPaletteChange)
+                extraSettings()
                 ScheduleSettingRow(
                     title = "显示当前时间线",
                     description = "在课表上标记现在的时间，直观显示当前课程进度",
@@ -1650,6 +1653,7 @@ private fun ScheduleSettingsDialog(
                         )
                     }
                 }
+                bottomContent()
             }
         }
     }

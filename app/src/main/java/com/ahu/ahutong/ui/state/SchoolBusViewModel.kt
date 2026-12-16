@@ -40,8 +40,8 @@ class SchoolBusViewModel @Inject constructor() : ViewModel() {
 
     private val _state = MutableStateFlow(
         UiState(
-            origin = SchoolBusStore.origin(),
-            destination = SchoolBusStore.destination()
+            origin = SchoolBusStore.origin() ?: DEFAULT_ORIGIN,
+            destination = SchoolBusStore.destination() ?: DEFAULT_DESTINATION
         )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -117,5 +117,10 @@ class SchoolBusViewModel @Inject constructor() : ViewModel() {
                 )
             )
         }
+    }
+
+    private companion object {
+        const val DEFAULT_ORIGIN = "磬苑"
+        const val DEFAULT_DESTINATION = "龙河"
     }
 }

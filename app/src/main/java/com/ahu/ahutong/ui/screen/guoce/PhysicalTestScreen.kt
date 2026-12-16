@@ -9,16 +9,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ahu.ahutong.ui.components.AppFilterChip
 import com.ahu.ahutong.ui.components.AppPageScaffold
 import com.ahu.ahutong.ui.components.AppSectionCard
@@ -27,22 +32,55 @@ import java.util.Locale
 
 @Composable
 fun PhysicalTestScreen(onBack: () -> Unit) {
-    var sexName by rememberSaveable { mutableStateOf(Sex.MALE.name) }
-    var groupName by rememberSaveable { mutableStateOf(GradeGroup.G12.name) }
-    var height by rememberSaveable { mutableStateOf(172f) }
-    var weight by rememberSaveable { mutableStateOf(65f) }
-    var vitalCapacity by rememberSaveable { mutableStateOf(4000f) }
-    var vitalMeasured by rememberSaveable { mutableStateOf(true) }
-    var sprint50 by rememberSaveable { mutableStateOf(8.0f) }
-    var sprintMeasured by rememberSaveable { mutableStateOf(true) }
-    var sitAndReach by rememberSaveable { mutableStateOf(15f) }
-    var sitMeasured by rememberSaveable { mutableStateOf(true) }
-    var longJump by rememberSaveable { mutableStateOf(200f) }
-    var longJumpMeasured by rememberSaveable { mutableStateOf(true) }
-    var strength by rememberSaveable { mutableStateOf(10f) }
-    var strengthMeasured by rememberSaveable { mutableStateOf(true) }
-    var endurance by rememberSaveable { mutableStateOf(240f) }
-    var enduranceMeasured by rememberSaveable { mutableStateOf(true) }
+    val saved = remember { PhysicalTestStore.load() }
+    var sexName by rememberSaveable { mutableStateOf(saved.sexName) }
+    var groupName by rememberSaveable { mutableStateOf(saved.groupName) }
+    var height by rememberSaveable { mutableStateOf(saved.height) }
+    var weight by rememberSaveable { mutableStateOf(saved.weight) }
+    var vitalCapacity by rememberSaveable { mutableStateOf(saved.vitalCapacity) }
+    var vitalMeasured by rememberSaveable { mutableStateOf(saved.vitalMeasured) }
+    var sprint50 by rememberSaveable { mutableStateOf(saved.sprint50) }
+    var sprintMeasured by rememberSaveable { mutableStateOf(saved.sprintMeasured) }
+    var sitAndReach by rememberSaveable { mutableStateOf(saved.sitAndReach) }
+    var sitMeasured by rememberSaveable { mutableStateOf(saved.sitMeasured) }
+    var longJump by rememberSaveable { mutableStateOf(saved.longJump) }
+    var longJumpMeasured by rememberSaveable { mutableStateOf(saved.longJumpMeasured) }
+    var strength by rememberSaveable { mutableStateOf(saved.strength) }
+    var strengthMeasured by rememberSaveable { mutableStateOf(saved.strengthMeasured) }
+    var endurance by rememberSaveable { mutableStateOf(saved.endurance) }
+    var enduranceMeasured by rememberSaveable { mutableStateOf(saved.enduranceMeasured) }
+
+    val snapshot by rememberUpdatedState(
+        PhysicalTestStore.Snapshot(
+            sexName = sexName,
+            groupName = groupName,
+            height = height,
+            weight = weight,
+            vitalCapacity = vitalCapacity,
+            vitalMeasured = vitalMeasured,
+            sprint50 = sprint50,
+            sprintMeasured = sprintMeasured,
+            sitAndReach = sitAndReach,
+            sitMeasured = sitMeasured,
+            longJump = longJump,
+            longJumpMeasured = longJumpMeasured,
+            strength = strength,
+            strengthMeasured = strengthMeasured,
+            endurance = endurance,
+            enduranceMeasured = enduranceMeasured
+        )
+    )
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) PhysicalTestStore.save(snapshot)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            PhysicalTestStore.save(snapshot)
+        }
+    }
 
     val sex = Sex.valueOf(sexName)
     val group = GradeGroup.valueOf(groupName)
@@ -281,7 +319,6 @@ private fun MetricPicker(
 
 @Composable
 private fun ScoreHeadline(result: EvalResult) {
-    val projected = result.projectedTotal
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
@@ -289,42 +326,36 @@ private fun ScoreHeadline(result: EvalResult) {
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = projected?.let { formatScore(if (result.complete) result.total else it) } ?: "--",
+                text = formatScore(result.total),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold
             )
-            if (projected != null) {
-                Text(
-                    text = "分",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
-                )
-            }
-        }
-        result.displayGrade?.let { grade ->
             Text(
-                text = grade.label,
+                text = "分",
                 style = MaterialTheme.typography.titleMedium,
-                color = gradeColor(grade),
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 4.dp)
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
             )
         }
-    }
-
-    result.displayGrade?.let {
-        val filled = result.items.count { item -> item.filled }
         Text(
-            text = if (result.complete) {
-                "标准分 " + formatScore(result.standardTotal) + " · 附加分 " + result.bonusTotal
-            } else {
-                "已填 " + filled + "/" + result.items.size + " 项 · 权重 " + result.scoredWeight + "%"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = result.grade.label,
+            style = MaterialTheme.typography.titleMedium,
+            color = gradeColor(result.grade),
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 4.dp)
         )
     }
+
+    val filled = result.items.count { item -> item.filled }
+    Text(
+        text = if (result.complete) {
+            "标准分 " + formatScore(result.standardTotal) + " · 附加分 " + result.bonusTotal
+        } else {
+            "已填 " + filled + "/" + result.items.size + " 项 · 未测按 0 分计"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

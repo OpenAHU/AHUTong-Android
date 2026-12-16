@@ -8,7 +8,7 @@
     <string name="phone_book">电话本</string>
     <string name="debug_build_badge">DEBUG</string>
     <string name="debug_build_notice">正在运行调试版本，自动更新已被禁用。</string>
-    <string name="card_money">校园卡余额</string>
+    <string name="card_money">校园卡支付码</string>
 
     <string name="fill_in_info">完善信息</string>
     <string name="school_year">学年</string>

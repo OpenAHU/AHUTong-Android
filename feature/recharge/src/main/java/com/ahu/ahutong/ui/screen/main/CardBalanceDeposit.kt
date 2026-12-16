@@ -190,7 +190,11 @@ fun CardBalanceDeposit(
                         val accountInfo = state.cardInfo.data.card.getOrNull(0)?.accinfo
                             ?.getOrNull(0)
                         Text(
-                            text = accountInfo?.let { "${it.name} ${it.type}" } ?: "--"
+                            text = accountInfo?.let { "${it.name} ${it.type}" } ?: "--",
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp),
+                            textAlign = TextAlign.End
                         )
                     }
 

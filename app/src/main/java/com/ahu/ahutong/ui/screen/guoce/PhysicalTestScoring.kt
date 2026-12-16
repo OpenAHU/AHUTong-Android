@@ -25,7 +25,7 @@ data class ItemResult(
     val bonus: Int = 0,
     val filled: Boolean = true
 ) {
-    val weighted: Double get() = if (filled) score * weight / 100.0 else 0.0
+    val weighted: Double get() = score * weight / 100.0
 }
 
 data class EvalResult(
@@ -43,14 +43,6 @@ data class EvalResult(
     fun itemOf(metric: Metric): ItemResult? = items.firstOrNull { it.metric == metric }
 
     val complete: Boolean get() = missing.isEmpty()
-
-    val scoredWeight: Int = items.sumOf { if (it.filled) it.weight else 0 }
-
-    val projectedTotal: Double?
-        get() = if (scoredWeight > 0) total * 100.0 / scoredWeight else null
-
-    val displayGrade: Grade?
-        get() = projectedTotal?.let { PhysicalTestScoring.gradeOf(it) }
 }
 
 object PhysicalTestScoring {

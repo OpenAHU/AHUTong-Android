@@ -234,12 +234,24 @@ private fun CardView(
                     .padding(horizontal = 20.dp)
             ) {
                 val birthday = BirthdayMode.celebrating
-                Text(
-                    text = if (birthday) "愿你的幸福指数" else stringResource(id = R.string.card_money),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.padding(bottom = 4.dp)
-                )
+                ) {
+                    Text(
+                        text = if (birthday) "愿你的幸福指数" else stringResource(id = R.string.card_money),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    if (!birthday) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_pay_code_one),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Text(
                     text = if (birthday) "∞" else "¥ ${formatCampusCardBalance(balance)}",
                     modifier = Modifier.fillMaxWidth(),

@@ -165,29 +165,33 @@ class PhysicalTestScoringTest {
         assertFalse(r.complete)
     }
     @Test
-    fun 未填写项目不占权重也不拉低总分() {
+    fun 未测项目按0分计入总分() {
         val r = PhysicalTestScoring.evaluate(AthleteInput())
-        assertEquals(0, r.scoredWeight)
-        assertNull(r.projectedTotal)
-        assertNull(r.displayGrade)
         assertEquals(0.0, r.total, 0.001)
+        assertEquals(Grade.FAIL, r.grade)
         assertEquals(7, r.missing.size)
+        r.items.forEach { assertEquals(0.0, it.weighted, 0.001) }
     }
 
     @Test
-    fun 部分填写时按已填权重折算() {
+    fun 部分未测时未测项记0分不折算() {
         val r = PhysicalTestScoring.evaluate(sample.copy(strength = null, enduranceSeconds = null))
         assertFalse(r.complete)
-        assertEquals(70, r.scoredWeight)
-        assertEquals(r.total * 100.0 / 70.0, r.projectedTotal!!, 0.001)
+        assertEquals(0, r.scoreOf(Metric.STRENGTH))
+        assertEquals(0, r.scoreOf(Metric.ENDURANCE))
+        assertEquals(0.0, r.itemOf(Metric.STRENGTH)!!.weighted, 0.001)
+        assertEquals(0.0, r.itemOf(Metric.ENDURANCE)!!.weighted, 0.001)
+        // 标定样本 71.1 去掉耐力跑 80×20% = 16 分，引体向上本来就是 0 分
+        assertEquals(55.1, r.total, 0.0001)
+        assertEquals(Grade.FAIL, r.grade)
     }
 
     @Test
-    fun 填满七项时折算分等于实际总分() {
+    fun 填满七项时总分不差一分() {
         val r = PhysicalTestScoring.evaluate(sample)
-        assertEquals(100, r.scoredWeight)
-        assertEquals(r.total, r.projectedTotal!!, 0.001)
-        assertEquals(Grade.PASS, r.displayGrade)
+        assertTrue(r.complete)
+        assertEquals(71.1, r.total, 0.0001)
+        assertEquals(Grade.PASS, r.grade)
     }
 
     @Test
