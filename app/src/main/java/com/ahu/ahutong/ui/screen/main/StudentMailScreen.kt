@@ -242,7 +242,7 @@ fun StudentMailScreen(onBack: () -> Unit, vm: StudentMailViewModel = viewModel()
                             }
                             if (!state.connected) {
                                 item("connection") {
-                                    if (state.loading) AppStateCard.Loading("正在连接学生邮箱…")
+                                    if (state.loading) MailConnectSkeleton()
                                     else if (state.error == null) AppStateCard.Empty(
                                         "登录后即可查看邮件",
                                         icon = Icons.Outlined.MailOutline,
@@ -482,6 +482,7 @@ private fun LazyListScope.messagesContent(
     if (query.isNotBlank()) item("search-scope") {
         MailSectionLabel("在已加载的 " + state.messages.size + " 封邮件中找到 " + filtered.size + " 封")
     }
+    if (filtered.isEmpty() && state.loading) item("loading-skeleton") { MailMessageListSkeleton() }
     if (filtered.isEmpty() && !state.loading) item("empty") {
         AppStateCard.Empty(
             if (query.isNotBlank()) "没有找到相关邮件" else if (state.unreadOnly) "没有未读邮件" else "这个文件夹还没有邮件",
@@ -505,6 +506,119 @@ private fun LazyListScope.messagesContent(
     if (state.messages.size < state.total) item("more") {
         AppButton(vm::loadMore, Modifier.fillMaxWidth().padding(horizontal = 16.dp), enabled = !state.loading, variant = AppButtonVariant.Secondary) {
             Text("加载更多 · 已显示 " + state.messages.size + " 封")
+        }
+    }
+}
+
+@Composable
+private fun MailConnectSkeleton() {
+    AppSkeleton(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppSkeletonBlock(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = SmoothRoundedCornerShape(16.dp)
+            )
+            AppCard(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AppSkeletonBlock(
+                        modifier = Modifier.size(24.dp),
+                        shape = SmoothRoundedCornerShape(6.dp)
+                    )
+                    AppSkeletonBlock(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(0.32f)
+                            .height(16.dp)
+                    )
+                    AppSkeletonBlock(Modifier.size(20.dp))
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppSkeletonBlock(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(32.dp),
+                    shape = CircleShape
+                )
+                AppSkeletonBlock(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(32.dp),
+                    shape = CircleShape
+                )
+                Spacer(Modifier.weight(1f))
+                AppSkeletonBlock(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(12.dp)
+                )
+            }
+            repeat(5) { index -> MailMessageSkeleton(index) }
+        }
+    }
+}
+
+@Composable
+private fun MailMessageListSkeleton() {
+    AppSkeleton(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(5) { index -> MailMessageSkeleton(index) }
+        }
+    }
+}
+
+@Composable
+private fun MailMessageSkeleton(index: Int) {
+    AppCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(14.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            AppSkeletonBlock(
+                modifier = Modifier.size(40.dp),
+                shape = CircleShape
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppSkeletonBlock(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(if (index % 2 == 0) 0.36f else 0.46f)
+                            .height(16.dp)
+                    )
+                    AppSkeletonBlock(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(10.dp)
+                    )
+                }
+                AppSkeletonBlock(
+                    modifier = Modifier
+                        .fillMaxWidth(if (index % 2 == 0) 0.72f else 0.62f)
+                        .height(14.dp)
+                )
+                AppSkeletonBlock(
+                    modifier = Modifier
+                        .fillMaxWidth(if (index % 2 == 0) 0.88f else 0.78f)
+                        .height(12.dp)
+                )
+            }
         }
     }
 }

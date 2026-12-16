@@ -24,11 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.ahu.ahutong.ui.components.AppPageBackButton
+import com.ahu.ahutong.ui.components.AppSkeleton
+import com.ahu.ahutong.ui.components.AppSkeletonBlock
 import com.ahu.ahutong.ui.components.LocalAppUiTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -117,12 +118,7 @@ fun CanteenRankingScreen(
         }
 
         when (val s = state) {
-            is CanteenRankingViewModel.UiState.Loading -> Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = CanteenPalette.accent)
-            }
+            is CanteenRankingViewModel.UiState.Loading -> RankingSkeleton()
 
             is CanteenRankingViewModel.UiState.Error -> Box(
                 Modifier.fillMaxSize().padding(24.dp),
@@ -150,6 +146,85 @@ fun CanteenRankingScreen(
                 onPeriodChange = { viewModel.load(it, s.campus) },
                 onCampusChange = { viewModel.load(s.period, it) }
             )
+        }
+    }
+}
+
+@Composable
+private fun RankingSkeleton() {
+    AppSkeleton(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            AppSkeletonBlock(Modifier.width(128.dp).height(26.dp))
+            Spacer(Modifier.height(6.dp))
+            AppSkeletonBlock(Modifier.width(176.dp).height(12.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    AppSkeletonBlock(
+                        modifier = Modifier.width(64.dp).height(28.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    AppSkeletonBlock(
+                        modifier = Modifier.width(72.dp).height(28.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            AppSkeletonBlock(Modifier.width(204.dp).height(12.dp))
+            Spacer(Modifier.height(20.dp))
+            AppSkeletonBlock(
+                modifier = Modifier.fillMaxWidth().height(140.dp),
+                shape = RoundedCornerShape(16.dp)
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppSkeletonBlock(Modifier.width(3.dp).height(13.dp), shape = RoundedCornerShape(2.dp))
+                AppSkeletonBlock(Modifier.width(84.dp).height(14.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            repeat(6) { index ->
+                RankingRowSkeleton(index)
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankingRowSkeleton(index: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CanteenPalette.cardBg)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppSkeletonBlock(Modifier.size(22.dp), shape = CircleShape)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            AppSkeletonBlock(
+                Modifier
+                    .fillMaxWidth(if (index % 2 == 0) 0.55f else 0.45f)
+                    .height(13.dp)
+            )
+            AppSkeletonBlock(Modifier.fillMaxWidth(0.4f).height(11.dp))
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            AppSkeletonBlock(Modifier.width(56.dp).height(13.dp))
+            AppSkeletonBlock(Modifier.width(44.dp).height(11.dp))
         }
     }
 }

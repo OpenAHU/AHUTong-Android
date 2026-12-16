@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ahu.ahutong.feature.grade.R
 import com.ahu.ahutong.ui.components.AppStateCard
+import com.ahu.ahutong.ui.components.AppSkeleton
+import com.ahu.ahutong.ui.components.AppSkeletonBlock
 import com.ahu.ahutong.ui.components.AppRefreshButton
 import com.ahu.ahutong.ui.components.AppPageScaffold
 import com.ahu.ahutong.ui.components.AppTitleIconButton
@@ -196,10 +198,7 @@ fun Exam(
                 }
             }
         } else {
-            AppStateCard.Loading(
-                message = "加载中…",
-                modifier = Modifier.padding(vertical = 88.dp)
-            )
+            ExamSkeleton()
         }
     }
 
@@ -247,6 +246,52 @@ fun Exam(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = pageContent
     )
+}
+
+@Composable
+private fun ExamSkeleton() {
+    AppSkeleton(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(3) { index ->
+                AppSectionCard(
+                    contentPadding = PaddingValues(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppSkeletonBlock(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(if (index % 2 == 0) 0.62f else 0.5f)
+                                .height(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        AppSkeletonBlock(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(24.dp),
+                            shape = SmoothRoundedCornerShape(8.dp)
+                        )
+                    }
+                    ExamSkeletonRow(widthFraction = 0.58f)
+                    ExamSkeletonRow(widthFraction = 0.48f)
+                    ExamSkeletonRow(widthFraction = 0.34f)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExamSkeletonRow(widthFraction: Float) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AppSkeletonBlock(Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        AppSkeletonBlock(
+            Modifier
+                .fillMaxWidth(widthFraction)
+                .height(14.dp)
+        )
+    }
 }
 
 @Composable

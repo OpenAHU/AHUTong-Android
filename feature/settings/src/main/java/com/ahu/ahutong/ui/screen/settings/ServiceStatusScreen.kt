@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -44,6 +46,8 @@ import com.ahu.ahutong.data.status.ServiceStatusMonitor
 import com.ahu.ahutong.data.status.ServiceStatusSnapshot
 import com.ahu.ahutong.ui.components.AppCard
 import com.ahu.ahutong.ui.components.AppRefreshButton
+import com.ahu.ahutong.ui.components.AppSkeleton
+import com.ahu.ahutong.ui.components.AppSkeletonBlock
 import com.ahu.ahutong.ui.components.AppStateCard
 import com.ahu.ahutong.ui.components.SettingsBackdropContainer
 import com.ahu.ahutong.ui.components.SettingsPageLayout
@@ -87,12 +91,7 @@ fun ServiceStatusScreen(
         ) {
             when (val state = uiState) {
                 UiState.Loading -> {
-                    AppStateCard.Loading(
-                        message = "正在获取服务状态",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 64.dp)
-                    )
+                    ServiceStatusSkeleton(backdrop = backdrop)
                 }
 
                 is UiState.Failed -> {
@@ -122,6 +121,107 @@ fun ServiceStatusScreen(
                         }
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceStatusSkeleton(backdrop: Backdrop) {
+    AppSkeleton(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            AppCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+                backdrop = backdrop
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppSkeletonBlock(
+                        modifier = Modifier.size(40.dp),
+                        shape = SmoothRoundedCornerShape(12.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppSkeletonBlock(Modifier.width(132.dp).height(16.dp))
+                        AppSkeletonBlock(Modifier.width(96.dp).height(12.dp))
+                    }
+                }
+            }
+
+            MonitorGroupSkeleton(backdrop, rowCount = 4)
+            MonitorGroupSkeleton(backdrop, rowCount = 3)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AppSkeletonBlock(Modifier.width(96.dp).height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitorGroupSkeleton(
+    backdrop: Backdrop,
+    rowCount: Int
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AppSkeletonBlock(
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 4.dp)
+                .width(88.dp)
+                .height(14.dp)
+        )
+        SettingsSection(
+            title = null,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            backdrop = backdrop
+        ) {
+            repeat(rowCount) { index ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppSkeletonBlock(
+                            modifier = Modifier
+                                .fillMaxWidth(if (index % 2 == 0) 0.52f else 0.42f)
+                                .height(15.dp)
+                        )
+                        AppSkeletonBlock(
+                            modifier = Modifier
+                                .fillMaxWidth(if (index % 2 == 0) 0.38f else 0.46f)
+                                .height(11.dp)
+                        )
+                    }
+                    AppSkeletonBlock(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(24.dp),
+                        shape = CircleShape
+                    )
+                }
+                if (index < rowCount - 1) RowDivider()
             }
         }
     }

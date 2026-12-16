@@ -22,11 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.ahu.ahutong.ui.components.AppPageBackButton
+import com.ahu.ahutong.ui.components.AppSkeleton
+import com.ahu.ahutong.ui.components.AppSkeletonBlock
 import com.ahu.ahutong.ui.components.LocalAppUiTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -99,12 +100,7 @@ fun CanteenFootprintScreen(
         }
 
         when (val s = state) {
-            is CanteenFootprintViewModel.UiState.Loading -> Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = CanteenPalette.accent)
-            }
+            is CanteenFootprintViewModel.UiState.Loading -> FootprintSkeleton()
 
             is CanteenFootprintViewModel.UiState.Error -> Box(
                 Modifier.fillMaxSize().padding(24.dp),
@@ -127,6 +123,84 @@ fun CanteenFootprintScreen(
 
             is CanteenFootprintViewModel.UiState.Ready -> FootprintContent(s.footprint)
         }
+    }
+}
+
+@Composable
+private fun FootprintSkeleton() {
+    AppSkeleton(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            AppSkeletonBlock(Modifier.width(96.dp).height(11.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                AppSkeletonBlock(
+                    modifier = Modifier.width(84.dp).height(40.dp),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                AppSkeletonBlock(Modifier.width(24.dp).height(16.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            AppSkeletonBlock(Modifier.width(210.dp).height(11.dp))
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppSkeletonBlock(Modifier.width(3.dp).height(13.dp), shape = RoundedCornerShape(2.dp))
+                AppSkeletonBlock(Modifier.width(56.dp).height(14.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(7) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        repeat(20) {
+                            AppSkeletonBlock(
+                                modifier = Modifier.size(10.dp),
+                                shape = RoundedCornerShape(2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppSkeletonBlock(Modifier.width(3.dp).height(13.dp), shape = RoundedCornerShape(2.dp))
+                AppSkeletonBlock(Modifier.width(72.dp).height(14.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            repeat(5) { index ->
+                WindowRowSkeleton(index)
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WindowRowSkeleton(index: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(0.5.dp, CanteenPalette.cardLine, RoundedCornerShape(12.dp))
+            .background(CanteenPalette.cardBg, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppSkeletonBlock(Modifier.size(22.dp), shape = CircleShape)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            AppSkeletonBlock(
+                Modifier
+                    .fillMaxWidth(if (index % 2 == 0) 0.56f else 0.46f)
+                    .height(13.dp)
+            )
+            AppSkeletonBlock(Modifier.fillMaxWidth(0.64f).height(11.dp))
+        }
+        AppSkeletonBlock(Modifier.width(40.dp).height(13.dp))
     }
 }
 
