@@ -20,7 +20,8 @@ internal data class GmisScheduleSnapshot(
 internal class GmisScheduleRepository(
     private val cache: GmisScheduleCache,
     private val newClient: (String) -> GmisScheduleClient,
-    private val currentAccount: () -> String?
+    private val currentAccount: () -> String?,
+    private val today: () -> java.time.LocalDate = java.time.LocalDate::now
 ) {
     private val mutex = Mutex()
     private var clientAccount: String? = null
@@ -31,7 +32,8 @@ internal class GmisScheduleRepository(
     fun cachedCurrent(accountId: String): GmisScheduleSnapshot? {
         if (currentAccount() != accountId) return null
         val terms = cache.terms(accountId) ?: return null
-        val selected = terms.firstOrNull { it.selected } ?: terms.firstOrNull() ?: return null
+        if (needsNewSeason(accountId, terms)) return null
+        val selected = GmisTermPolicy.current(terms, today())
         val table = cache.timetable(accountId, selected.code) ?: return null
         return GmisScheduleSnapshot(terms, selected, table)
     }
@@ -41,7 +43,7 @@ internal class GmisScheduleRepository(
 
     suspend fun current(accountId: String): GmisScheduleSnapshot = mutex.withLock {
         val terms = termsLocked(accountId, force = false)
-        val selected = terms.firstOrNull { it.selected } ?: terms.first()
+        val selected = GmisTermPolicy.current(terms, today())
         GmisScheduleSnapshot(terms, selected, timetableLocked(accountId, selected, force = false))
     }
 
@@ -49,7 +51,7 @@ internal class GmisScheduleRepository(
         mutex.withLock {
             val terms = termsLocked(accountId, force = true)
             val selected = terms.firstOrNull { it.code == preferredTermCode }
-                ?: terms.firstOrNull { it.selected } ?: terms.first()
+                ?: GmisTermPolicy.current(terms, today())
             GmisScheduleSnapshot(terms, selected, timetableLocked(accountId, selected, force = true))
         }
 
@@ -60,11 +62,28 @@ internal class GmisScheduleRepository(
         timetableLocked(accountId, known, force = false)
     }
 
+    @Volatile private var checkedSeason: Pair<String, String>? = null
+
+    private fun needsNewSeason(accountId: String, terms: List<GmisTerm>): Boolean {
+        val expected = GmisTermPolicy.season(today())
+        if (checkedSeason == (accountId to expected)) return false
+        return terms.none { GmisTermPolicy.label(it) == expected } &&
+            terms.any { GmisTermPolicy.label(it) != it.name }
+    }
+
     private suspend fun termsLocked(accountId: String, force: Boolean): List<GmisTerm> {
         requireCurrentAccount(accountId)
-        if (!force) cache.terms(accountId)?.let { return it }
-        val fresh = clientFor(accountId).terms()
+        val cached = cache.terms(accountId)
+        if (!force && cached != null && !needsNewSeason(accountId, cached)) return cached
+        val fresh = try {
+            clientFor(accountId).terms()
+        } catch (e: java.io.IOException) {
+            requireCurrentAccount(accountId)
+            if (force || cached == null) throw e
+            cached
+        }
         requireCurrentAccount(accountId)
+        checkedSeason = accountId to GmisTermPolicy.season(today())
         cache.saveTerms(accountId, fresh)
         mutableRevision.value += 1
         return fresh
@@ -115,6 +134,7 @@ internal object PostgraduateScheduleRepository {
 
     val instance = GmisScheduleRepository(
         cache = store,
+        today = { com.ahu.ahutong.data.debug.DebugClock.nowLocalDate() },
         newClient = PostgraduateScheduleSource::forAccount,
         currentAccount = {
             AHUCache.getCurrentUser()

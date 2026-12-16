@@ -10,6 +10,20 @@ import org.junit.Test
 import kotlin.test.assertFailsWith
 
 class GmisScheduleRepositoryTest {
+    @Test fun dateOverridesFuturePortalDefaultAndChangesAtSemesterBoundaries() {
+        val spring = GmisTerm("55", "2026-2027春学期", true)
+        val autumn = GmisTerm("54", "2026-2027秋学期", false)
+        val terms = listOf(spring, autumn)
+        fun current(date: String) = GmisTermPolicy.current(terms, java.time.LocalDate.parse(date))
+        assertEquals(autumn, current("2026-09-01"))
+        assertEquals(autumn, current("2026-12-16"))
+        assertEquals(autumn, current("2027-01-31"))
+        assertEquals(spring, current("2027-02-01"))
+        assertEquals(spring, current("2027-08-31"))
+        assertEquals("2026 秋", GmisTermPolicy.label(autumn))
+        assertEquals("2027 春", GmisTermPolicy.label(spring))
+    }
+
     private class MemoryCache : GmisScheduleCache {
         val termValues = mutableMapOf<String, List<GmisTerm>>()
         val tableValues = mutableMapOf<Pair<String, String>, GmisTimetable>()

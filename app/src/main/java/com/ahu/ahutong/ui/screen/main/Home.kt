@@ -243,14 +243,14 @@ internal fun Home(
     val graduateRepository = remember { PostgraduateScheduleRepository.instance }
     val graduateCacheRevision by graduateRepository.revision.collectAsState()
     val graduateWeekRevision by AHUCache.postgraduateWeekUpdates().collectAsState()
-    val loadedGraduateCache by rememberHomeAcademicValue(academicState.graduate, graduateAccountId, graduateCacheRevision) {
+    val loadedGraduateCache by rememberHomeAcademicValue(academicState.graduate, graduateAccountId, graduateCacheRevision, today) {
         graduateAccountId to withContext(Dispatchers.IO) {
             graduateAccountId?.let(graduateRepository::cachedCurrent)
         }
     }
     val graduateCacheReady = loadedGraduateCache != null && loadedGraduateCache?.first == graduateAccountId
     val graduateSnapshot = loadedGraduateCache?.takeIf { it.first == graduateAccountId }?.second
-    LaunchedEffect(graduateAccountId, graduateCacheReady, graduateSnapshot == null) {
+    LaunchedEffect(graduateAccountId, today, graduateCacheReady, graduateSnapshot == null) {
         val account = graduateAccountId ?: return@LaunchedEffect
         if (!graduateCacheReady) return@LaunchedEffect
         if (graduateSnapshot == null) {

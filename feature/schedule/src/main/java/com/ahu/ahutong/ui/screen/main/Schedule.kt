@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.collectAsState
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.data.schedule.gmis.GmisTermPolicy
 import com.ahu.ahutong.data.schedule.gmis.GmisTimetableAdapter
 import com.ahu.ahutong.data.schedule.PostgraduateScheduleController
 import com.ahu.ahutong.data.schedule.PostgraduateTeachingWeek
@@ -215,7 +216,7 @@ fun Schedule(
         if (isActive) graduateController?.refreshCalendar()
     }
     val graduateCurrentTerm = graduateState?.selectedTerm?.let { term ->
-        term.selected || graduateState.terms.none { it.selected }
+        term == GmisTermPolicy.current(graduateState.terms, today)
     } == true
     val requiresGraduateWeek = isGraduate && graduateCurrentTerm && graduateState?.firstWeekMonday == null
     val graduateConfig = remember(
@@ -1198,7 +1199,8 @@ fun Schedule(
                     AppSelectField(
                         label = "学期",
                         selected = graduateState?.selectedTerm?.code,
-                        options = terms.map { AppSelectOption(it.code, it.name) },
+                        options = terms.map { AppSelectOption(it.code, GmisTermPolicy.label(it)) },
+                        liquidLabelWeight = 0.6f,
                         placeholder = "正在读取学期",
                         onSelected = { code -> terms.firstOrNull { it.code == code }?.let {
                             graduateController?.selectTerm(it)

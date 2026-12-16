@@ -1,5 +1,6 @@
 package com.ahu.ahutong.appwidget
 
+import com.ahu.ahutong.data.schedule.gmis.GmisTermPolicy
 import androidx.annotation.Keep
 import com.ahu.ahutong.data.crawler.gmis.GmisCacheCodec
 import com.ahu.ahutong.data.crawler.gmis.GmisScheduleClient
@@ -30,9 +31,12 @@ internal class GraduateWidgetSchedule(
 ) {
     fun cached(user: User): WidgetScheduleSnapshot {
         val page = pageSnapshot(user.xh)
-        val record = decode(read(user.xh, CACHE_KEY))
+        val record = decode(read(user.xh, CACHE_KEY))?.takeIf {
+            val cached = it.snapshot() ?: return@takeIf false
+            cached.selectedTerm == GmisTermPolicy.current(cached.terms, today())
+        }
         val pageTerm = pageTerms(user.xh)?.let { terms ->
-            (terms.firstOrNull { it.selected } ?: terms.first()).code
+            GmisTermPolicy.current(terms, today()).code
         }
         // A changed foreground cache wins over a widget response that started earlier.
         val usePage = page != null && signature(page) != record?.pageSignature
@@ -55,16 +59,18 @@ internal class GraduateWidgetSchedule(
         requireSession(user)
         val baseline = pageSnapshot(user.xh)?.let(::signature)
         val pageTerm = pageTerms(user.xh)?.let { terms ->
-            (terms.firstOrNull { it.selected } ?: terms.first()).code
+            GmisTermPolicy.current(terms, today()).code
         }
         try {
             val client = newClient(user)
             val terms = client.terms()
             requireSession(user)
-            val selected = terms.firstOrNull { it.selected } ?: terms.first()
+            val selected = GmisTermPolicy.current(terms, today())
             val table = client.timetable(selected)
             requireSession(user)
-            val record = Record(1, GmisCacheCodec.encodeTerms(terms),
+            // Record the actual owner of the single cached table across season changes.
+            val storedTerms = terms.map { it.copy(selected = it.code == selected.code) }
+            val record = Record(1, GmisCacheCodec.encodeTerms(storedTerms),
                 GmisCacheCodec.encodeTimetable(table), now(), baseline, pageTerm)
             write(user.xh, CACHE_KEY, gson.toJson(record))
             requireSession(user)
@@ -89,7 +95,7 @@ internal class GraduateWidgetSchedule(
 
     private fun pageSnapshot(account: String): GmisScheduleSnapshot? {
         val terms = pageTerms(account) ?: return null
-        val term = terms.firstOrNull { it.selected } ?: terms.first()
+        val term = GmisTermPolicy.current(terms, today())
         val table = GmisCacheCodec.decodeTimetable(read(account, "gmis.schedule.v1.term.${term.code}"))
             ?: return null
         return GmisScheduleSnapshot(terms, term, table)

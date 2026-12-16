@@ -1,5 +1,6 @@
 package com.ahu.ahutong.ui.state
 
+import com.ahu.ahutong.data.schedule.gmis.GmisTermPolicy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahu.ahutong.data.schedule.ScheduleCalendarSync
@@ -75,7 +76,7 @@ class PostgraduateScheduleViewModel @Inject constructor(
                     firstWeekMonday = storedFirstMonday(snapshot.selectedTerm),
                     today = DebugClock.nowLocalDate()
                 )
-                if (force && (snapshot.selectedTerm.selected || snapshot.terms.none { it.selected })) {
+                if (force && snapshot.selectedTerm == GmisTermPolicy.current(snapshot.terms, mutableState.value.today)) {
                     refreshedTimetable = snapshot.timetable
                     syncCourses(account)
                 }
@@ -116,6 +117,11 @@ class PostgraduateScheduleViewModel @Inject constructor(
     override fun refreshCalendar() {
         if (accountId == null || AHUCache.getCurrentUser()?.xh != accountId) return
         val term = mutableState.value.selectedTerm ?: return
+        val today = DebugClock.nowLocalDate()
+        if (GmisTermPolicy.season(today) != GmisTermPolicy.season(mutableState.value.today)) {
+            load(force = true, currentTerm = true)
+            return
+        }
         mutableState.value = mutableState.value.copy(
             firstWeekMonday = storedFirstMonday(term), today = DebugClock.nowLocalDate()
         )
