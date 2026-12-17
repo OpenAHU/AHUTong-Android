@@ -126,7 +126,7 @@
 -dontwarn com.ahu.ahutong.core.plugin.**
 
 # jzh_campus_card 的 plugin.apk 只带自己的 classes.dex；Kotlin / 协程 / Compose
-# 均按 SDK 原名引用宿主。这里按该插件 dex 的实际引用面保留（169 个类），不再整包 keep，
+# 均按 SDK 原名引用宿主。这里按该插件 dex 的实际引用面保留，不再整包 keep，
 # 避免 Compose / material-icons 全量保留带来的包体膨胀。
 # 新增插件 API 时，重新扫描 plugin.dex 的类引用并追加。
 -keep class androidx.compose.foundation.BackgroundKt { *; }
@@ -283,11 +283,8 @@
 -keep class kotlin.coroutines.jvm.internal.SuspendLambda { *; }
 -keep class kotlin.enums.EnumEntries { *; }
 -keep class kotlin.enums.EnumEntriesKt { *; }
--keep class kotlin.jvm.functions.Function0 { *; }
--keep class kotlin.jvm.functions.Function1 { *; }
--keep class kotlin.jvm.functions.Function2 { *; }
--keep class kotlin.jvm.functions.Function3 { *; }
--keep class kotlin.jvm.functions.Function4 { *; }
+# 外部插件不参与宿主的 R8 分析，保留 ComposableLambda 的各阶父接口和 invoke 签名。
+-keep interface kotlin.jvm.functions.Function* { *; }
 -keep class kotlin.jvm.internal.DefaultConstructorMarker { *; }
 -keep class kotlin.jvm.internal.Intrinsics { *; }
 -keep class kotlin.ranges.IntRange { *; }

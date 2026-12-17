@@ -187,7 +187,7 @@ jobs:
           output = pathlib.Path('build/release-sign')
           output.mkdir(parents=True, exist_ok=True)
           aligned, signed = output / 'aligned.apk', output / 'ahutong.apk'
-          subprocess.run([str(tools / 'zipalign'), '-f', '-P', '16', '4', str(unsigned[0]), str(aligned)], check=True)
+          subprocess.run([str(tools / 'zipalign'), '-f', '-z', '-P', '16', '4', str(unsigned[0]), str(aligned)], check=True)
           subprocess.run([str(tools / 'apksigner'), 'sign', '--ks', str(key),
                           '--ks-key-alias', os.environ['ANDROID_KEY_ALIAS'],
                           '--ks-pass', 'env:ANDROID_KEYSTORE_PASSWORD', '--key-pass', 'env:ANDROID_KEY_PASSWORD',
