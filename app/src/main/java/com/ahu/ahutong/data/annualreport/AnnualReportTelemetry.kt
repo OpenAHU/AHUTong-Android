@@ -45,6 +45,7 @@ internal class AnnualReportStageMetrics(val id: String) {
     var cooldownStop: String? = null
     var reasonCode: String? = null
     var httpStatus: Int? = null
+    var exceptionClass: String? = null
     private val failedAttempts = mutableListOf<Map<String, Any?>>()
 
     fun begin() {
@@ -104,6 +105,7 @@ internal class AnnualReportStageMetrics(val id: String) {
         cooldownStop?.let { map["cooldownStop"] = it }
         reasonCode?.let { map["reasonCode"] = it }
         httpStatus?.let { map["httpStatus"] = it }
+        exceptionClass?.let { map["exceptionClass"] = it }
         if (failedAttempts.isNotEmpty()) map["attemptLog"] = failedAttempts.toList()
         return map
     }

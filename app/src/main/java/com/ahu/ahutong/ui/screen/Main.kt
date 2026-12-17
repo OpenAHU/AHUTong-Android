@@ -744,6 +744,7 @@ fun Main(
                             "exam" -> "exam"
                             "timetable" -> "schedule"
                             "persona" -> "info"
+                            "login" -> "login"
                             else -> null
                         }?.let(navController::navigate)
                     },

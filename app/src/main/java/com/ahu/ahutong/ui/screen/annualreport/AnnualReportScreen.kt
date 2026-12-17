@@ -57,6 +57,7 @@ import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import java.io.File
 import java.nio.charset.StandardCharsets
 import android.view.ViewGroup
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /**
@@ -170,6 +171,21 @@ fun AnnualReportScreen(
             webView.evaluateJavascript(
                 "(function(){var r=window.AHU_REPORT;if(r&&typeof r.setProgress==='function')" +
                     "r.setProgress(${progress.toJson()});})()",
+                null
+            )
+        }
+    }
+    // 心跳：单次请求（如 401 后的会话续期）可能阻塞数十秒且没有进度变化；
+    // 每 4 秒重推当前快照，H5 的 15 秒等待定时器不会误判超时/回退旧数据。
+    LaunchedEffect(state is AnnualReportUiState.Loading, pageReady) {
+        if (state !is AnnualReportUiState.Loading || !pageReady) return@LaunchedEffect
+        while (true) {
+            delay(PROGRESS_HEARTBEAT_MS)
+            val current = viewModel.state.value
+            if (current !is AnnualReportUiState.Loading || rendered) break
+            webView.evaluateJavascript(
+                "(function(){var r=window.AHU_REPORT;if(r&&typeof r.setProgress==='function')" +
+                    "r.setProgress(${current.progress.toJson()});})()",
                 null
             )
         }
@@ -384,3 +400,4 @@ private fun AnnualReportShareSheet(
 }
 
 private const val READY_TIMEOUT_MS = 5_000L
+private const val PROGRESS_HEARTBEAT_MS = 4_000L

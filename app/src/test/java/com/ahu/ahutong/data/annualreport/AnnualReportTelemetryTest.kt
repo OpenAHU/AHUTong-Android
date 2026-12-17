@@ -43,6 +43,7 @@ class AnnualReportTelemetryTest {
         metrics.failAt = "semesters_list"
         metrics.source = "none"
         metrics.recordFailure(AhuError.Server(401, "x"))
+        metrics.exceptionClass = "NullPointerException"
         metrics.end("failed")
 
         val map = metrics.toMap()
@@ -52,6 +53,7 @@ class AnnualReportTelemetryTest {
         assertEquals("semesters_list", map["failAt"])
         assertEquals("auth_expired", map["reasonCode"])
         assertEquals(401, map["httpStatus"])
+        assertEquals("NullPointerException", map["exceptionClass"])
         assertEquals(3, map["cooldownWaits"])
         assertEquals(4500L, map["cooldownWaitMs"])
         assertEquals("over_budget", map["cooldownStop"])

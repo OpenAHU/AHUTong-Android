@@ -71,9 +71,10 @@ class AnnualReportRepository @Inject constructor(
             throw cancelled
         } catch (error: Throwable) {
             telemetry.outcome = "failed"
-            telemetry.errorCode = "unknown"
+            telemetry.errorCode = error.javaClass.simpleName
             telemetry.finish()
             telemetry.report(context)
+            runCatching { AppStatusReporting.reportCommonError("annualReport", error.toAhuError()) }
             throw error
         }
     }
@@ -158,6 +159,7 @@ class AnnualReportRepository @Inject constructor(
         var page = 1
         var fetched = 0
         val metrics = telemetry.beginStage(AnnualReportStage.CARD)
+        return try {
         reporter.update(AnnualReportStage.CARD, AnnualReportStageState.RUNNING, done = fetched)
         while (page <= CARD_MAX_PAGES) {
             val result = retryFetch(reporter, AnnualReportStage.CARD, telemetry = telemetry) {
@@ -188,20 +190,39 @@ class AnnualReportRepository @Inject constructor(
         metrics.source = "live"
         telemetry.endStage(AnnualReportStage.CARD, "done")
         reporter.update(AnnualReportStage.CARD, AnnualReportStageState.DONE, done = fetched)
-        return null
+        null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val mapped = error.toAhuError()
+            metrics.source = "none"
+            metrics.recordFailure(mapped)
+            metrics.exceptionClass = error.javaClass.simpleName
+            telemetry.endStage(AnnualReportStage.CARD, "failed")
+            val reason = reason(mapped)
+            reporter.update(
+                AnnualReportStage.CARD,
+                AnnualReportStageState.FAILED,
+                done = metrics.pagesFetched ?: 0,
+                reason = reason
+            )
+            reportFailure("annualCard", mapped)
+            reason
+        }
     }
 
+    // 给用户看的原因只用固定中文短句，不透出上游/异常原文（可能含英文或内部 trace）
     private fun reason(error: AhuError): String = when (error) {
         AhuError.Network -> "网络连接失败"
         AhuError.Timeout -> "请求超时"
-        is AhuError.Unauthorized -> error.message.takeIf(String::isNotBlank) ?: "登录已过期"
+        is AhuError.Unauthorized -> "登录已过期，请重新登录"
         is AhuError.ProtocolChanged -> "接口返回异常"
         is AhuError.Server -> if (error.code == 401) {
             "登录已失效，请重新登录"
         } else {
-            error.message.takeIf(String::isNotBlank) ?: "服务暂不可用"
+            "服务暂不可用"
         }
-        is AhuError.Unknown -> error.message.takeIf(String::isNotBlank) ?: "原因未知"
+        is AhuError.Unknown -> "暂时无法获取"
     }.take(40)
 
     private suspend fun loadExams(
@@ -269,6 +290,7 @@ class AnnualReportRepository @Inject constructor(
         telemetry: AnnualReportRunTelemetry
     ): Boolean {
         val metrics = telemetry.beginStage(AnnualReportStage.TIMETABLE)
+        return try {
         reporter.update(AnnualReportStage.TIMETABLE, AnnualReportStageState.RUNNING, done = 0)
         val semestersResult = retryFetch(reporter, AnnualReportStage.TIMETABLE, telemetry = telemetry) {
             AHURepository.getScheduleSemesters()
@@ -357,7 +379,27 @@ class AnnualReportRepository @Inject constructor(
             done = tables.size,
             total = semesters.size
         )
-        return true
+        true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val mapped = error.toAhuError()
+            metrics.failAt = "exception"
+            metrics.source = "none"
+            metrics.recordFailure(mapped)
+            metrics.exceptionClass = error.javaClass.simpleName
+            telemetry.endStage(AnnualReportStage.TIMETABLE, "failed")
+            val reason = reason(mapped)
+            reporter.update(
+                AnnualReportStage.TIMETABLE,
+                AnnualReportStageState.FAILED,
+                done = metrics.semestersOk ?: 0,
+                total = metrics.semestersInYear,
+                reason = reason
+            )
+            reportFailure("annualTimetable", mapped)
+            false
+        }
     }
 
     private suspend fun semesterActivities(semesterId: Int): AhuResult<List<JwxtActivity>> = try {
@@ -416,13 +458,14 @@ class AnnualReportRepository @Inject constructor(
         telemetry: AnnualReportRunTelemetry
     ): Boolean {
         val metrics = telemetry.beginStage(AnnualReportStage.ATTENDANCE)
+        return try {
         reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.RUNNING, done = 0)
         var pages = 0
         val result = fetchAttendance(reporter, telemetry) { fetched ->
             pages = fetched
             reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.RUNNING, done = fetched)
         }
-        return if (result is AhuResult.Success) {
+        if (result is AhuResult.Success) {
             builder.setAttendance(result.value.map(AnnualReportSources::attendance))
             metrics.pagesFetched = pages
             metrics.source = "live"
@@ -437,6 +480,24 @@ class AnnualReportRepository @Inject constructor(
             telemetry.endStage(AnnualReportStage.ATTENDANCE, "failed")
             reportFailure("annualAttendance", error)
             reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.FAILED, done = pages, reason = reason(error))
+            false
+        }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val mapped = error.toAhuError()
+            metrics.source = "none"
+            metrics.recordFailure(mapped)
+            metrics.exceptionClass = error.javaClass.simpleName
+            telemetry.endStage(AnnualReportStage.ATTENDANCE, "failed")
+            val reason = reason(mapped)
+            reporter.update(
+                AnnualReportStage.ATTENDANCE,
+                AnnualReportStageState.FAILED,
+                done = metrics.pagesFetched ?: 0,
+                reason = reason
+            )
+            reportFailure("annualAttendance", mapped)
             false
         }
     }

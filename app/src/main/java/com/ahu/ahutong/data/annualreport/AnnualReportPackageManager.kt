@@ -35,6 +35,13 @@ object AnnualReportPackageManager {
 
     data class InstalledPackage(val version: Int, val year: Int, val entry: String, val dir: File)
 
+    private const val METADATA_BUDGET_MS = 6_000L
+
+    // 清单/签名只走短超时的客户端：包检查卡住时快速退回已装版本
+    private val metadataClient: OkHttpClient by lazy {
+        AhuHttp.plain(connectTimeoutSeconds = 2, readTimeoutSeconds = 3, callTimeoutSeconds = 4).build()
+    }
+
     private val client: OkHttpClient by lazy {
         AhuHttp.plain(connectTimeoutSeconds = 10, readTimeoutSeconds = 30).build()
     }
@@ -112,9 +119,10 @@ object AnnualReportPackageManager {
 
     private fun fetchAndInstall(context: Context, manifestUrl: String, appBuild: Int, current: InstalledPackage?): PackageAttempt {
         val stamp = System.currentTimeMillis()
-        val manifestBytes = fetchBytes(withCacheBuster(manifestUrl, stamp), MAX_MANIFEST_BYTES)
+        val metadataDeadline = System.nanoTime() / 1_000_000L + METADATA_BUDGET_MS
+        val manifestBytes = fetchBytes(withCacheBuster(manifestUrl, stamp), MAX_MANIFEST_BYTES, metadataDeadline)
             ?: return failed(current, null, "manifest")
-        val signature = fetchBytes(withCacheBuster("$manifestUrl.sig", stamp), MAX_SIGNATURE_BYTES)
+        val signature = fetchBytes(withCacheBuster("$manifestUrl.sig", stamp), MAX_SIGNATURE_BYTES, metadataDeadline)
             ?: return failed(current, null, "sig")
         // 先验签再信清单：验不过整份作废，什么都不动
         if (!AnnualReportManifestVerifier.verify(manifestBytes, signature)) return failed(current, null, "verify")
@@ -218,10 +226,13 @@ object AnnualReportPackageManager {
     private fun withCacheBuster(url: String, stamp: Long): String =
         url + (if (url.contains('?')) "&" else "?") + "t=$stamp"
 
-    private fun fetchBytes(url: String, limit: Int): ByteArray? {
+    private fun fetchBytes(url: String, limit: Int, deadlineMs: Long = Long.MAX_VALUE): ByteArray? {
         repeat(FETCH_ATTEMPTS) { attempt ->
+            if (System.nanoTime() / 1_000_000L >= deadlineMs) return null
             runCatching { fetchBytesOnce(url, limit) }.getOrNull()?.let { return it }
-            if (attempt < FETCH_ATTEMPTS - 1) runCatching { Thread.sleep(FETCH_RETRY_DELAY_MS) }
+            if (attempt < FETCH_ATTEMPTS - 1 && System.nanoTime() / 1_000_000L < deadlineMs) {
+                runCatching { Thread.sleep(FETCH_RETRY_DELAY_MS) }
+            }
         }
         return null
     }
@@ -231,7 +242,7 @@ object AnnualReportPackageManager {
             .url(url)
             .header("Cache-Control", "no-cache")
             .build()
-        client.newCall(request).execute().use { response ->
+        metadataClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val body = response.body ?: return null
             val out = ByteArrayOutputStream()

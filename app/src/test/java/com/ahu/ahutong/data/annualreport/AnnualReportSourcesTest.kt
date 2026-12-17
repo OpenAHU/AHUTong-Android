@@ -143,6 +143,34 @@ class AnnualReportSourcesTest {
     }
 
     @Test
+    fun `a timetable activity with missing json fields maps without crashing`() {
+        val semester = ScheduleSemester(id = 397, name = "2026-2027-1", startDate = "2026-09-07")
+        // Gson 反射填充不会走 Kotlin 构造器：JSON 缺字段时非空 String/List 字段实际为 null
+        val missing = Gson().fromJson(
+            """{"weekday":1,"startUnit":1,"endUnit":2,"weekIndexes":[1]}""",
+            Activity::class.java
+        )
+        val mapped = AnnualReportSources.timetable(semester, listOf(missing))!!
+        val first = mapped.activities.single()
+        assertEquals("", first.courseName)
+        assertEquals("", first.startTime)
+        assertEquals("", first.building)
+        assertEquals(listOf(1), first.weekIndexes)
+
+        val nulls = Gson().fromJson(
+            """{"courseName":null,"campus":null,"building":null,"startTime":null,"weekIndexes":null,"weekday":2,"startUnit":3,"endUnit":4}""",
+            Activity::class.java
+        )
+        val mappedNulls = AnnualReportSources.timetable(semester, listOf(nulls))!!
+        val second = mappedNulls.activities.single()
+        assertEquals("", second.courseName)
+        assertEquals("", second.startTime)
+        assertEquals("", second.building)
+        assertEquals(emptyList(), second.weekIndexes)
+        assertEquals(2, second.weekday)
+    }
+
+    @Test
     fun `an exam maps its parsed window and raw seat`() {
         val exam = Exam().apply {
             course = " 高等数学(期末考试) "

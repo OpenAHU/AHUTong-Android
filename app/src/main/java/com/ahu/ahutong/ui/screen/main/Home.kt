@@ -489,8 +489,9 @@ internal fun Home(
     }
     // 年度报告入口：云控键下发 true 才显示（没下发 = 隐藏），调试页可强制
     val featureSwitches by FeatureControlHolder.switches.collectAsState()
+    // 研究生账号没有本科课表/考试接口，年度报告目前只支持本科生
     val annualReportOn = AnnualReportEntry.debugForced ||
-        featureSwitches[FeatureControlKeys.ANNUAL_REPORT]?.enabled == true
+        (featureSwitches[FeatureControlKeys.ANNUAL_REPORT]?.enabled == true && AHUCache.canUseUndergraduateAcademics())
     val showAnnualReport = annualReportOn && !HomeTourState.running && !isEditingHome
     // 进报告前先过一道说明弹窗（数据不出端、页面会出声）
     var showAnnualNotice by rememberSaveable { mutableStateOf(false) }

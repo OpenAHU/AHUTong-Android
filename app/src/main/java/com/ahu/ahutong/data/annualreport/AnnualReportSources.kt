@@ -89,15 +89,16 @@ object AnnualReportSources {
             id = semester.name,
             week1Monday = start,
             activities = activities.map { activity ->
+                // Activity 由 Gson 反射填充：JSON 缺字段或为 null 时 Kotlin 非空 String 实际会是 null，必须按可空处理。
                 TimetableActivity(
-                    courseName = activity.courseName.trim(),
+                    courseName = safeText(activity.courseName),
                     weekday = activity.weekday,
                     startTime = clockText(activity.startTime),
                     startUnit = activity.startUnit,
                     endUnit = activity.endUnit,
-                    weekIndexes = activity.weekIndexes,
+                    weekIndexes = safeWeeks(activity.weekIndexes),
                     building = listOf(activity.campus, activity.building)
-                        .map(String::trim)
+                        .map(::safeText)
                         .filter(String::isNotEmpty)
                         .joinToString(" ")
                 )
@@ -163,17 +164,23 @@ object AnnualReportSources {
     }
 
     fun attendance(record: AttendanceRecord) = AnnualAttendanceRecord(
-        status = AnnualAttendanceStatus.valueOf(record.status.name),
-        courseName = record.courseName.trim(),
+        status = runCatching { AnnualAttendanceStatus.valueOf(record.status.name) }
+            .getOrDefault(AnnualAttendanceStatus.NORMAL),
+        courseName = safeText(record.courseName),
         punchTime = parseDateTime(record.punchTime),
         classStart = parseClassStart(record.classDate, record.startTime),
-        building = record.building.trim()
+        building = safeText(record.building)
     )
 
     /** 教务给的钟点统一成 HH:mm，便于和「08:00」比较。 */
-    private fun clockText(value: String): String {
-        val parts = value.trim().split(':').mapNotNull(String::toIntOrNull)
-        if (parts.isEmpty()) return value.trim()
+    private fun clockText(value: String?): String {
+        val raw = value?.trim().orEmpty()
+        val parts = raw.split(':').mapNotNull(String::toIntOrNull)
+        if (parts.isEmpty()) return raw
         return parts[0].toString().padStart(2, '0') + ":" + parts.getOrElse(1) { 0 }.toString().padStart(2, '0')
     }
+
+    private fun safeText(value: String?): String = value?.trim().orEmpty()
+
+    private fun safeWeeks(value: List<Int>?): List<Int> = value ?: emptyList()
 }
