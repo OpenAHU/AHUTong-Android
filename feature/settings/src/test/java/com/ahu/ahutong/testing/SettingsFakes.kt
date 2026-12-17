@@ -16,6 +16,7 @@ import com.ahu.ahutong.personalization.context.ExamDistanceBucket
 import com.ahu.ahutong.personalization.settings.PersonalizationSettings
 import com.ahu.ahutong.core.common.CourseReminderControl
 import com.ahu.ahutong.ui.state.AppDataReset
+import com.ahu.ahutong.ui.state.ResourceFilesControl
 import com.ahu.ahutong.ui.state.AppUpdateGateway
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -241,6 +242,18 @@ class FakeAppDataReset : AppDataReset {
 
     override suspend fun clearAll() {
         clearCount++
+    }
+}
+
+class FakeResourceFilesControl : ResourceFilesControl {
+
+    var clearCount = 0
+        private set
+    var fail = false
+
+    override suspend fun clear() {
+        clearCount++
+        if (fail) throw IllegalStateException("disk error")
     }
 }
 

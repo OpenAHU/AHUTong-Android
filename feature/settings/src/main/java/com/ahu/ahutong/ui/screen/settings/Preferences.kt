@@ -22,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import com.ahu.ahutong.ui.components.SettingsSection
 import com.ahu.ahutong.ui.components.SettingsToggleRow
 import com.ahu.ahutong.ui.state.PreferencesViewModel
 import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.launch
 
 enum class PreferencesSection(
     val routeKey: String,
@@ -74,6 +76,7 @@ fun Preferences(
 ) {
     val viewModel: PreferencesViewModel = hiltViewModel()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var isRequestingPermission by remember { mutableStateOf(false) }
     var showClearLearningConfirm by remember { mutableStateOf(false) }
     var showEnableTrainingContribution by remember { mutableStateOf(false) }
@@ -403,6 +406,28 @@ fun Preferences(
                     showChevron = false,
                     showDivider = false,
                     onClick = { showClearLearningConfirm = true }
+                )
+            }
+
+            if (section == PreferencesSection.DATA) SettingsSection(
+                title = "存储空间",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                backdrop = backdrop
+            ) {
+                SettingsActionRow(
+                    title = "清除资源文件",
+                    showChevron = false,
+                    showDivider = false,
+                    onClick = {
+                        scope.launch {
+                            val cleared = viewModel.clearResourceFiles()
+                            Toast.makeText(
+                                context,
+                                if (cleared) "已清除资源文件" else "清除失败，请稍后重试",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 )
             }
         }

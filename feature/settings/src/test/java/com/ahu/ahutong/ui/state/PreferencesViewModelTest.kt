@@ -13,6 +13,7 @@ import com.ahu.ahutong.testing.FakePersonalizationSettings
 import com.ahu.ahutong.testing.FakeCourseReminderControl
 import com.ahu.ahutong.testing.FakeBehaviorRecorder
 import com.ahu.ahutong.testing.FakeRepositoryIndex
+import com.ahu.ahutong.testing.FakeResourceFilesControl
 import com.ahu.ahutong.testing.FakeSettingsStore
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -65,11 +66,23 @@ class PreferencesViewModelTest {
     private fun viewModel(
         store: SettingsStore = FakeSettingsStore(),
         personalization: FakePersonalizationSettings = FakePersonalizationSettings(),
-        repository: FakeRepositoryIndex = FakeRepositoryIndex()
+        repository: FakeRepositoryIndex = FakeRepositoryIndex(),
+        resourceFiles: FakeResourceFilesControl = FakeResourceFilesControl()
     ) = PreferencesViewModel(
         store, personalization, reminders, repository, behavior,
-        chaoxingStore, chaoxingReminders
+        chaoxingStore, chaoxingReminders, resourceFiles
     )
+
+    @Test
+    fun `clear resource files delegates and reports failure`() = runTest {
+        val resources = FakeResourceFilesControl()
+        val subject = viewModel(resourceFiles = resources)
+        assertTrue(subject.clearResourceFiles())
+        assertEquals(1, resources.clearCount)
+        resources.fail = true
+        assertFalse(subject.clearResourceFiles())
+        assertEquals(2, resources.clearCount)
+    }
 
     @Test
     fun `beta haptics are off by default and persist independently of the theme`() {

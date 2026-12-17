@@ -54,7 +54,8 @@ class PreferencesViewModel @Inject constructor(
     private val repository: RepositoryIndex,
     private val behavior: BehaviorRecorder,
     private val chaoxingStore: ChaoxingStore,
-    private val chaoxingReminders: ChaoxingReminders
+    private val chaoxingReminders: ChaoxingReminders,
+    private val resourceFiles: ResourceFilesControl
 ) : ViewModel() {
 
     private val _xuexiaotongRemind = MutableStateFlow(chaoxingStore.remindSetting())
@@ -317,6 +318,16 @@ class PreferencesViewModel @Inject constructor(
 
     fun clearPersonalizationLearning() {
         writeSetting { personalization.clearLearningRecord() }
+    }
+
+    /** 存储空间 → 清除资源文件：删年度报告快照与已下载的 H5 包；返回是否成功。 */
+    suspend fun clearResourceFiles(): Boolean = try {
+        resourceFiles.clear()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
     }
 
     fun setBootstrapTrainingContribution(enabled: Boolean, includeHistorical: Boolean = false) {

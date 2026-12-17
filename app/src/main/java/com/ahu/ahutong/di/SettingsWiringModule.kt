@@ -17,6 +17,8 @@ import com.ahu.ahutong.core.common.CourseReminderControl
 import com.ahu.ahutong.ui.state.AppDataReset
 import com.ahu.ahutong.ui.state.AppUpdateGateway
 import com.ahu.ahutong.ui.state.DeviceDataReset
+import com.ahu.ahutong.ui.state.DeviceResourceFiles
+import com.ahu.ahutong.ui.state.ResourceFilesControl
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -75,6 +77,11 @@ abstract class SettingsWiringModule {
     @Binds
     @Singleton
     abstract fun bindAppDataReset(implementation: DeviceDataReset): AppDataReset
+
+    /** 「存储空间 → 清除资源文件」：只删年报快照与已下载 H5，动作在 :app。 */
+    @Binds
+    @Singleton
+    abstract fun bindResourceFilesControl(implementation: DeviceResourceFiles): ResourceFilesControl
 
     /** 版本名与更新说明：界面只读结果。 */
     @Binds
