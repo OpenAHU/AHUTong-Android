@@ -2,6 +2,7 @@ package com.ahu.ahutong.data.annualreport
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AnnualReportProgressTest {
@@ -39,6 +40,22 @@ class AnnualReportProgressTest {
         assertNull(last.stages[2].done)
         assertEquals(AnnualReportStageState.DONE, last.stages[3].state)
         assertEquals("校园卡流水 失败：网络连接失败\n课表 1/2\n考试安排 等待\n考勤记录 完成", last.summary())
+    }
+
+    @Test
+    fun `keep alive advances revision without changing stage content`() {
+        val emitted = ArrayList<AnnualReportProgress>()
+        val reporter = AnnualReportReporter { emitted += it }
+
+        reporter.update(AnnualReportStage.CARD, AnnualReportStageState.RUNNING, done = 1)
+        reporter.keepAlive(AnnualReportStage.CARD)
+        reporter.keepAlive(null)
+
+        assertEquals(3, emitted.size)
+        assertEquals(emitted[1].stages, emitted[2].stages)
+        assertTrue(emitted[2].revision > emitted[1].revision)
+        assertTrue(emitted[0] != emitted[1])
+        assertEquals("校园卡流水 第 2 页\n课表 等待\n考试安排 等待\n考勤记录 等待", emitted[2].summary())
     }
 
     @Test

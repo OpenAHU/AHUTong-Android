@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.doOnLayout
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ahu.ahutong.data.annualreport.AnnualReportJson
 import com.ahu.ahutong.data.annualreport.AnnualReportPackageManager
 import com.ahu.ahutong.data.annualreport.AnnualReportStats
@@ -54,8 +57,6 @@ import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import java.io.File
 import java.nio.charset.StandardCharsets
 import android.view.ViewGroup
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
@@ -78,25 +79,22 @@ fun AnnualReportScreen(
     }
 
     val context = LocalContext.current
-    // 在线包：先用本地已装的那版（秒开）；一版都没有才联网拉；已装则在后台检查更新，供下次使用
-    var pkg by remember { mutableStateOf(AnnualReportPackageManager.installed(context)) }
-    var preparing by remember { mutableStateOf(pkg == null && AnnualReportPackageManager.manifestUrl(context) != null) }
+    // 在线包：进页先对着清单校验一次，确认已装的是不是最新；有新版先下新版，失败/离线才退回本机已装的
+    var pkg by remember { mutableStateOf<AnnualReportPackageManager.InstalledPackage?>(null) }
+    var preparing by remember { mutableStateOf(AnnualReportPackageManager.manifestUrl(context) != null) }
     LaunchedEffect(Unit) {
-        val installedFirst = pkg
-        if (installedFirst == null) {
-            if (AnnualReportPackageManager.manifestUrl(context) != null) {
-                pkg = AnnualReportPackageManager.ensure(context)
-            }
-            preparing = false
-            viewModel.loadIfNeeded(pkg?.year ?: AnnualReportConfig.YEAR)
+        val resolved = if (AnnualReportPackageManager.manifestUrl(context) != null) {
+            AnnualReportPackageManager.ensure(context)
         } else {
-            viewModel.loadIfNeeded(installedFirst.year)
-            launch(Dispatchers.IO) { AnnualReportPackageManager.ensure(context) }
+            AnnualReportPackageManager.installed(context)
         }
+        pkg = resolved
+        preparing = false
+        viewModel.loadIfNeeded(resolved?.year ?: AnnualReportConfig.YEAR)
     }
     if (preparing) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AppStateCard.Loading(message = "正在下载年度报告…", modifier = Modifier.padding(vertical = 88.dp))
+            AppStateCard.Loading(message = "正在检查年度报告…", modifier = Modifier.padding(vertical = 88.dp))
         }
         return
     }
@@ -128,18 +126,21 @@ fun AnnualReportScreen(
     var pageReady by remember { mutableStateOf(false) }
     var rendered by remember { mutableStateOf(false) }
 
-    val payload = (state as? AnnualReportUiState.Ready)?.payload
-    val encoded = remember(payload) {
+    val readyState = state as? AnnualReportUiState.Ready
+    val payload = readyState?.payload
+    val encoded = remember(readyState) {
         payload?.let {
             Base64.encodeToString(AnnualReportJson.encode(it).toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
         }
     }
+    // loadId 让 H5 刷新后内容没变也能重新 render 一次
+    val renderToken = readyState?.let { it.loadId to encoded }
     // 页面就绪且数据到了：注入一次；重新统计时再注入一次
     LaunchedEffect(state is AnnualReportUiState.Loading) {
         if (state is AnnualReportUiState.Loading) rendered = false
     }
-    LaunchedEffect(encoded, pageReady) {
-        if (encoded != null && pageReady && !rendered) {
+    LaunchedEffect(renderToken, pageReady) {
+        if (renderToken != null && encoded != null && pageReady && !rendered) {
             rendered = true
             webView.evaluateJavascript("window.AHU_REPORT.render('$encoded')", null)
         }
@@ -183,7 +184,8 @@ fun AnnualReportScreen(
                 // 匿名计数：用户点「分享报告」且真的出图时记一次 share
                 AnnualReportStats.report(context, AnnualReportStats.EVENT_SHARE)
                 viewModel.onShareImage(bytes)
-            }
+            },
+            onRefresh = viewModel::refreshFromH5
         )
         webView.addJavascriptInterface(bridge, "AHU_NATIVE")
         webView.webViewClient = object : WebViewClient() {
@@ -219,6 +221,39 @@ fun AnnualReportScreen(
             webView.removeJavascriptInterface("AHU_NATIVE")
             webView.destroy()
         }
+    }
+
+    // 切后台停掉 H5 的音乐：时机归原生管，不依赖页面 visibility 事件（各 WebView 版本不可靠）。
+    // 先让 JS 暂停 <audio> 并记下切走那一刻是否在播，再让 WebView 整体暂停；回前台只有当时在播才恢复，
+    // 不会把用户在页内小圆盘上手动暂停的音乐又放出来。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(webView, lifecycleOwner) {
+        var wasPlaying = false
+        val listener = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> webView.evaluateJavascript(
+                    "(function(){var a=document.querySelector('audio');" +
+                        "if(!a)return false;var p=!a.paused;if(p)a.pause();return p;})()"
+                ) { result ->
+                    wasPlaying = result?.trim('"') == "true"
+                    webView.onPause()
+                }
+                Lifecycle.Event.ON_START -> {
+                    webView.onResume()
+                    if (wasPlaying) {
+                        wasPlaying = false
+                        webView.evaluateJavascript(
+                            "(function(){var a=document.querySelector('audio');" +
+                                "if(a&&a.paused){var r=a.play();if(r&&r.catch)r.catch(function(){});}})()",
+                            null
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(listener)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(listener) }
     }
 
     // 加载页有名字输入框：键盘弹出时压缩 WebView 的可视区（边到边下 adjustResize 不再自动生效，要自己吃掉 ime 内边距）

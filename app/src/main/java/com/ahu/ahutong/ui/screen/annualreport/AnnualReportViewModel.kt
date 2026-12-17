@@ -25,7 +25,12 @@ import kotlinx.coroutines.launch
 
 sealed interface AnnualReportUiState {
     data class Loading(val progress: AnnualReportProgress = AnnualReportProgress.IDLE) : AnnualReportUiState
-    data class Ready(val payload: AnnualReportPayload, val cardError: String? = null) : AnnualReportUiState
+    data class Ready(
+        val payload: AnnualReportPayload,
+        val cardError: String? = null,
+        /** 本次取数的代号：H5 刷新后即使 payload 内容没变，也要靠它重新 render 一次。 */
+        val loadId: Long = 0
+    ) : AnnualReportUiState
     data class Failed(val message: String) : AnnualReportUiState
 }
 
@@ -45,6 +50,7 @@ class AnnualReportViewModel @Inject constructor(
 
     private var job: Job? = null
     private var started = false
+    private var loadGeneration = 0L
 
     /** 分享卡：H5 发来 shareImage 后非空，面板关掉清空。 */
     var shareCard by mutableStateOf<AnnualReportShareCard?>(null)
@@ -78,16 +84,31 @@ class AnnualReportViewModel @Inject constructor(
     /** 标题栏的刷新：忽略当天快照，重新取数统计。 */
     fun refresh() = load(force = true, fromRefreshButton = true)
 
+    /** H5 加载页的「刷新数据」：取消正在跑的统计，从头重跑并重新 render。 */
+    fun refreshFromH5() {
+        job?.cancel()
+        job = null
+        launchLoad(force = true, fromRefreshButton = false)
+    }
+
     fun load(force: Boolean = false, fromRefreshButton: Boolean = false) {
         if (job?.isActive == true) return
+        launchLoad(force, fromRefreshButton)
+    }
+
+    private fun launchLoad(force: Boolean, fromRefreshButton: Boolean) {
+        val generation = ++loadGeneration
         job = viewModelScope.launch {
             _state.value = AnnualReportUiState.Loading()
             if (fromRefreshButton) _refreshState.value = RefreshState.LOADING
             try {
                 val outcome = repository.load(reportYear, force) { progress ->
-                    _state.value = AnnualReportUiState.Loading(progress)
+                    if (generation == loadGeneration) {
+                        _state.value = AnnualReportUiState.Loading(progress)
+                    }
                 }
-                _state.value = AnnualReportUiState.Ready(outcome.payload, outcome.cardError)
+                if (generation != loadGeneration) return@launch
+                _state.value = AnnualReportUiState.Ready(outcome.payload, outcome.cardError, loadId = generation)
                 if (fromRefreshButton) {
                     // 对勾停留片刻再复原，和考试页一致
                     _refreshState.value = RefreshState.UPDATED
@@ -99,8 +120,10 @@ class AnnualReportViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _refreshState.value = RefreshState.IDLE
-                _state.value = AnnualReportUiState.Failed("统计失败，请稍后重试")
+                if (generation == loadGeneration) {
+                    _refreshState.value = RefreshState.IDLE
+                    _state.value = AnnualReportUiState.Failed("统计失败，请稍后重试")
+                }
             }
         }
     }

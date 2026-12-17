@@ -210,6 +210,30 @@ object SessionRefreshCoordinator {
     }
 
     /**
+     * 该 scope 当前失败记忆还要冷却多久（毫秒），供调用方在重试前等待而不是撞上瞬时短路。
+     * 0 = 没有冷却；[LOCKED] = 已连续被拒需人工登录，等待没有意义。
+     */
+    suspend fun cooldownRemaining(
+        scope: Scope = Scope.ACADEMIC,
+        nowMillis: () -> Long = System::currentTimeMillis
+    ): Long = stateMutex.withLock {
+        val failure = failures[scope] ?: return@withLock 0L
+        val elapsed = (nowMillis() - failure.atMillis).coerceAtLeast(0L)
+        val window = when (failure.kind) {
+            FailureKind.TRANSIENT -> TRANSIENT_COOLDOWN_MS
+            FailureKind.REJECTED -> when {
+                failure.attempts < MAX_REJECTED_ATTEMPTS -> REJECTED_RETRY_DELAY_MS
+                // 派生作用域的拒绝锁会随时间衰减（与 refreshIfNeeded 的判定一致），学业教务则需人工重登
+                scope == Scope.ACADEMIC -> return@withLock LOCKED
+                else -> DERIVED_SCOPE_LOCKOUT_DECAY_MS
+            }
+        }
+        (window - elapsed).coerceAtLeast(0L)
+    }
+
+    const val LOCKED = -1L
+
+    /**
      * 是否已经**跨轮确认**了凭据被拒（ADR 0002 的"连续两次明确拒绝"）。
      *
      * 单轮拒绝只记 [FailureKind.REJECTED] + 一次冷却；冷却窗内的 false 只是"暂时不放行"，

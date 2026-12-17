@@ -61,7 +61,7 @@ class AnnualReportSnapshotStore @Inject constructor(
     private companion object {
         const val DIRECTORY = "annual_report"
         /** 聚合口径每次变动加一，旧快照随之作废。 */
-        const val FORMAT_VERSION = 6
+        const val FORMAT_VERSION = 7
         val unsafeChars = Regex("[^A-Za-z0-9._-]")
     }
 }

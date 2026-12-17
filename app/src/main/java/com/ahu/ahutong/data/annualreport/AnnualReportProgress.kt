@@ -28,8 +28,11 @@ data class AnnualReportStageProgress(
     val reason: String? = null,
 )
 
-/** 一次进度快照：四段都在，顺序固定。 */
-data class AnnualReportProgress(val stages: List<AnnualReportStageProgress>) {
+/** 一次进度快照：四段都在，顺序固定。[revision] 只用于让重试等待期间的刷新（内容不变）也能重新推送。 */
+data class AnnualReportProgress(
+    val stages: List<AnnualReportStageProgress>,
+    val revision: Long = 0
+) {
 
     /** 契约里 setProgress 的参数：整数和原因不可知时为 null，键总是存在。 */
     fun toJson(): JSONObject = JSONObject().put(
@@ -72,6 +75,7 @@ data class AnnualReportProgress(val stages: List<AnnualReportStageProgress>) {
 /** 仓库内部用：改一段就发一次整份快照。只在取数协程里顺序调用，不加锁。 */
 class AnnualReportReporter(private val emit: (AnnualReportProgress) -> Unit) {
     private val stages = AnnualReportStage.entries.associateWith { AnnualReportStageProgress(it) }.toMutableMap()
+    private var revision = 0L
 
     fun update(
         stage: AnnualReportStage,
@@ -81,6 +85,16 @@ class AnnualReportReporter(private val emit: (AnnualReportProgress) -> Unit) {
         reason: String? = null
     ) {
         stages[stage] = AnnualReportStageProgress(stage, state, done, total, reason)
-        emit(AnnualReportProgress(AnnualReportStage.entries.map(stages::getValue)))
+        emit(snapshot())
+    }
+
+    /** 等待重试（会话冷却）期间心跳：内容不变但 revision 前进，H5 的刷新超时随之顺延。 */
+    fun keepAlive(stage: AnnualReportStage?) {
+        emit(snapshot())
+    }
+
+    private fun snapshot(): AnnualReportProgress {
+        revision++
+        return AnnualReportProgress(AnnualReportStage.entries.map(stages::getValue), revision)
     }
 }

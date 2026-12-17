@@ -3,10 +3,12 @@ package com.ahu.ahutong.data.annualreport
 import com.ahu.ahutong.data.attendance.AttendanceRecord
 import com.ahu.ahutong.data.attendance.AttendanceStatus
 import com.ahu.ahutong.data.crawler.model.ycard.TurnoverRecord
+import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.Exam
 import com.ahu.ahutong.data.model.ExamTimeRange
 import com.ahu.ahutong.data.recharge.analytics.isCanteenExpense
 import com.ahu.ahutong.data.recharge.analytics.merchantDisplayName
+import com.ahu.ahutong.data.schedule.ScheduleSectionTimes
 import com.ahu.ahutong.data.schedule.ScheduleSemester
 import com.ahu.ahutong.data.crawler.model.jwxt.Activity as JwxtActivity
 import com.ahu.ahutong.data.annualreport.AttendanceRecord as AnnualAttendanceRecord
@@ -101,6 +103,52 @@ object AnnualReportSources {
                 )
             }
         )
+    }
+
+    /**
+     * 兜底：教务爬虫拿不到时用 SDK/缓存里的 [Course] 列表顶替当前学期。
+     * 楼栋名不在 Course 里，留空；缺关键字段（星期/节次/周次/钟点）的课直接丢弃，不猜。
+     */
+    fun timetableFromCourses(semester: ScheduleSemester, courses: List<Course>): TimetableSemester? {
+        val start = semesterStart(semester) ?: return null
+        val activities = courses.mapNotNull { course ->
+            val name = course.name?.trim().orEmpty()
+            if (name.isEmpty()) return@mapNotNull null
+            val weekday = course.weekday ?: return@mapNotNull null
+            val startUnit = course.startTime
+            val length = course.length
+            if (weekday !in 1..7 || startUnit <= 0 || length <= 0) return@mapNotNull null
+            val weeks = course.weekIndexes?.filterNotNull()?.filter { it > 0 }?.distinct()?.sorted()?.takeIf { it.isNotEmpty() }
+                ?: weeksFromStartEnd(course)
+            if (weeks.isEmpty()) return@mapNotNull null
+            val clock = ScheduleSectionTimes.getCourseClockRange(course)?.substringBefore('-')?.trim().orEmpty()
+            if (clock.isBlank()) return@mapNotNull null
+            TimetableActivity(
+                courseName = name,
+                weekday = weekday,
+                startTime = clockText(clock),
+                startUnit = startUnit,
+                endUnit = startUnit + length - 1,
+                weekIndexes = weeks,
+                building = ""
+            )
+        }
+        if (activities.isEmpty()) return null
+        return TimetableSemester(id = semester.name, week1Monday = start, activities = activities)
+    }
+
+    private fun weeksFromStartEnd(course: Course): List<Int> {
+        val startWeek = course.startWeek
+        val endWeek = course.endWeek
+        if (startWeek <= 0 || endWeek < startWeek) return emptyList()
+        val mode = course.singleDouble?.trim().orEmpty()
+        return (startWeek..endWeek).filter { week ->
+            when {
+                mode.contains("单") -> week % 2 == 1
+                mode.contains("双") -> week % 2 == 0
+                else -> true
+            }
+        }
     }
 
     fun exam(exam: Exam): ExamRecord {

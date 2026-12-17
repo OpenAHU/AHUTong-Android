@@ -30,6 +30,8 @@ object AnnualReportPackageManager {
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_SIGNATURE_BYTES = 2048
     private const val MAX_KEY_RESPONSE_BYTES = 4096
+    private const val FETCH_ATTEMPTS = 2
+    private const val FETCH_RETRY_DELAY_MS = 400L
 
     data class InstalledPackage(val version: Int, val year: Int, val entry: String, val dir: File)
 
@@ -95,7 +97,8 @@ object AnnualReportPackageManager {
         val raw = File(root, ".download.bin")
         val zip = File(root, ".download.zip")
         try {
-            if (!fetchZip(manifest, raw, zip)) return current
+            // 下载/校验失败重试一次：进页先校验最新的链路不该被一次网络抖动打断
+            if (!fetchZip(manifest, raw, zip) && !fetchZip(manifest, raw, zip)) return current
             val staging = File(root, ".staging-v${manifest.version}")
             staging.deleteRecursively()
             if (!staging.mkdirs()) return current
@@ -181,6 +184,14 @@ object AnnualReportPackageManager {
         url + (if (url.contains('?')) "&" else "?") + "t=$stamp"
 
     private fun fetchBytes(url: String, limit: Int): ByteArray? {
+        repeat(FETCH_ATTEMPTS) { attempt ->
+            runCatching { fetchBytesOnce(url, limit) }.getOrNull()?.let { return it }
+            if (attempt < FETCH_ATTEMPTS - 1) runCatching { Thread.sleep(FETCH_RETRY_DELAY_MS) }
+        }
+        return null
+    }
+
+    private fun fetchBytesOnce(url: String, limit: Int): ByteArray? {
         val request = Request.Builder()
             .url(url)
             .header("Cache-Control", "no-cache")

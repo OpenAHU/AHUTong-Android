@@ -4,6 +4,7 @@ import com.ahu.ahutong.data.attendance.AttendanceRecord
 import com.ahu.ahutong.data.attendance.AttendanceStatus
 import com.ahu.ahutong.data.crawler.model.jwxt.Activity
 import com.ahu.ahutong.data.crawler.model.ycard.TurnoverRecord
+import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.Exam
 import com.ahu.ahutong.data.schedule.ScheduleSemester
 import com.ahu.ahutong.data.annualreport.AttendanceStatus as AnnualAttendanceStatus
@@ -97,6 +98,48 @@ class AnnualReportSourcesTest {
         assertTrue(AnnualReportSources.isInYear(semester, 2026))
         assertFalse(AnnualReportSources.isInYear(semester, 2025))
         assertNull(AnnualReportSources.timetable(semester.copy(startDate = null), listOf(activity)))
+    }
+
+    @Test
+    fun `timetable falls back to cached courses with section clocks and week modes`() {
+        val semester = ScheduleSemester(id = 132, name = "2026-2027-1", startDate = "2026-09-07")
+        val course = Course().apply {
+            name = "高等数学"
+            setWeekday("2")
+            setStartTime("3")
+            setLength("2")
+            setWeekIndexes(listOf(1, 3, 5))
+        }
+        val mapped = AnnualReportSources.timetableFromCourses(semester, listOf(course))!!
+        val activity = mapped.activities.single()
+        assertEquals("2026-09-07", mapped.week1Monday.toString())
+        assertEquals("高等数学", activity.courseName)
+        assertEquals(2, activity.weekday)
+        assertEquals("09:50", activity.startTime)
+        assertEquals(3, activity.startUnit)
+        assertEquals(4, activity.endUnit)
+        assertEquals(listOf(1, 3, 5), activity.weekIndexes)
+        assertEquals("", activity.building)
+
+        // 没有 weekIndexes 时按 startWeek..endWeek + 单双周推；缺节次的课丢掉，凑不出课就整学期放弃
+        val odd = Course().apply {
+            name = "大学英语"
+            setWeekday("4")
+            setStartTime("1")
+            setLength("2")
+            setStartWeek("1")
+            setEndWeek("6")
+            setSingleDouble("单周")
+        }
+        val oddActivity = AnnualReportSources.timetableFromCourses(semester, listOf(odd))!!.activities.single()
+        assertEquals("08:00", oddActivity.startTime)
+        assertEquals(listOf(1, 3, 5), oddActivity.weekIndexes)
+
+        val broken = Course().apply {
+            name = "无节次"
+            setWeekday("1")
+        }
+        assertNull(AnnualReportSources.timetableFromCourses(semester, listOf(broken)))
     }
 
     @Test
