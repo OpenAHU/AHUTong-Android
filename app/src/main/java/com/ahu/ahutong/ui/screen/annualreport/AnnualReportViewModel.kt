@@ -51,6 +51,11 @@ class AnnualReportViewModel @Inject constructor(
     private var job: Job? = null
     private var started = false
     private var loadGeneration = 0L
+    private var openedAtMs = 0L
+
+    /** 距离第一次打开年报页面的毫秒数，供 refresh 埋点使用。 */
+    fun elapsedSinceOpenMs(): Long =
+        if (openedAtMs == 0L) 0L else (System.nanoTime() / 1_000_000L - openedAtMs).coerceAtLeast(0L)
 
     /** 分享卡：H5 发来 shareImage 后非空，面板关掉清空。 */
     var shareCard by mutableStateOf<AnnualReportShareCard?>(null)
@@ -77,6 +82,7 @@ class AnnualReportViewModel @Inject constructor(
     fun loadIfNeeded(year: Int = AnnualReportConfig.YEAR) {
         if (started) return
         started = true
+        if (openedAtMs == 0L) openedAtMs = System.nanoTime() / 1_000_000L
         reportYear = year
         load()
     }
@@ -88,21 +94,21 @@ class AnnualReportViewModel @Inject constructor(
     fun refreshFromH5() {
         job?.cancel()
         job = null
-        launchLoad(force = true, fromRefreshButton = false)
+        launchLoad(force = true, fromRefreshButton = false, trigger = TRIGGER_H5_REFRESH)
     }
 
     fun load(force: Boolean = false, fromRefreshButton: Boolean = false) {
         if (job?.isActive == true) return
-        launchLoad(force, fromRefreshButton)
+        launchLoad(force, fromRefreshButton, trigger = if (force) TRIGGER_FORCE_REFRESH else TRIGGER_ENTRY)
     }
 
-    private fun launchLoad(force: Boolean, fromRefreshButton: Boolean) {
+    private fun launchLoad(force: Boolean, fromRefreshButton: Boolean, trigger: String) {
         val generation = ++loadGeneration
         job = viewModelScope.launch {
             _state.value = AnnualReportUiState.Loading()
             if (fromRefreshButton) _refreshState.value = RefreshState.LOADING
             try {
-                val outcome = repository.load(reportYear, force) { progress ->
+                val outcome = repository.load(reportYear, force, trigger) { progress ->
                     if (generation == loadGeneration) {
                         _state.value = AnnualReportUiState.Loading(progress)
                     }
@@ -168,6 +174,9 @@ class AnnualReportViewModel @Inject constructor(
     private companion object {
         /** 面板里的预览宽度（像素），原图 1080 宽。 */
         const val PREVIEW_WIDTH = 270
+        const val TRIGGER_ENTRY = "entry"
+        const val TRIGGER_FORCE_REFRESH = "force_refresh"
+        const val TRIGGER_H5_REFRESH = "h5_refresh"
     }
 }
 

@@ -32,7 +32,7 @@ fun AnnualReportEntryDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         ) {
             Text(
                 text = "所有数据统计均在本机完成，不会向安大通服务器上传任何数据；" +
-                    "服务器仅匿名统计用户打开和分享年度报告的次数。",
+                    "服务器仅匿名统计用户打开和分享年度报告的次数及其匿名运行结果。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

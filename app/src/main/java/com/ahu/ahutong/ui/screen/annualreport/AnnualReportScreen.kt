@@ -125,16 +125,23 @@ fun AnnualReportScreen(
     }
     var pageReady by remember { mutableStateOf(false) }
     var rendered by remember { mutableStateOf(false) }
+    var pageStartedAtMs by remember { mutableStateOf(0L) }
+    var dataReadyAtMs by remember { mutableStateOf(0L) }
+    var renderedAtMs by remember { mutableStateOf(0L) }
 
     val readyState = state as? AnnualReportUiState.Ready
     val payload = readyState?.payload
-    val encoded = remember(readyState) {
-        payload?.let {
-            Base64.encodeToString(AnnualReportJson.encode(it).toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
-        }
+    val payloadJson = remember(readyState) {
+        payload?.let { AnnualReportJson.encode(it).toByteArray(StandardCharsets.UTF_8) }
+    }
+    val encoded = remember(payloadJson) {
+        payloadJson?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
     }
     // loadId 让 H5 刷新后内容没变也能重新 render 一次
     val renderToken = readyState?.let { it.loadId to encoded }
+    LaunchedEffect(readyState?.loadId) {
+        if (readyState != null) dataReadyAtMs = System.nanoTime() / 1_000_000L
+    }
     // 页面就绪且数据到了：注入一次；重新统计时再注入一次
     LaunchedEffect(state is AnnualReportUiState.Loading) {
         if (state is AnnualReportUiState.Loading) rendered = false
@@ -143,6 +150,17 @@ fun AnnualReportScreen(
         if (renderToken != null && encoded != null && pageReady && !rendered) {
             rendered = true
             webView.evaluateJavascript("window.AHU_REPORT.render('$encoded')", null)
+            val now = System.nanoTime() / 1_000_000L
+            renderedAtMs = now
+            AnnualReportStats.report(
+                context,
+                AnnualReportStats.EVENT_H5,
+                mapOf(
+                    "kind" to "render_delivered",
+                    "ms" to if (dataReadyAtMs > 0L) (now - dataReadyAtMs).coerceAtLeast(0L) else 0L,
+                    "payloadBytes" to (payloadJson?.size ?: 0)
+                )
+            )
         }
     }
     // 等待阶段：每次进度变化推一份四段快照；页面没实现 setProgress 就什么都不发生
@@ -172,10 +190,28 @@ fun AnnualReportScreen(
                 ready = true
                 handler.removeCallbacks(giveUp)
                 pageReady = true
+                val started = pageStartedAtMs
+                if (started > 0L) {
+                    AnnualReportStats.report(
+                        context, AnnualReportStats.EVENT_H5,
+                        mapOf("kind" to "ready", "ms" to (System.nanoTime() / 1_000_000L - started).coerceAtLeast(0L))
+                    )
+                }
             },
             onError = { code ->
+                val beforeRender = !rendered
+                val started = pageStartedAtMs
+                AnnualReportStats.report(
+                    context, AnnualReportStats.EVENT_H5,
+                    mapOf(
+                        "kind" to "error",
+                        "code" to code,
+                        "phase" to if (beforeRender) "before_render" else "after_render",
+                        "elapsedMs" to if (started > 0L) (System.nanoTime() / 1_000_000L - started).coerceAtLeast(0L) else 0L
+                    )
+                )
                 // 数据没到之前页面报的超时不算数：旧版页面等 6 秒就报，统计还在继续，render 到了会照常开始
-                if (code == "payloadTimeout" && !rendered) return@AnnualReportBridge
+                if (code == "payloadTimeout" && beforeRender) return@AnnualReportBridge
                 handler.removeCallbacks(giveUp)
                 h5Failed = true
             },
@@ -185,7 +221,29 @@ fun AnnualReportScreen(
                 AnnualReportStats.report(context, AnnualReportStats.EVENT_SHARE)
                 viewModel.onShareImage(bytes)
             },
-            onRefresh = viewModel::refreshFromH5
+            onRefresh = {
+                val current = viewModel.state.value
+                val loading = current is AnnualReportUiState.Loading
+                AnnualReportStats.report(
+                    context, AnnualReportStats.EVENT_REFRESH,
+                    mapOf(
+                        "phase" to if (loading) "loading" else "ready",
+                        "elapsedSinceOpenMs" to viewModel.elapsedSinceOpenMs(),
+                        "runInFlight" to loading
+                    )
+                )
+                viewModel.refreshFromH5()
+            },
+            onStarted = {
+                val renderedAt = renderedAtMs
+                AnnualReportStats.report(
+                    context, AnnualReportStats.EVENT_H5,
+                    mapOf(
+                        "kind" to "started",
+                        "ms" to if (renderedAt > 0L) (System.nanoTime() / 1_000_000L - renderedAt).coerceAtLeast(0L) else 0L
+                    )
+                )
+            }
         )
         webView.addJavascriptInterface(bridge, "AHU_NATIVE")
         webView.webViewClient = object : WebViewClient() {
@@ -213,6 +271,7 @@ fun AnnualReportScreen(
         webView.doOnLayout {
             if (!loaded) {
                 loaded = true
+                pageStartedAtMs = System.nanoTime() / 1_000_000L
                 webView.loadUrl(pageUrl)
             }
         }

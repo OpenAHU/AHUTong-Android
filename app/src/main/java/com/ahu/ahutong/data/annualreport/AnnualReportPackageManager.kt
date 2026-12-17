@@ -79,45 +79,80 @@ object AnnualReportPackageManager {
             val app = context.applicationContext
             val current = installed(app)
             val url = manifestUrl(app) ?: return@withContext current
-            runCatching { fetchAndInstall(app, url, appBuild, current) }.getOrElse { current }
+            val startedAtMs = System.nanoTime() / 1_000_000L
+            val attempt = runCatching { fetchAndInstall(app, url, appBuild, current) }
+                .getOrElse { PackageAttempt(current, null, updated = false, attempted = true, failAt = "install") }
+            if (attempt.attempted && (attempt.updated || attempt.failAt != null)) {
+                AnnualReportStats.report(
+                    app,
+                    AnnualReportStats.EVENT_PKG,
+                    mapOf(
+                        "installedBefore" to current?.version,
+                        "targetVersion" to attempt.targetVersion,
+                        "updated" to attempt.updated,
+                        "ok" to (attempt.failAt == null),
+                        "failAt" to attempt.failAt,
+                        "ms" to (System.nanoTime() / 1_000_000L - startedAtMs).coerceAtLeast(0L)
+                    )
+                )
+            }
+            attempt.pkg
         }
 
-    private fun fetchAndInstall(context: Context, manifestUrl: String, appBuild: Int, current: InstalledPackage?): InstalledPackage? {
+    private fun failed(current: InstalledPackage?, targetVersion: Int?, failAt: String): PackageAttempt =
+        PackageAttempt(current, targetVersion, updated = false, attempted = true, failAt = failAt)
+
+    private data class PackageAttempt(
+        val pkg: InstalledPackage?,
+        val targetVersion: Int?,
+        val updated: Boolean,
+        val attempted: Boolean,
+        val failAt: String?
+    )
+
+    private fun fetchAndInstall(context: Context, manifestUrl: String, appBuild: Int, current: InstalledPackage?): PackageAttempt {
         val stamp = System.currentTimeMillis()
-        val manifestBytes = fetchBytes(withCacheBuster(manifestUrl, stamp), MAX_MANIFEST_BYTES) ?: return current
-        val signature = fetchBytes(withCacheBuster("$manifestUrl.sig", stamp), MAX_SIGNATURE_BYTES) ?: return current
+        val manifestBytes = fetchBytes(withCacheBuster(manifestUrl, stamp), MAX_MANIFEST_BYTES)
+            ?: return failed(current, null, "manifest")
+        val signature = fetchBytes(withCacheBuster("$manifestUrl.sig", stamp), MAX_SIGNATURE_BYTES)
+            ?: return failed(current, null, "sig")
         // 先验签再信清单：验不过整份作废，什么都不动
-        if (!AnnualReportManifestVerifier.verify(manifestBytes, signature)) return current
-        val manifest = AnnualReportManifest.parse(manifestBytes, allowLoopbackHttp = BuildConfig.DEBUG) ?: return current
-        if (!manifest.accepts(appBuild)) return current
-        if (current != null && current.version >= manifest.version) return current
+        if (!AnnualReportManifestVerifier.verify(manifestBytes, signature)) return failed(current, null, "verify")
+        val manifest = AnnualReportManifest.parse(manifestBytes, allowLoopbackHttp = BuildConfig.DEBUG)
+            ?: return failed(current, null, "manifest_parse")
+        if (!manifest.accepts(appBuild)) return failed(current, manifest.version, "gate")
+        if (current != null && current.version >= manifest.version) {
+            return PackageAttempt(current, manifest.version, updated = false, attempted = false, failAt = null)
+        }
 
         val root = packagesRoot(context)
-        if (!root.isDirectory && !root.mkdirs()) return current
+        if (!root.isDirectory && !root.mkdirs()) return failed(current, manifest.version, "install")
         val raw = File(root, ".download.bin")
         val zip = File(root, ".download.zip")
         try {
             // 下载/校验失败重试一次：进页先校验最新的链路不该被一次网络抖动打断
-            if (!fetchZip(manifest, raw, zip) && !fetchZip(manifest, raw, zip)) return current
+            if (!fetchZip(manifest, raw, zip) && !fetchZip(manifest, raw, zip)) {
+                return failed(current, manifest.version, "download")
+            }
             val staging = File(root, ".staging-v${manifest.version}")
             staging.deleteRecursively()
-            if (!staging.mkdirs()) return current
+            if (!staging.mkdirs()) return failed(current, manifest.version, "extract")
             val error = AnnualReportZip.extract(zip, staging, manifest.entry)
             if (error != null) {
                 staging.deleteRecursively()
-                return current
+                return failed(current, manifest.version, "extract")
             }
             val target = File(root, "v${manifest.version}")
             target.deleteRecursively()
             if (!staging.renameTo(target)) {
                 staging.deleteRecursively()
-                return current
+                return failed(current, manifest.version, "install")
             }
             val installed = InstalledPackage(manifest.version, manifest.year, manifest.entry, target)
             writeCurrent(root, installed, manifest.sha256)
             // 新版本和上一版都留着；更早的清掉
             prune(root, keep = setOfNotNull(target.name, current?.dir?.name))
-            return installed
+            return PackageAttempt(installed, manifest.version, updated = true, attempted = true, failAt = null)
         } finally {
             raw.delete()
             zip.delete()

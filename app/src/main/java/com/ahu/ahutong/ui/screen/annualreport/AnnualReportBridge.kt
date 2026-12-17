@@ -19,7 +19,8 @@ class AnnualReportBridge(
     private val onError: (code: String) -> Unit,
     private val onOpenSource: (String) -> Unit,
     private val onShareImage: (png: ByteArray) -> Unit,
-    private val onRefresh: () -> Unit
+    private val onRefresh: () -> Unit,
+    private val onStarted: () -> Unit = {}
 ) {
     @JavascriptInterface
     fun postEvent(json: String) {
@@ -27,6 +28,7 @@ class AnnualReportBridge(
             val event = runCatching { JSONObject(json) }.getOrNull() ?: return@launch
             when (event.optString("type")) {
                 "ready" -> withContext(Dispatchers.Main) { onReady() }
+                "started" -> withContext(Dispatchers.Main) { onStarted() }
                 "error" -> withContext(Dispatchers.Main) { onError(event.optString("code")) }
                 "refresh" -> withContext(Dispatchers.Main) { onRefresh() }
                 "openSource" -> event.optString("sourceId").takeIf(String::isNotBlank)?.let { id ->

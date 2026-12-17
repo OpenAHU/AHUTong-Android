@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.annualreport
 
+import android.content.Context
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.data.AHURepository
@@ -19,6 +20,7 @@ import com.ahu.ahutong.data.schedule.CurrentWeekResolver
 import com.ahu.ahutong.data.schedule.ScheduleSemester
 import com.ahu.ahutong.data.session.SessionStore
 import com.ahu.ahutong.data.toAhuError
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -44,26 +46,61 @@ data class AnnualReportOutcome(
  */
 @Singleton
 class AnnualReportRepository @Inject constructor(
-    private val snapshotStore: AnnualReportSnapshotStore
+    private val snapshotStore: AnnualReportSnapshotStore,
+    @ApplicationContext private val context: Context
 ) {
     private val crawler by lazy { CrawlerDataSource() }
 
     suspend fun load(
         year: Int,
         force: Boolean = false,
+        trigger: String = "entry",
         onProgress: (AnnualReportProgress) -> Unit = {}
     ): AnnualReportOutcome = withContext(Dispatchers.IO) {
+        val telemetry = AnnualReportRunTelemetry(trigger, year)
+        try {
+            val outcome = runLoad(year, force, telemetry, onProgress)
+            telemetry.finish()
+            telemetry.report(context)
+            outcome
+        } catch (cancelled: CancellationException) {
+            telemetry.outcome = "cancelled"
+            telemetry.cancelledAtStage = telemetry.currentStage?.id
+            telemetry.finish()
+            telemetry.report(context)
+            throw cancelled
+        } catch (error: Throwable) {
+            telemetry.outcome = "failed"
+            telemetry.errorCode = "unknown"
+            telemetry.finish()
+            telemetry.report(context)
+            throw error
+        }
+    }
+
+    private suspend fun runLoad(
+        year: Int,
+        force: Boolean,
+        telemetry: AnnualReportRunTelemetry,
+        onProgress: (AnnualReportProgress) -> Unit
+    ): AnnualReportOutcome {
         val today = LocalDate.now()
         val reporter = AnnualReportReporter(onProgress)
         val profiles = loadProfiles(reporter)
+        telemetry.profilesOk = profiles.isNotEmpty()
         val profileKey = profiles.firstOrNull()?.id?.takeIf(String::isNotBlank) ?: DEFAULT_PROFILE_KEY
 
-        if (!force) snapshotStore.read(year, profileKey, today)?.let { return@withContext AnnualReportOutcome(it) }
+        if (!force) snapshotStore.read(year, profileKey, today)?.let {
+            telemetry.snapshotHit = true
+            telemetry.outcome = "ok"
+            return AnnualReportOutcome(it)
+        }
         val builder = AnnualReportBuilder(year)
         // 专业、校区、生日、入学日期、毕业中学只认学籍页；成绩档案里的「本专业」是面板占位，不是专业名。
         val record = retryFetch(reporter, attempts = 2) { AHURepository.getStudentInfo() }.valueOrNull()
         val fallback = profiles.firstOrNull()
         if (record != null || fallback != null) {
+            telemetry.personaSource = if (record != null) "studentInfo" else "fallback"
             builder.setPersona(
                 StudentFacts(
                     major = record?.major,
@@ -75,19 +112,20 @@ class AnnualReportRepository @Inject constructor(
                 )
             )
         }
-        val cardError = loadCard(year, builder, reporter)
+        val cardError = loadCard(year, builder, reporter, telemetry)
         source(Unit) { CanteenGateway.syncWindowMap() }
         // 映射表是公共数据（终端号与窗口名），同步失败时沿用本机缓存的上一版
         builder.setWindowMap(CanteenWindowStore.all().ifEmpty { null })
-        val timetableOk = loadTimetable(year, builder, reporter)
-        val examOk = loadExams(profiles, builder, reporter)
-        val attendanceOk = loadAttendance(builder, reporter)
+        val timetableOk = loadTimetable(year, builder, reporter, telemetry)
+        val examOk = loadExams(profiles, builder, reporter, telemetry)
+        val attendanceOk = loadAttendance(builder, reporter, telemetry)
         val payload = builder.build()
+        telemetry.outcome = telemetry.finishOutcome()
         // 有源失败就不落当天快照：失败结果不锁一整天，下次打开还会重新尽力取数
         if (cardError == null && timetableOk && examOk && attendanceOk) {
             snapshotStore.write(year, profileKey, payload, today)
         }
-        AnnualReportOutcome(payload, cardError)
+        return AnnualReportOutcome(payload, cardError)
     }
 
     private suspend fun loadProfiles(reporter: AnnualReportReporter): List<GradeStudentProfile> =
@@ -111,21 +149,27 @@ class AnnualReportRepository @Inject constructor(
     private suspend fun loadCard(
         year: Int,
         builder: AnnualReportBuilder,
-        reporter: AnnualReportReporter
+        reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry
     ): String? {
         val from = "$year-01-01 00:00:00"
         val to = "$year-12-31 23:59:59"
         val seen = HashSet<String>()
         var page = 1
         var fetched = 0
+        val metrics = telemetry.beginStage(AnnualReportStage.CARD)
         reporter.update(AnnualReportStage.CARD, AnnualReportStageState.RUNNING, done = fetched)
         while (page <= CARD_MAX_PAGES) {
-            val result = retryFetch(reporter, AnnualReportStage.CARD) {
+            val result = retryFetch(reporter, AnnualReportStage.CARD, telemetry = telemetry) {
                 AHURepository.getBillPage(page = page, size = CARD_PAGE_SIZE, timeFrom = from, timeTo = to)
             }
             if (result !is AhuResult.Success) {
                 val error = (result as AhuResult.Failure).error
                 val reason = reason(error)
+                metrics.pagesFetched = fetched
+                metrics.source = "none"
+                metrics.recordFailure(error)
+                telemetry.endStage(AnnualReportStage.CARD, "failed")
                 reporter.update(AnnualReportStage.CARD, AnnualReportStageState.FAILED, done = fetched, reason = reason)
                 reportFailure("annualCard", error)
                 return reason
@@ -140,6 +184,9 @@ class AnnualReportRepository @Inject constructor(
             page++
         }
         builder.markCardAvailable()
+        metrics.pagesFetched = fetched
+        metrics.source = "live"
+        telemetry.endStage(AnnualReportStage.CARD, "done")
         reporter.update(AnnualReportStage.CARD, AnnualReportStageState.DONE, done = fetched)
         return null
     }
@@ -160,14 +207,21 @@ class AnnualReportRepository @Inject constructor(
     private suspend fun loadExams(
         profiles: List<GradeStudentProfile>,
         builder: AnnualReportBuilder,
-        reporter: AnnualReportReporter
+        reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry
     ): Boolean {
+        val metrics = telemetry.beginStage(AnnualReportStage.EXAM)
         reporter.update(AnnualReportStage.EXAM, AnnualReportStageState.RUNNING)
         var failure: AhuError? = null
         val ok = source(false) {
-            val user = SessionStore.currentUser() ?: return@source false
+            val user = SessionStore.currentUser()
+            if (user == null) {
+                metrics.recordFailure("no_data")
+                return@source false
+            }
             val cacheFresh = System.currentTimeMillis() - AHUCache.getExamInfoUpdatedAt() < EXAM_CACHE_MAX_AGE_MS
-            val result = retryFetch(reporter, AnnualReportStage.EXAM) {
+            metrics.cacheFresh = cacheFresh
+            val result = retryFetch(reporter, AnnualReportStage.EXAM, telemetry = telemetry) {
                 AHURepository.getExamInfo(
                     isRefresh = !cacheFresh,
                     studentID = user.xh.orEmpty(),
@@ -178,7 +232,9 @@ class AnnualReportRepository @Inject constructor(
                 is AhuResult.Success -> result.value
                 is AhuResult.Failure -> {
                     failure = result.error
-                    AHUCache.getExamInfo() ?: return@source false
+                    val cached = AHUCache.getExamInfo() ?: return@source false
+                    metrics.cacheFallbackUsed = true
+                    cached
                 }
             }
             val primary = profiles.firstOrNull()?.id
@@ -188,6 +244,14 @@ class AnnualReportRepository @Inject constructor(
             }
             builder.setExams(own.map(AnnualReportSources::exam))
             true
+        }
+        if (ok) {
+            metrics.source = if (metrics.cacheFallbackUsed == true) "cache" else "live"
+            telemetry.endStage(AnnualReportStage.EXAM, "done")
+        } else {
+            metrics.source = "none"
+            if (metrics.reasonCode == null) metrics.recordFailure(failure)
+            telemetry.endStage(AnnualReportStage.EXAM, "failed")
         }
         failure?.let { reportFailure("annualExam", it) }
         reporter.update(
@@ -201,21 +265,33 @@ class AnnualReportRepository @Inject constructor(
     private suspend fun loadTimetable(
         year: Int,
         builder: AnnualReportBuilder,
-        reporter: AnnualReportReporter
+        reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry
     ): Boolean {
+        val metrics = telemetry.beginStage(AnnualReportStage.TIMETABLE)
         reporter.update(AnnualReportStage.TIMETABLE, AnnualReportStageState.RUNNING, done = 0)
-        val semestersResult = retryFetch(reporter, AnnualReportStage.TIMETABLE) {
+        val semestersResult = retryFetch(reporter, AnnualReportStage.TIMETABLE, telemetry = telemetry) {
             AHURepository.getScheduleSemesters()
         }
         if (semestersResult !is AhuResult.Success) {
             val error = (semestersResult as AhuResult.Failure).error
+            metrics.failAt = "semesters_list"
+            metrics.source = "none"
+            metrics.recordFailure(error)
+            telemetry.endStage(AnnualReportStage.TIMETABLE, "failed")
             reporter.update(AnnualReportStage.TIMETABLE, AnnualReportStageState.FAILED, done = 0, reason = reason(error))
             reportFailure("annualTimetable", error)
             return false
         }
         val semesters = semestersResult.value.filter { AnnualReportSources.isInYear(it, year) }
+        metrics.semestersInYear = semesters.size
+        metrics.semestersOk = 0
         reporter.update(AnnualReportStage.TIMETABLE, AnnualReportStageState.RUNNING, done = 0, total = semesters.size)
         if (semesters.isEmpty()) {
+            metrics.failAt = "semesters_list"
+            metrics.source = "none"
+            metrics.recordFailure("no_semesters")
+            telemetry.endStage(AnnualReportStage.TIMETABLE, "failed")
             reporter.update(
                 AnnualReportStage.TIMETABLE,
                 AnnualReportStageState.FAILED,
@@ -227,15 +303,27 @@ class AnnualReportRepository @Inject constructor(
         }
         // 任一学期拉不到就整源缺席：缺一个学期的课次会被读成全年。
         val tables = ArrayList<TimetableSemester>()
+        var anyLive = false
+        var anyFallback = false
         for (semester in semesters) {
-            val result = retryFetch(reporter, AnnualReportStage.TIMETABLE) { semesterActivities(semester.id) }
+            val result = retryFetch(reporter, AnnualReportStage.TIMETABLE, telemetry = telemetry) {
+                semesterActivities(semester.id)
+            }
             var table = (result as? AhuResult.Success)?.value?.let { AnnualReportSources.timetable(semester, it) }
+            var usedFallback = false
             if (table == null) {
                 // 主路取不到：当前学期再试 SDK/缓存课表 + 教学周历开学日
-                table = fallbackTimetable(semester, reporter)
+                metrics.fallbackUsed = true
+                table = fallbackTimetable(semester, reporter, telemetry)
+                usedFallback = table != null
+                if (usedFallback) metrics.fallbackOk = true
             }
             if (table == null) {
                 val error = (result as? AhuResult.Failure)?.error
+                metrics.failAt = if (result is AhuResult.Failure) "semester_activities" else "fallback"
+                metrics.source = "none"
+                if (error != null) metrics.recordFailure(error) else metrics.recordFailure("no_data")
+                telemetry.endStage(AnnualReportStage.TIMETABLE, "failed")
                 if (error != null) reportFailure("annualTimetable", error)
                 reporter.update(
                     AnnualReportStage.TIMETABLE,
@@ -246,6 +334,8 @@ class AnnualReportRepository @Inject constructor(
                 )
                 return false
             }
+            if (usedFallback) anyFallback = true else anyLive = true
+            metrics.semestersOk = (metrics.semestersOk ?: 0) + 1
             tables += table
             reporter.update(
                 AnnualReportStage.TIMETABLE,
@@ -254,7 +344,13 @@ class AnnualReportRepository @Inject constructor(
                 total = semesters.size
             )
         }
+        metrics.source = when {
+            anyFallback && anyLive -> "fallback"
+            anyFallback -> "fallback"
+            else -> "live"
+        }
         builder.setTimetable(tables)
+        telemetry.endStage(AnnualReportStage.TIMETABLE, "done")
         reporter.update(
             AnnualReportStage.TIMETABLE,
             AnnualReportStageState.DONE,
@@ -283,7 +379,8 @@ class AnnualReportRepository @Inject constructor(
      */
     private suspend fun fallbackTimetable(
         semester: ScheduleSemester,
-        reporter: AnnualReportReporter
+        reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry
     ): TimetableSemester? {
         reporter.keepAlive(AnnualReportStage.TIMETABLE)
         val (key, startDate) = currentSemesterWithStartDate() ?: return null
@@ -293,8 +390,9 @@ class AnnualReportRepository @Inject constructor(
         } else {
             semester
         }
-        val courses = retryFetch(reporter, AnnualReportStage.TIMETABLE) { AHURepository.getSchedule() }
-            .valueOrNull() ?: return null
+        val courses = retryFetch(reporter, AnnualReportStage.TIMETABLE, telemetry = telemetry) {
+            AHURepository.getSchedule()
+        }.valueOrNull() ?: return null
         return AnnualReportSources.timetableFromCourses(dated, courses)
     }
 
@@ -314,20 +412,29 @@ class AnnualReportRepository @Inject constructor(
 
     private suspend fun loadAttendance(
         builder: AnnualReportBuilder,
-        reporter: AnnualReportReporter
+        reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry
     ): Boolean {
+        val metrics = telemetry.beginStage(AnnualReportStage.ATTENDANCE)
         reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.RUNNING, done = 0)
         var pages = 0
-        val result = fetchAttendance(reporter) { fetched ->
+        val result = fetchAttendance(reporter, telemetry) { fetched ->
             pages = fetched
             reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.RUNNING, done = fetched)
         }
         return if (result is AhuResult.Success) {
             builder.setAttendance(result.value.map(AnnualReportSources::attendance))
+            metrics.pagesFetched = pages
+            metrics.source = "live"
+            telemetry.endStage(AnnualReportStage.ATTENDANCE, "done")
             reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.DONE, done = pages)
             true
         } else {
             val error = (result as AhuResult.Failure).error
+            metrics.pagesFetched = pages
+            metrics.source = "none"
+            metrics.recordFailure(error)
+            telemetry.endStage(AnnualReportStage.ATTENDANCE, "failed")
             reportFailure("annualAttendance", error)
             reporter.update(AnnualReportStage.ATTENDANCE, AnnualReportStageState.FAILED, done = pages, reason = reason(error))
             false
@@ -337,13 +444,16 @@ class AnnualReportRepository @Inject constructor(
     /** 考勤接口每页固定 10 条；逐页取全年记录，单页瞬时失败带退避重试。onPage 回报已取到的页数。 */
     private suspend fun fetchAttendance(
         reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry,
         onPage: (fetched: Int) -> Unit
     ): AhuResult<List<AttendanceRecord>> {
         val records = ArrayList<AttendanceRecord>()
         var page = 1
         onPage(0)
         while (page <= ATTENDANCE_MAX_PAGES) {
-            val result = retryFetch(reporter, AnnualReportStage.ATTENDANCE) { attendancePage(page) }
+            val result = retryFetch(reporter, AnnualReportStage.ATTENDANCE, telemetry = telemetry) {
+                attendancePage(page)
+            }
             if (result is AhuResult.Failure) return result
             val value = (result as AhuResult.Success).value
             records += value.records
@@ -376,16 +486,25 @@ class AnnualReportRepository @Inject constructor(
         reporter: AnnualReportReporter? = null,
         stage: AnnualReportStage? = null,
         attempts: Int = MAX_FETCH_ATTEMPTS,
+        telemetry: AnnualReportRunTelemetry? = null,
         block: suspend () -> AhuResult<T>
     ): AhuResult<T> {
+        val metrics = if (telemetry != null && stage != null) telemetry.stage(stage) else null
+        metrics?.recordCall()
         var last: AhuResult.Failure? = null
         for (attempt in 1..attempts) {
+            val startedAtMs = telemetryNowMs()
             val result = block()
-            if (result is AhuResult.Success) return result
-            last = result as AhuResult.Failure
-            val error = last.error
+            if (result is AhuResult.Success) {
+                metrics?.recordAttempt(attempt, telemetryNowMs() - startedAtMs, null)
+                return result
+            }
+            val failure = result as AhuResult.Failure
+            val error = failure.error
+            metrics?.recordAttempt(attempt, telemetryNowMs() - startedAtMs, error)
+            last = failure
             if (attempt >= attempts || !error.isRetryableForAnnualReport()) break
-            if (!waitBeforeRetry(error, attempt, reporter, stage)) break
+            if (!waitBeforeRetry(error, attempt, reporter, stage, metrics)) break
         }
         return last ?: AhuResult.Failure(AhuError.Unknown("统计请求未执行"))
     }
@@ -395,7 +514,8 @@ class AnnualReportRepository @Inject constructor(
         error: AhuError,
         attempt: Int,
         reporter: AnnualReportReporter?,
-        stage: AnnualReportStage?
+        stage: AnnualReportStage?,
+        metrics: AnnualReportStageMetrics?
     ): Boolean {
         val waitMs = if (error.isAuthLike()) {
             // 不同数据源走不同的会话作用域：教务(课表/考试)=ACADEMIC，校园卡/考勤=WISDOM+CENTRAL_CAS
@@ -405,12 +525,22 @@ class AnnualReportRepository @Inject constructor(
                 else -> listOf(SessionRefreshCoordinator.Scope.ACADEMIC)
             }
             val remainingList = scopes.map { SessionRefreshCoordinator.cooldownRemaining(it) }
-            if (remainingList.any { it == SessionRefreshCoordinator.LOCKED }) return false
+            if (remainingList.any { it == SessionRefreshCoordinator.LOCKED }) {
+                metrics?.cooldownStop = "locked"
+                return false
+            }
             val remaining = remainingList.maxOrNull() ?: 0L
-            if (remaining > MAX_COOLDOWN_WAIT_MS) return false
+            if (remaining > MAX_COOLDOWN_WAIT_MS) {
+                metrics?.cooldownStop = "over_budget"
+                return false
+            }
             remaining + AUTH_RETRY_MARGIN_MS
         } else {
             (RETRY_BASE_DELAY_MS shl (attempt - 1)).coerceAtMost(MAX_BACKOFF_MS)
+        }
+        if (error.isAuthLike()) {
+            metrics?.cooldownWaits = (metrics.cooldownWaits) + 1
+            metrics?.cooldownWaitMs = metrics.cooldownWaitMs + waitMs
         }
         waitWithKeepAlive(waitMs, reporter, stage)
         return true
