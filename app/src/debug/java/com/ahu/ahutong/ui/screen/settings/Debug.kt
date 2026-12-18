@@ -24,6 +24,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,8 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,6 +46,7 @@ import com.ahu.ahutong.data.canteen.CanteenGateway
 import com.ahu.ahutong.data.recharge.analytics.CanteenLabelCandidate
 import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.crawler.manager.TokenManager
+import com.ahu.ahutong.data.session.AcademicRenewalDebugProbe
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.debug.DebugClock
 import com.ahu.ahutong.data.annualreport.AnnualReportPackageManager
@@ -97,6 +101,7 @@ fun Debug(
     val secondaryTextColor = 50.n1 withNight 78.n1
     val jsonEditorTextColor = Color.Black withNight Color.White
     val backdrop = rememberCanvasBackdrop { drawRect(cardColor) }
+    val clipboard = LocalClipboardManager.current
 
     var mockedData by remember { mutableStateOf(AHUCache.getMockData()) }
     val mockScenarios = remember { MockScenarioController.scenarios() }
@@ -731,6 +736,103 @@ fun Debug(
                     refreshGrayStates()
                     onGrayStateChanged()
                     Toast.makeText(context, "已清除缓存", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        DebugSection(
+            title = "课表续登",
+            subtitle = "伪装登录失效，走与线上一模一样的静默续登链路（401 → 清 Cookie → 续期 → 重试）。" +
+                "探针只读 Cookie 名和结局，不显示 Cookie 值和密码。",
+            cardColor = cardColor
+        ) {
+            var renewRunning by remember { mutableStateOf(false) }
+            var renewLines by remember { mutableStateOf(emptyList<String>()) }
+            var renewTick by remember { mutableIntStateOf(0) }
+            var renewCoordinator by remember { mutableStateOf("协调器：读取中") }
+            var renewHistory by remember { mutableStateOf(emptyList<String>()) }
+            LaunchedEffect(renewTick) {
+                renewCoordinator = AcademicRenewalDebugProbe.coordinatorSummary()
+                renewHistory = AcademicRenewalDebugProbe.recentRenewals().takeLast(3)
+            }
+            // Runs accumulate while the page stays open, so several taps can be copied at once.
+            val runRenewal: (AcademicRenewalDebugProbe.Scenario) -> Unit = { scenario ->
+                if (!renewRunning) {
+                    renewRunning = true
+                    scope.launch {
+                        val run = AcademicRenewalDebugProbe.run(scenario)
+                        val stamp = SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date())
+                        renewLines = renewLines + "［$stamp ${scenario.label}］" + run
+                        renewRunning = false
+                        renewTick++
+                    }
+                }
+            }
+
+            DebugInfoRow(text = AcademicRenewalDebugProbe.accountSummary)
+            DebugInfoRow(text = AcademicRenewalDebugProbe.cookieSummary)
+            DebugInfoRow(text = renewCoordinator)
+            renewHistory.forEach { DebugInfoRow(text = "近 10 分钟：$it") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DebugActionButton(
+                    text = if (renewRunning) "执行中…" else "① 教务会话失效",
+                    modifier = Modifier.weight(1f),
+                    primary = true,
+                    containerColor = primaryButtonColor,
+                    onClick = { runRenewal(AcademicRenewalDebugProbe.Scenario.PORTAL_EXPIRED) }
+                )
+                DebugActionButton(
+                    text = "② 全部失效",
+                    modifier = Modifier.weight(1f),
+                    onClick = { runRenewal(AcademicRenewalDebugProbe.Scenario.ALL_EXPIRED) }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DebugActionButton(
+                    text = "③ 脏 Cookie",
+                    modifier = Modifier.weight(1f),
+                    onClick = { runRenewal(AcademicRenewalDebugProbe.Scenario.DIRTY_COOKIES) }
+                )
+                DebugActionButton(
+                    text = "④ 直接静默续期",
+                    modifier = Modifier.weight(1f),
+                    onClick = { runRenewal(AcademicRenewalDebugProbe.Scenario.DIRECT) }
+                )
+            }
+            DebugActionButton(
+                text = "⑤ 错误密码探针",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { runRenewal(AcademicRenewalDebugProbe.Scenario.WRONG_PASSWORD) }
+            )
+            DebugInfoRow(
+                text = "⑤ 每点一次都会向统一认证提交一次错误密码，连续多点可能触发校方锁定，点一次看结果即可。",
+                warning = true
+            )
+            renewLines.forEach { DebugInfoRow(text = it) }
+            DebugActionButton(
+                text = "复制结果",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    clipboard.setText(
+                        AnnotatedString(
+                            AcademicRenewalDebugProbe.report(
+                                state = listOf(
+                                    AcademicRenewalDebugProbe.accountSummary,
+                                    AcademicRenewalDebugProbe.cookieSummary,
+                                    renewCoordinator
+                                ),
+                                history = renewHistory,
+                                lastRun = renewLines
+                            )
+                        )
+                    )
+                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
                 }
             )
         }
