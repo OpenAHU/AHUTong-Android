@@ -70,7 +70,7 @@ class SessionRecoveryRetryTest {
     }
 
     @Test
-    fun `two rejections confirmed across the cooldown expire the session`() = runTest {
+    fun `two rejections stop automatic recovery without expiring the session`() = runTest {
         var clock = 1_000_000L
         var calls = 0
         val subject = sessionWithClock({ clock }) { calls++; rejected }
@@ -83,6 +83,25 @@ class SessionRecoveryRetryTest {
         assertFalse(subject.ensureFresh(generation))
 
         assertEquals(2, calls)
+        assertTrue(SessionRefreshCoordinator.isRejectionConfirmed(generation))
+        assertFalse(SessionRefreshCoordinator.isCredentialMissingConfirmed(generation))
+        // 校方拒绝只做内部退避：不把用户踢回登录页。
+        assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
+    }
+
+    @Test
+    fun `missing local credentials are the only refresh failure that expires the session`() = runTest {
+        val subject = RepositoryAhuSession(
+            login = SessionSignIn { _, _, _ -> error("No login without credentials") },
+            credentials = FakeCredentialVault(null),
+            account = FakeSessionAccount(user),
+            residue = FakeSessionResidue()
+        )
+        AhuSessionState.markAuthenticated()
+
+        assertFalse(subject.ensureFresh(SessionRefreshCoordinator.currentGeneration()))
+
+        assertTrue(SessionRefreshCoordinator.isCredentialMissingConfirmed(SessionRefreshCoordinator.currentGeneration()))
         assertEquals(AhuSessionState.Status.Expired, subject.state.value)
     }
 
@@ -115,21 +134,22 @@ class SessionRecoveryRetryTest {
         clock += SessionRefreshCoordinator.REJECTED_RETRY_DELAY_MS + 1
         assertFalse(subject.ensureFresh(generation))
 
-        assertEquals(4, calls)
+        // 第二轮两次尝试都是传输失败，整轮判为 TRANSIENT。
+        assertEquals(3, calls)
         assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
         assertEquals(SessionRefreshCoordinator.FailureKind.TRANSIENT,
             SessionRefreshCoordinator.failureKindOf(generation))
     }
 
     @Test
-    fun `temporary transport failures retry at most twice with backoff`() = runTest {
+    fun `temporary transport failures retry once with backoff`() = runTest {
         var calls = 0
         val subject = session {
-            if (++calls < 3) AhuResult.Failure(AhuError.Timeout) else success
+            if (++calls < 2) AhuResult.Failure(AhuError.Timeout) else success
         }
         assertTrue(subject.ensureFresh(SessionRefreshCoordinator.currentGeneration()))
-        assertEquals(3, calls)
-        assertEquals(2_000L, testScheduler.currentTime)
+        assertEquals(2, calls)
+        assertEquals(500L, testScheduler.currentTime)
     }
 
     @Test
@@ -139,21 +159,21 @@ class SessionRecoveryRetryTest {
         val generation = SessionRefreshCoordinator.currentGeneration()
         assertFalse(subject.ensureFresh(generation))
         assertFalse(subject.ensureFresh(generation))
-        assertEquals(3, calls)
+        assertEquals(2, calls)
         assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
     }
 
     @Test
-    fun `all retry attempts share the original total timeout budget`() = runTest {
+    fun `all retry attempts share the academic total timeout budget`() = runTest {
         var calls = 0
         val subject = session {
             calls++
-            delay(20_000L)
+            delay(50_000L)
             AhuResult.Failure(AhuError.Network)
         }
         assertFalse(subject.ensureFresh(SessionRefreshCoordinator.currentGeneration()))
         assertEquals(2, calls)
-        assertEquals(30_000L, testScheduler.currentTime)
+        assertEquals(SessionRefreshCoordinator.ACADEMIC_REFRESH_TIMEOUT_MS, testScheduler.currentTime)
         assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
     }
 
@@ -182,7 +202,7 @@ class SessionRecoveryRetryTest {
     }
 
     @Test
-    fun `a confirmed rejection stops automatic recovery until the next sign in`() = runTest {
+    fun `a confirmed rejection pauses automatic recovery until its lockout decays`() = runTest {
         var clock = 1_000_000L
         var calls = 0
         val subject = sessionWithClock({ clock }) { calls++; rejected }
@@ -191,20 +211,29 @@ class SessionRecoveryRetryTest {
         assertFalse(subject.ensureFresh(generation))
         clock += SessionRefreshCoordinator.REJECTED_RETRY_DELAY_MS + 1
         assertFalse(subject.ensureFresh(generation))
-        assertEquals(AhuSessionState.Status.Expired, subject.state.value)
+        assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
 
-        // 判死后不再自动尝试续期，避免把校方风控打成死循环。
+        // 判死后冷却窗内不再提交密码，避免把校方风控打成死循环。
         clock += SessionRefreshCoordinator.REJECTED_RETRY_DELAY_MS + 1
         assertFalse(subject.ensureFresh(generation))
         assertEquals(2, calls)
+
+        // 锁会衰减：被误读成拒绝的网页验证或校方抖动，不必等到重启才自愈。
+        clock += SessionRefreshCoordinator.ACADEMIC_LOCKOUT_DECAY_MS + 1
+        assertFalse(subject.ensureFresh(generation))
+        assertEquals(3, calls)
+        assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
     }
 
     @Test
     fun `human verification and protocol failures do not retry password submission`() = runTest {
-        for (result in listOf(
-            AhuResult.Success(LoginOutcome.JwxtWebVerificationRequired(user)),
-            AhuResult.Failure(AhuError.ProtocolChanged("fixture protocol change")),
-            AhuResult.Failure(AhuError.Server(403, "fixture challenge"))
+        for ((result, kind) in listOf(
+            AhuResult.Success(LoginOutcome.JwxtWebVerificationRequired(user)) to
+                SessionRefreshCoordinator.FailureKind.REJECTED,
+            AhuResult.Failure(AhuError.ProtocolChanged("fixture protocol change")) to
+                SessionRefreshCoordinator.FailureKind.TRANSIENT,
+            AhuResult.Failure(AhuError.Server(403, "fixture challenge")) to
+                SessionRefreshCoordinator.FailureKind.TRANSIENT
         )) {
             SessionRefreshCoordinator.onAuthenticated()
             var calls = 0
@@ -212,6 +241,8 @@ class SessionRecoveryRetryTest {
             assertFalse(subject.ensureFresh(SessionRefreshCoordinator.currentGeneration()))
             assertEquals(1, calls)
             assertEquals(AhuSessionState.Status.Authenticated, subject.state.value)
+            assertEquals(kind,
+                SessionRefreshCoordinator.failureKindOf(SessionRefreshCoordinator.currentGeneration()))
         }
     }
 

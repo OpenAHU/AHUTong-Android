@@ -1,7 +1,9 @@
 package com.ahu.ahutong.data.crawler.login
 
+import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.data.model.User
 import com.ahu.ahutong.utils.DES
+import com.google.gson.Gson
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.Jsoup
 
@@ -12,6 +14,23 @@ internal data class PortalPage(
     /** 当前跳转链是否收到过中央 CAS 下发的有效 CASTGC。 */
     val casSessionIssued: Boolean = false
 )
+
+internal enum class PortalLoginStatus { SUCCESS, REJECTED, VERIFICATION_REQUIRED, UNAVAILABLE }
+internal data class PortalLoginResult(
+    val status: PortalLoginStatus,
+    val message: String = "",
+    val sessionPageUrl: String? = null,
+    /** Why an attempt was UNAVAILABLE: transport/upstream failures may retry at once, changed pages may not. */
+    val error: AhuError? = null,
+    /** `info` answered by `/cas/device`; diagnostics only. */
+    val device: String? = null
+)
+
+/** `info` answered by `/cas/device`; null when the body is not the expected JSON. */
+internal fun casDeviceStatus(body: String): String? = runCatching {
+    @Suppress("UNCHECKED_CAST")
+    (Gson().fromJson(body, Map::class.java) as? Map<String, Any?>)?.get("info")?.toString()
+}.getOrNull()
 
 /** HTTP operations are injected so CAS and GMIS page handling can be tested without accounts. */
 internal class AcademicPortalLogin(
@@ -35,7 +54,7 @@ internal class AcademicPortalLogin(
             return rejected(graduate)
         }
         val lt = form.selectFirst("input[name=lt]")?.attr("value")?.takeIf { it.isNotBlank() }
-            ?: return PortalLoginResult(PortalLoginStatus.UNAVAILABLE, "统一认证页面结构发生变化")
+            ?: return protocolChanged("统一认证页面结构发生变化")
         val resolvedAction = url.resolve(form.attr("action"))
         // 校方表单 action 可只有 /cas/login，仍须保留当前入口的 service 参数。
         val action = if (resolvedAction?.query == null) {
@@ -43,13 +62,29 @@ internal class AcademicPortalLogin(
         } else resolvedAction
         if (action?.scheme != "https" || action.host != "one.ahu.edu.cn" ||
             action.encodedPath.substringBefore(';') != "/cas/login"
-        ) return PortalLoginResult(PortalLoginStatus.UNAVAILABLE, "统一认证提交地址无效")
+        ) return protocolChanged("统一认证提交地址无效")
 
         val cipher = DES().strEnc(username + password + lt, "1", "2", "3")
         val fields = mapOf("rsa" to cipher, "ul" to username.length.toString(), "pl" to password.length.toString())
-        val device = request("https://one.ahu.edu.cn/cas/device", fields + ("method" to "login"))
+        val device = request(CAS_DEVICE_URL, fields + ("method" to "login"))
         if (device.status == 412) return PortalLoginResult(PortalLoginStatus.VERIFICATION_REQUIRED)
         if (device.status !in 200..299) return unavailable(device.status)
+        val deviceInfo = casDeviceStatus(device.html)
+        when (deviceInfo) {
+            // 密码错误在握手就已有定论，不必再把表单提交一遍。
+            "nf", "err" -> return rejected(graduate, deviceInfo)
+            "unbind" -> {
+                // 新设备需要确认：只为本次会话绑定，不写入可信设备。
+                val confirmation = request(CAS_DEVICE_URL, mapOf("saveDevice" to "0", "method" to "bind2"))
+                if (confirmation.status == 412) {
+                    return PortalLoginResult(PortalLoginStatus.VERIFICATION_REQUIRED, device = deviceInfo)
+                }
+                if (confirmation.status !in 200..299) return unavailable(confirmation.status, deviceInfo)
+                if (casDeviceStatus(confirmation.html) != "ok") {
+                    return protocolChanged("统一认证设备确认未通过", deviceInfo)
+                }
+            }
+        }
         page = request(
             action.toString(),
             fields + mapOf(
@@ -58,13 +93,14 @@ internal class AcademicPortalLogin(
                 "_eventId" to "submit"
             )
         )
-        return when {
+        val outcome = when {
             page.status == 412 -> PortalLoginResult(PortalLoginStatus.VERIFICATION_REQUIRED)
             isSuccess(page, graduate, user) -> PortalLoginResult(PortalLoginStatus.SUCCESS, sessionPageUrl = page.url)
             shouldResumeSso(page) -> resumePortalSession(entry, graduate, user)
             page.status !in 200..299 -> unavailable(page.status)
             else -> rejected(graduate)
         }
+        return outcome.copy(device = outcome.device ?: deviceInfo)
     }
 
     private fun shouldResumeSso(page: PortalPage): Boolean =
@@ -84,14 +120,21 @@ internal class AcademicPortalLogin(
         }
     }
 
-    private fun rejected(graduate: Boolean) = PortalLoginResult(
+    private fun rejected(graduate: Boolean, device: String? = null) = PortalLoginResult(
         PortalLoginStatus.REJECTED,
         if (graduate) "未确认研究生学生会话，请确认该账号能进入研究生教务学生首页"
-        else "本科教务未接受此账号"
+        else "本科教务未接受此账号",
+        device = device
     )
 
-    private fun unavailable(status: Int) =
-        PortalLoginResult(PortalLoginStatus.UNAVAILABLE, "教务服务返回 HTTP $status")
+    private fun unavailable(status: Int, device: String? = null) = PortalLoginResult(
+        PortalLoginStatus.UNAVAILABLE, "教务服务返回 HTTP $status",
+        error = AhuError.Server(status, "教务服务返回 HTTP $status"), device = device
+    )
+
+    private fun protocolChanged(detail: String, device: String? = null) = PortalLoginResult(
+        PortalLoginStatus.UNAVAILABLE, detail, error = AhuError.ProtocolChanged(detail), device = device
+    )
 
     private suspend fun isSuccess(page: PortalPage, graduate: Boolean, user: User): Boolean {
         val url = page.url.toHttpUrlOrNull() ?: return false
@@ -115,6 +158,7 @@ internal class AcademicPortalLogin(
     companion object {
         const val UNDERGRADUATE_ENTRY = "https://jw.ahu.edu.cn/student/sso/login"
         const val GMIS_ENTRY = "https://gmis.ahu.edu.cn/gmis5/oauthLogin/ahdx"
+        const val CAS_DEVICE_URL = "https://one.ahu.edu.cn/cas/device"
     }
 }
 

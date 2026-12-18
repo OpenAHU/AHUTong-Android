@@ -389,4 +389,68 @@ class SessionRefreshTimeoutTest {
         })
         assertEquals(1, calls)
     }
+
+    @Test
+    fun anAcademicLockoutDecaysSoAMisreadChallengeRecoversWithoutRestart() = runBlocking {
+        val generation = SessionRefreshCoordinator.currentGeneration()
+        val t0 = 1_000_000L
+        repeat(2) { n ->
+            SessionRefreshCoordinator.refreshIfNeeded(
+                generation, rejectedCooldownMillis = 30_000L, nowMillis = { t0 + n * 31_000L }
+            ) {
+                SessionRefreshCoordinator.RefreshOutcome.REJECTED
+            }
+        }
+        var attempts = 0
+        val justBeforeDecay = SessionRefreshCoordinator.refreshIfNeeded(
+            generation,
+            rejectedCooldownMillis = 30_000L,
+            nowMillis = { t0 + 31_000L + SessionRefreshCoordinator.ACADEMIC_LOCKOUT_DECAY_MS - 1 }
+        ) {
+            attempts++
+            SessionRefreshCoordinator.RefreshOutcome.SUCCESS
+        }
+        val afterDecay = SessionRefreshCoordinator.refreshIfNeeded(
+            generation,
+            rejectedCooldownMillis = 30_000L,
+            nowMillis = { t0 + 31_000L + SessionRefreshCoordinator.ACADEMIC_LOCKOUT_DECAY_MS + 1 }
+        ) {
+            attempts++
+            SessionRefreshCoordinator.RefreshOutcome.SUCCESS
+        }
+
+        assertFalse(justBeforeDecay)
+        assertTrue(afterDecay)
+        assertEquals(1, attempts)
+        assertEquals(generation + 1, SessionRefreshCoordinator.currentGeneration())
+    }
+
+    @Test
+    fun onlyMissingLocalCredentialsCountAsReasonToExpire() = runBlocking {
+        val generation = SessionRefreshCoordinator.currentGeneration()
+        SessionRefreshCoordinator.refreshIfNeeded(generation) {
+            SessionRefreshCoordinator.RefreshOutcome.REJECTED
+        }
+        assertFalse(SessionRefreshCoordinator.isCredentialMissingConfirmed(generation))
+
+        SessionRefreshCoordinator.onAuthenticated()
+        val next = SessionRefreshCoordinator.currentGeneration()
+        SessionRefreshCoordinator.refreshIfNeeded(next) {
+            SessionRefreshCoordinator.RefreshOutcome.CREDENTIALS_REJECTED
+        }
+        assertTrue(SessionRefreshCoordinator.isCredentialMissingConfirmed(next))
+
+        // 手动登录清掉失败记忆后不再成立。
+        SessionRefreshCoordinator.onAuthenticated()
+        assertFalse(SessionRefreshCoordinator.isCredentialMissingConfirmed(next))
+    }
+
+    @Test
+    fun academicRefreshHasItsOwnTimeBudget() {
+        assertTrue(SessionRefreshCoordinator.ACADEMIC_REFRESH_TIMEOUT_MS > SessionRefreshCoordinator.REFRESH_TIMEOUT_MS)
+        assertEquals(SessionRefreshCoordinator.ACADEMIC_REFRESH_TIMEOUT_MS, SessionRefreshCoordinator.timeoutMillis())
+        for (scope in listOf(SessionRefreshCoordinator.Scope.WISDOM, SessionRefreshCoordinator.Scope.CENTRAL_CAS)) {
+            assertEquals(SessionRefreshCoordinator.REFRESH_TIMEOUT_MS, SessionRefreshCoordinator.timeoutMillis(scope))
+        }
+    }
 }

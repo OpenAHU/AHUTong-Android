@@ -22,10 +22,10 @@ class RepositorySessionExpiryHook(
         // and campus-card (CENTRAL_CAS) failures must not kick the whole app to login.
         if (scope != SessionRefreshCoordinator.Scope.ACADEMIC) return
         // The authenticator also reports exhausted retries and transient failures.
-        // Neither proves the user's stored credential was rejected.
-        // Only a rejection confirmed across rounds (ADR 0002: two explicit rejections)
-        // may move the session to Expired; a single rejection is retried after its cooldown.
-        if (!SessionRefreshCoordinator.isRejectionConfirmed(observedGeneration, scope)) return
+        // Neither proves the stored credential is unusable. Rejections confirmed across
+        // rounds only stop automatic retries; missing local credentials are the sole
+        // reason to move the session to Expired.
+        if (!SessionRefreshCoordinator.isCredentialMissingConfirmed(observedGeneration, scope)) return
         SessionRefreshCoordinator.commitIfCurrent(observedGeneration, scope) {
             if (AhuSessionState.status.value != AhuSessionState.Status.Anonymous) {
                 AhuSessionState.markExpired()

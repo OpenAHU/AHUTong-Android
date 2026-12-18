@@ -2,6 +2,7 @@ package com.ahu.ahutong.data
 
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.core.common.diagnostics.FeedbackDiagnostics
 import com.ahu.ahutong.data.schoolbus.SchoolBusFeed
 import com.ahu.ahutong.core.common.map
 import com.ahu.ahutong.data.model.LoginOutcome
@@ -24,7 +25,10 @@ import com.ahu.ahutong.data.crawler.login.WisdomLoginFlow
 import com.ahu.ahutong.data.crawler.login.captcha.LocalCaptchaSolver
 import com.ahu.ahutong.data.crawler.login.AcademicLoginFlow
 import com.ahu.ahutong.data.crawler.login.AcademicPortalLogin
+import com.ahu.ahutong.data.crawler.login.AcademicPortalCookies
 import com.ahu.ahutong.data.crawler.login.AcademicPortalHttp
+import com.ahu.ahutong.data.crawler.login.AcademicRefreshResult
+import com.ahu.ahutong.data.crawler.login.casDeviceStatus
 import com.ahu.ahutong.data.crawler.PaymentQrRequest
 import com.ahu.ahutong.data.crawler.manager.TokenManager
 import com.ahu.ahutong.data.crawler.model.adwnh.AllCampus
@@ -48,6 +52,8 @@ import com.ahu.ahutong.data.schedule.ScheduleSnapshotComparator
 import com.ahu.ahutong.data.model.GpaRankInfo
 import com.ahu.ahutong.data.model.Grade
 import com.ahu.ahutong.data.model.GradeStudentProfile
+import com.ahu.ahutong.data.model.User
+import com.ahu.ahutong.data.security.SecureStorageUnavailableException
 import com.ahu.ahutong.data.network.AppStatusReporting
 import com.ahu.ahutong.data.network.StatusEndpoint
 import com.ahu.ahutong.data.server.AhuTong
@@ -67,6 +73,7 @@ import okhttp3.ResponseBody
 import org.jsoup.Jsoup
 import retrofit2.Response
 import com.ahu.ahutong.data.session.SessionStore
+import com.ahu.ahutong.data.session.SessionRefreshTelemetry
 import com.ahu.ahutong.data.session.DefaultWisdomSession
 import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 /**
@@ -541,34 +548,91 @@ object AHURepository {
     /**
      * Authenticate Wisdom AHU first, then positively identify the academic portal.
      * Native login bundles undergraduate authentication, so it cannot identify graduates.
+     *
+     * [refreshMode] renews the academic session of the signed-in account silently
+     * (see [refreshAcademicSession]); manual login leaves it off.
      */
     @Suppress("UNUSED_PARAMETER")
     suspend fun loginWithCrawler(
         username: String,
         password: String,
-        preferNative: Boolean = true
+        preferNative: Boolean = true,
+        refreshMode: Boolean = false
     ): AhuResult<LoginOutcome> = withContext(Dispatchers.IO) {
+        if (refreshMode) return@withContext refreshAcademicSession(username, password)
         try {
-            val wisdom = wisdomLoginFlow()
-            val portal = AcademicPortalLogin(
-                diagnostic = { Log.i("AcademicLogin", it) },
-                request = AcademicPortalHttp::request
-            )
-            val outcome = AcademicLoginFlow(
-                wisdom = wisdom::login,
-                undergraduate = { account, secret, user ->
-                    portal.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, account, secret, user)
-                },
-                postgraduate = { account, secret, user ->
-                    portal.login(AcademicPortalLogin.GMIS_ENTRY, account, secret, user)
-                }
-            ).login(username, password)
+            val outcome = academicLoginFlow(wisdomLoginFlow()::login).login(username, password)
             if (outcome.valueOrNull() is LoginOutcome.Success) syncAndroidCookiesToRust()
             outcome
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             AhuResult.Failure(e.toAhuError())
         }
+    }
+
+    /**
+     * 静默续期与手动登录走同一段 CAS 协议，差别只在起点：手动登录先清空 Cookie，
+     * 这里先清教务域旧 Cookie、首轮未成功再清 CAS Cookie 重试一次；智慧安大 OCR 不参与。
+     */
+    private suspend fun refreshAcademicSession(username: String, password: String): AhuResult<LoginOutcome> {
+        val startedAt = System.currentTimeMillis()
+        val user = SessionStore.currentUserForRefresh()
+            ?: return AhuResult.Failure(AhuError.Unauthorized("本机没有已登录的账号"))
+        AcademicPortalCookies.clear(AcademicPortalCookies.UNDERGRADUATE_HOST)
+        AcademicPortalCookies.clear(AcademicPortalCookies.GMIS_HOST)
+        var trace: AcademicRefreshResult? = null
+        var exceptionClass: String? = null
+        val outcome = try {
+            val renewed = academicLoginFlow { _, _ -> error("静默续期不做智慧安大登录") }
+                .refresh(username, password, user) { AcademicPortalCookies.clear(AcademicPortalCookies.CAS_HOST) }
+            trace = renewed
+            if (renewed.result.valueOrNull() is LoginOutcome.Success) {
+                // 续期中确认了教务身份（未标记的老账号）：与首次登录一样落盘；落盘失败不算续期失败。
+                if (renewed.storedType != user.academicAccountType) {
+                    try {
+                        AHUCache.saveCurrentUser(user)
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Academic session restored; account type not saved (${error.javaClass.simpleName})")
+                    }
+                }
+                try {
+                    syncAndroidCookiesToRust()
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    Log.w(TAG, "Academic session restored; Rust cookie sync failed (${error.javaClass.simpleName})")
+                }
+            }
+            renewed.result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecureStorageUnavailableException) {
+            throw e
+        } catch (e: Throwable) {
+            exceptionClass = e.javaClass.simpleName
+            AhuResult.Failure(e.toAhuError())
+        }
+        val elapsedMs = System.currentTimeMillis() - startedAt
+        SessionRefreshTelemetry.report(trace, exceptionClass, elapsedMs)
+        FeedbackDiagnostics.recordRuntime(SessionRefreshTelemetry.describe(trace, exceptionClass, elapsedMs))
+        return outcome
+    }
+
+    private fun academicLoginFlow(
+        wisdom: suspend (String, String) -> AhuResult<User>
+    ): AcademicLoginFlow {
+        val portal = AcademicPortalLogin(
+            diagnostic = { Log.i("AcademicLogin", it) },
+            request = AcademicPortalHttp::request
+        )
+        return AcademicLoginFlow(
+            wisdom = wisdom,
+            undergraduate = { account, secret, user ->
+                portal.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, account, secret, user)
+            },
+            postgraduate = { account, secret, user ->
+                portal.login(AcademicPortalLogin.GMIS_ENTRY, account, secret, user)
+            }
+        )
     }
 
     /**
@@ -661,7 +725,7 @@ object AHURepository {
             )
             val deviceResponseText = deviceResponse.body()?.use { it.string() }.orEmpty()
             deviceResponse.errorBody()?.close()
-            val deviceStatus = parseCasDeviceStatus(deviceResponseText)
+            val deviceStatus = casDeviceStatus(deviceResponseText)
             val deviceReady = when (deviceStatus) {
                 "ok" -> true
                 "unbind" -> {
@@ -671,7 +735,7 @@ object AHURepository {
                     )
                     val confirmationText = confirmation.body()?.use { it.string() }.orEmpty()
                     confirmation.errorBody()?.close()
-                    confirmation.isSuccessful && parseCasDeviceStatus(confirmationText) == "ok"
+                    confirmation.isSuccessful && casDeviceStatus(confirmationText) == "ok"
                 }
                 else -> false
             }
@@ -700,13 +764,6 @@ object AHURepository {
             false
         }
     }
-
-    private fun parseCasDeviceStatus(responseText: String): String? = runCatching {
-        @Suppress("UNCHECKED_CAST")
-        (Gson().fromJson(responseText, Map::class.java) as? Map<String, Any?>)
-            ?.get("info")
-            ?.toString()
-    }.getOrNull()
 
     /**
      * Android's CookieJar retains the effective host for host-only cookies. Exporting from it

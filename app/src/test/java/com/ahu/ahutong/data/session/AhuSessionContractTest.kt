@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
  *
  * 这些 fake（见 com.ahu.ahutong.testing）就是 P2 §4 要求的"每个接缝都有 fake 适配器"，
  * 它们同时把此前只能靠真机验证的 [RepositoryAhuSession] 变成可回归的：
- * 登录成功后标记已认证、登出清本机残留、续期有界且失败即过期。
+ * 登录成功后标记已认证、登出清本机残留、续期有界且失败不踢人。
  */
 class AhuSessionContractTest {
 
@@ -239,7 +239,7 @@ class AhuSessionContractTest {
     }
 
     @Test
-    fun `a rejected persisted session requires login only after confirmation across rounds`() = runTest {
+    fun `a rejected persisted session stops retrying without requiring login`() = runTest {
         var clock = 1_000_000L
         val subject = RepositoryAhuSession(
             login = FakeSessionSignIn(AhuResult.Failure(AhuError.Unauthorized("密码错误"))),
@@ -250,14 +250,16 @@ class AhuSessionContractTest {
         )
         val generation = SessionRefreshCoordinator.currentGeneration()
 
-        // 冷启动也遵守"连续两次明确拒绝"：一次拒绝不踢人，等冷却窗外的第二轮确认。
+        // 冷启动也遵守"连续两次明确拒绝"才停止自动重试：一次拒绝先等冷却窗外的第二轮确认。
         assertFalse(subject.ensureFresh(generation))
         assertFalse(SessionRefreshCoordinator.isRejectionConfirmed(generation))
 
         clock += SessionRefreshCoordinator.REJECTED_RETRY_DELAY_MS + 1
         assertFalse(subject.ensureFresh(generation))
 
-        assertEquals(AhuSessionState.Status.Expired, subject.state.value)
+        // 校方拒绝只做内部退避，不把用户踢回登录页（冷启动尚未水合的会话保持 Anonymous）。
+        assertTrue(SessionRefreshCoordinator.isRejectionConfirmed(generation))
+        assertEquals(AhuSessionState.Status.Anonymous, subject.state.value)
     }
 
     @Test
@@ -452,7 +454,7 @@ class SessionExpiryHookContractTest {
     }
 
     @Test
-    fun `a rejection confirmed across rounds expires the session`() = runBlocking {
+    fun `a rejection confirmed across rounds does not expire the session`() = runBlocking {
         val hook = RepositorySessionExpiryHook(FakeAhuSession())
         AhuSessionState.markAuthenticated()
         val generation = SessionRefreshCoordinator.currentGeneration()
@@ -467,6 +469,21 @@ class SessionExpiryHookContractTest {
             rejectedCooldownMillis = 30_000L,
             nowMillis = { t0 + 31_000L }
         ) { SessionRefreshCoordinator.RefreshOutcome.REJECTED }
+
+        hook.onExpired(generation)
+
+        // 校方拒绝只停止自动重试；宣告过期必须有"本机没有可用凭据"的证据。
+        assertEquals(AhuSessionState.Status.Authenticated, AhuSessionState.status.value)
+    }
+
+    @Test
+    fun `missing local credentials expire the session through the hook`() = runBlocking {
+        val hook = RepositorySessionExpiryHook(FakeAhuSession())
+        AhuSessionState.markAuthenticated()
+        val generation = SessionRefreshCoordinator.currentGeneration()
+        SessionRefreshCoordinator.refreshIfNeeded(generation) {
+            SessionRefreshCoordinator.RefreshOutcome.CREDENTIALS_REJECTED
+        }
 
         hook.onExpired(generation)
 

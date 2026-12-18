@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * - `signIn`：登录（爬虫 / 原生 / 回退策略不变），成功后标记已登录；
  * - `signOut`：登录态置为未登录 + 清理本机会话残留；
- * - `ensureFresh`：按服务范围协调续期；凭据被明确拒绝才标记过期，
- *   网络或上游临时失败保留会话，冷却后允许新的请求再次尝试。
+ * - `ensureFresh`：按服务范围协调续期；只有本机凭据缺失才标记过期，
+ *   校方拒绝、网页验证与网络失败都保留会话，仅在内部退避。
  *   成功时只清派生的校园卡令牌（[SessionResidue.clearDerivedToken]）：刚刚建立的 Cookie 会话
  *   正是重试要用的东西，清掉它会让重试立刻再次失败。
  */
@@ -85,6 +85,7 @@ class RepositoryAhuSession(
     private suspend fun refresh(observedGeneration: Long): Boolean {
         val refreshed = SessionRefreshCoordinator.refreshIfNeeded(
             observedGeneration,
+            timeoutMillis = SessionRefreshCoordinator.timeoutMillis(refreshScope),
             nowMillis = now,
             scope = refreshScope
         ) { refreshWithRetry() }
@@ -100,17 +101,16 @@ class RepositoryAhuSession(
                 }
             }
         } else {
-            // 只有**跨轮确认**过的拒绝才宣告过期（ADR 0002：连续两次明确拒绝）。
-            // 冷却窗内协调器返回 false，上一次的失败记录仍然是 REJECTED；
-            // 若只看 failureKindOf，"一次拒绝 + 一个并发 401"就能把用户踢出去。
-            val confirmed = SessionRefreshCoordinator.isRejectionConfirmed(observedGeneration, refreshScope)
+            // 校方拒绝 / 网页验证 / 网络失败对用户无感：只由协调器退避，不宣告过期。
+            // 只有跨轮确认过「本机没有可用凭据」（账号或密码读不到）才请用户重新登录。
+            val credentialsMissing =
+                SessionRefreshCoordinator.isCredentialMissingConfirmed(observedGeneration, refreshScope)
             SessionRefreshCoordinator.commitIfCurrent(observedGeneration, refreshScope) {
                 // 手动登录可能已经推进代号；旧失败无权覆盖那个新会话。
-                // 瞬时失败（网络抖动/超时/存储不可用）保持静默——冷却窗外下个请求会自动再试。
-                if (confirmed && canChangeGlobalStatus &&
+                if (credentialsMissing && canChangeGlobalStatus &&
                     (AhuSessionState.status.value != AhuSessionState.Status.Anonymous || hasAccount)
                 ) {
-                    FeedbackDiagnostics.recordRuntime("会话判定过期：连续两轮被校方拒绝")
+                    FeedbackDiagnostics.recordRuntime("会话判定过期：本机没有可用的登录凭据")
                     AhuSessionState.markExpired()
                 }
             }
@@ -125,11 +125,17 @@ class RepositoryAhuSession(
         false
     }
 
-    /** Runs inside the coordinator's service lock and its single 30-second budget. */
+    /** Runs inside the coordinator's service lock and its total time budget. */
     private suspend fun refreshWithRetry(): SessionRefreshCoordinator.RefreshOutcome {
         var lastReportableError: AhuError? = null
         val refreshStartedAt = now()
-        for (attempt in 0..RETRY_DELAYS_MS.size) {
+        // 教务续期一轮最多两次：仓库层已含「清 CAS Cookie 重试」，不再叠加第三次完整登录。
+        val retryDelays = if (refreshScope == SessionRefreshCoordinator.Scope.ACADEMIC) {
+            ACADEMIC_RETRY_DELAYS_MS
+        } else RETRY_DELAYS_MS
+        var attempt = 0
+        var storageRetries = 0
+        while (attempt <= retryDelays.size) {
             val loginResult = try {
                 val user = account.currentUser()
                     ?: return SessionRefreshCoordinator.RefreshOutcome.CREDENTIALS_REJECTED
@@ -139,9 +145,10 @@ class RepositoryAhuSession(
                 Log.i(TAG, "Refreshing first-party session (attempt=${attempt + 1})")
                 refreshLogin.signIn(user.xh.toString(), password, preferNative = false)
             } catch (_: SecureStorageUnavailableException) {
-                // An unreadable Keystore is not evidence that a credential is absent or wrong.
-                if (attempt == RETRY_DELAYS_MS.size) break
-                delay(RETRY_DELAYS_MS[attempt])
+                // An unreadable Keystore is not evidence that a credential is absent or wrong:
+                // re-read within the same round without spending one of the login attempts.
+                if (++storageRetries > MAX_STORAGE_RETRIES) break
+                delay(retryDelays[minOf(storageRetries - 1, retryDelays.lastIndex)])
                 continue
             }
 
@@ -156,11 +163,13 @@ class RepositoryAhuSession(
             }
             val error = loginResult.errorOrNull()
             Log.w(TAG, "Session refresh did not succeed (${error?.javaClass?.simpleName})")
-            if (error is AhuError.Unauthorized) {
-                // 一次拒绝只是"疑似"：同一轮里立刻再提交一次密码，只会把一次
-                // OCR/风控/校方抖动放大成"连续两次被拒"从而当场判死。
-                // 真正的确认交给协调器跨轮完成（冷却窗 30s 之外的第二次拒绝）。
-                FeedbackDiagnostics.recordRuntime("自动续期被校方拒绝：${error.message}")
+            // 教务门户明确拒绝、或要求网页验证：静默续期不可能自行通过。同一轮里不再提交密码，
+            // 交给协调器长退避；这类失败只记内部诊断，不宣告全局过期。
+            if (error is AhuError.Unauthorized || loginResult.valueOrNull() is LoginOutcome.JwxtWebVerificationRequired) {
+                FeedbackDiagnostics.recordRuntime(
+                    if (error is AhuError.Unauthorized) "自动续期被校方拒绝：${error.message}"
+                    else "自动续期需要网页验证：教务要求先完成安全验证"
+                )
                 return SessionRefreshCoordinator.RefreshOutcome.REJECTED
             }
             if (error != null && StatusReportingPolicy.shouldReportLoginFailure(isMockMode = false, error = error)) {
@@ -178,7 +187,8 @@ class RepositoryAhuSession(
                 }
                 return SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
             }
-            if (attempt < RETRY_DELAYS_MS.size) delay(RETRY_DELAYS_MS[attempt])
+            if (attempt < retryDelays.size) delay(retryDelays[attempt])
+            attempt++
         }
         lastReportableError?.let {
             AppStatusReporting.reportLoginResult(
@@ -201,5 +211,7 @@ class RepositoryAhuSession(
         const val TAG = "AhuSession"
 
         val RETRY_DELAYS_MS = longArrayOf(500L, 1_500L)
+        val ACADEMIC_RETRY_DELAYS_MS = longArrayOf(500L)
+        const val MAX_STORAGE_RETRIES = 2
     }
 }

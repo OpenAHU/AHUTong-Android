@@ -18,6 +18,11 @@ public class User {
         return academicAccountType == null ? AcademicAccountType.UNDERGRADUATE : academicAccountType;
     }
 
+    /** The type actually persisted; accounts saved before the marker existed return null here. */
+    public AcademicAccountType getStoredAcademicAccountType() {
+        return academicAccountType;
+    }
+
     public void setAcademicAccountType(AcademicAccountType type) {
         academicAccountType = type;
     }

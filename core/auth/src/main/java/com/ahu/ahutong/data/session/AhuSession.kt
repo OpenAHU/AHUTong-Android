@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * 它把"登录 / 登出 / 续期"集中到一处，并让 [state] 成为登录态唯一真相：
  * - 调用方不再各自拼装 Cookie 清理与 token 重置；
- * - 续期是**有界**的：临时失败保留会话并允许冷却重试；明确的凭据拒绝才进入 Expired。
+ * - 续期是**有界**的：校方拒绝、网页验证与临时失败都保留会话，只在内部退避；
+ *   本机凭据缺失才进入 Expired。
  *
  * 实现见 [RepositoryAhuSession]；接口本身也让登录流程具备被契约测试替换的可能。
  */
@@ -28,7 +29,7 @@ interface AhuSession {
 
     /**
      * 会话失效时执行一轮有界续期（含必要的退避重试）；返回 true 表示可重试原请求。
-     * 并发请求共享同一轮续期，只有确认凭据不可用后才发布 Expired。
+     * 并发请求共享同一轮续期，只有确认本机凭据缺失后才发布 Expired。
      * [observedGeneration] 由请求发出时打点，避免旧响应触发重复登录。
      */
     suspend fun ensureFresh(observedGeneration: Long): Boolean

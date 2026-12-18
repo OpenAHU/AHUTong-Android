@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.crawler.login
 
+import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.data.model.User
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
@@ -316,5 +317,102 @@ class AcademicPortalLoginTest {
         assertFalse(GmisSessionVerifier.isStudentSession(
             graduateHome.copy(url = "https://gmis.ahu.edu.cn/gmis5/home/index"), student.xh, student.name
         ))
+    }
+
+    private val casForm = PortalPage(
+        "https://one.ahu.edu.cn/cas/login?service=https%3A%2F%2Fjw.ahu.edu.cn%2Fstudent%2Fsso%2Flogin", 200,
+        """<form id="loginForm" action="/cas/login"><input name="lt" value="LT-test"></form>"""
+    )
+
+    @Test fun casDeviceStatusReadsOnlyTheInfoField() {
+        assertEquals("ok", casDeviceStatus("""{"info":"ok"}"""))
+        assertEquals("unbind", casDeviceStatus("""{"info":"unbind"}"""))
+        assertNull(casDeviceStatus("{}"))
+        assertNull(casDeviceStatus(""))
+        assertNull(casDeviceStatus("<html>waf</html>"))
+    }
+
+    @Test fun unboundDeviceIsConfirmedForThisSessionBeforeTheFormIsSubmitted() = runTest {
+        val calls = mutableListOf<Pair<String, Map<String, String>?>>()
+        val portal = AcademicPortalLogin { url, fields ->
+            calls += url to fields
+            when (calls.size) {
+                1 -> casForm
+                2 -> PortalPage(url, 200, """{"info":"unbind"}""")
+                3 -> PortalPage(url, 200, """{"info":"ok"}""")
+                else -> undergraduateHome
+            }
+        }
+
+        val result = portal.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, student.xh, "secret", student)
+
+        assertEquals(PortalLoginStatus.SUCCESS, result.status)
+        assertEquals(4, calls.size)
+        assertEquals(AcademicPortalLogin.CAS_DEVICE_URL, calls[1].first)
+        assertEquals("login", calls[1].second?.get("method"))
+        assertEquals(AcademicPortalLogin.CAS_DEVICE_URL, calls[2].first)
+        assertEquals(mapOf("saveDevice" to "0", "method" to "bind2"), calls[2].second)
+        assertEquals(casForm.url, calls[3].first)
+        assertFalse(calls.drop(1).any { it.second?.containsValue("secret") == true })
+        assertEquals("unbind", result.device)
+    }
+
+    @Test fun credentialsRejectedByTheDeviceHandshakeNeverSubmitTheForm() = runTest {
+        for (info in listOf("nf", "err")) {
+            var calls = 0
+            val portal = AcademicPortalLogin { url, _ ->
+                if (++calls == 1) casForm else PortalPage(url, 200, """{"info":"$info"}""")
+            }
+
+            val result = portal.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, student.xh, "wrong", student)
+
+            assertEquals(PortalLoginStatus.REJECTED, result.status)
+            assertEquals(info, result.device)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun failedDeviceConfirmationStopsBeforeCredentialsArePosted() = runTest {
+        var calls = 0
+        val portal = AcademicPortalLogin { url, _ ->
+            if (++calls == 1) casForm else PortalPage(url, 200, """{"info":"unbind"}""")
+        }
+
+        val result = portal.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, student.xh, "secret", student)
+
+        assertEquals(PortalLoginStatus.UNAVAILABLE, result.status)
+        assertTrue(result.error is AhuError.ProtocolChanged)
+        assertEquals("unbind", result.device)
+        assertEquals(3, calls)
+    }
+
+    @Test fun deviceConfirmationChallengeRequiresVerification() = runTest {
+        var calls = 0
+        val portal = AcademicPortalLogin { url, _ ->
+            when (++calls) {
+                1 -> casForm
+                2 -> PortalPage(url, 200, """{"info":"unbind"}""")
+                else -> PortalPage(url, 412, "")
+            }
+        }
+
+        val result = portal.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, student.xh, "secret", student)
+
+        assertEquals(PortalLoginStatus.VERIFICATION_REQUIRED, result.status)
+        assertEquals("unbind", result.device)
+        assertEquals(3, calls)
+    }
+
+    @Test fun outageKeepsItsStatusCodeWhileAChangedPageStaysAProtocolChange() = runTest {
+        val outage = AcademicPortalLogin { url, _ -> PortalPage(url, 503, "") }
+            .login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, student.xh, "secret", student)
+        assertEquals(PortalLoginStatus.UNAVAILABLE, outage.status)
+        assertEquals(AhuError.Server(503, "教务服务返回 HTTP 503"), outage.error)
+
+        val changed = AcademicPortalLogin { _, _ ->
+            PortalPage("https://one.ahu.edu.cn/cas/login", 200, """<form id="loginForm"><input name="other"></form>""")
+        }.login(AcademicPortalLogin.UNDERGRADUATE_ENTRY, student.xh, "secret", student)
+        assertEquals(PortalLoginStatus.UNAVAILABLE, changed.status)
+        assertTrue(changed.error is AhuError.ProtocolChanged)
     }
 }

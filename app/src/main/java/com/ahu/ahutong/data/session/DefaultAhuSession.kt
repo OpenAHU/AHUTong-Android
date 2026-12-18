@@ -22,7 +22,7 @@ private fun createSession(wisdomOnly: Boolean) = RepositoryAhuSession(
     },
     refreshLogin = SessionSignIn { username, password, _ ->
         if (wisdomOnly) AHURepository.refreshWisdomSession(username, password)
-        else AHURepository.loginWithCrawler(username, password, preferNative = false)
+        else AHURepository.loginWithCrawler(username, password, preferNative = false, refreshMode = true)
     },
     refreshScope = if (wisdomOnly) SessionRefreshCoordinator.Scope.WISDOM
         else SessionRefreshCoordinator.Scope.ACADEMIC,
