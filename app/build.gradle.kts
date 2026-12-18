@@ -136,8 +136,6 @@ android {
     }
     // 插件 ServiceLoader 索引：多插件各带一份 META-INF/services，内容合并而非冲突报错
     packaging {
-        // 缩小直发 APK，安装时由系统解压原生库。
-        jniLibs.useLegacyPackaging = true
         resources.merges += "META-INF/services/**"
     }
 
@@ -216,6 +214,7 @@ dependencies {
     implementation(project(":core:plugin-api"))
     implementation(libs.sentry.android)
     implementation(libs.crashreport)
+    implementation(libs.ads.mobile.sdk)
 
     implementation(libs.persistentcookiejar)
     implementation(libs.mmkv.static)
@@ -249,6 +248,7 @@ dependencies {
 
     implementation(platform(libs.kotlin.bom))
     implementation(libs.kotlin.stdlib)
+    implementation(libs.kotlin.reflect)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.webkit)
     // 插件相机能力：CameraX 只进宿主（插件经父 ClassLoader 共享），OpenCV 留在插件包
