@@ -28,6 +28,12 @@ data class AnnualReportStageProgress(
     val reason: String? = null,
 )
 
+/**
+ * 课表只补到本学期时给用户看的原因。H5 等待页见到「登录 / 验证 / 过期」会在这一行挂出重新登录，
+ * 这句话必须避开这些词。
+ */
+internal const val TIMETABLE_CURRENT_SEMESTER_ONLY = "只读取到当前学期课表，可能存在数据误差"
+
 /** 一次进度快照：四段都在，顺序固定。[revision] 只用于让重试等待期间的刷新（内容不变）也能重新推送。 */
 data class AnnualReportProgress(
     val stages: List<AnnualReportStageProgress>,

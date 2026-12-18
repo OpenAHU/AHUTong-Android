@@ -1,6 +1,7 @@
 package com.ahu.ahutong.data.annualreport
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,5 +70,26 @@ class AnnualReportProgressTest {
             )
         )
         assertEquals("校园卡流水 第 12 页\n课表 进行中\n考试安排 失败\n考勤记录 第 5 页", progress.summary())
+    }
+
+    @Test
+    fun `current-semester-only timetable notice is shown on the wait page without a relogin link`() {
+        // H5 等待页只在 failed 状态显示原因，并且见到这些词会在该行挂出重新登录
+        assertFalse(Regex("登录|验证|过期").containsMatchIn(TIMETABLE_CURRENT_SEMESTER_ONLY))
+
+        val progress = AnnualReportProgress(
+            AnnualReportStage.entries.map { stage ->
+                if (stage == AnnualReportStage.TIMETABLE) {
+                    AnnualReportStageProgress(stage, AnnualReportStageState.FAILED, reason = TIMETABLE_CURRENT_SEMESTER_ONLY)
+                } else {
+                    AnnualReportStageProgress(stage, AnnualReportStageState.DONE)
+                }
+            }
+        )
+
+        assertEquals(
+            "校园卡流水 完成\n课表 失败：只读取到当前学期课表，可能存在数据误差\n考试安排 完成\n考勤记录 完成",
+            progress.summary()
+        )
     }
 }

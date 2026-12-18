@@ -298,11 +298,29 @@ class AnnualReportRepository @Inject constructor(
         if (semestersResult !is AhuResult.Success) {
             val error = (semestersResult as AhuResult.Failure).error
             metrics.failAt = "semesters_list"
-            metrics.source = "none"
             metrics.recordFailure(error)
+            reportFailure("annualTimetable", error)
+            // 续登也没救回来时不整段缺席：只读本学期的缓存课表，并把误差告诉用户。
+            val current = currentSemesterTimetable(year, reporter, telemetry)
+            if (current != null) {
+                builder.setTimetable(listOf(current))
+                metrics.source = "cache"
+                metrics.cacheFallbackUsed = true
+                metrics.semestersInYear = 1
+                metrics.semestersOk = 1
+                telemetry.endStage(AnnualReportStage.TIMETABLE, "done")
+                // 等待页只有 failed 状态才显示原因，所以进度沿用 failed；埋点按实际记成走缓存
+                reporter.update(
+                    AnnualReportStage.TIMETABLE,
+                    AnnualReportStageState.FAILED,
+                    reason = TIMETABLE_CURRENT_SEMESTER_ONLY
+                )
+                // 返回 false：降级结果不落当天快照，下次打开仍会重新尽力取全学年
+                return false
+            }
+            metrics.source = "none"
             telemetry.endStage(AnnualReportStage.TIMETABLE, "failed")
             reporter.update(AnnualReportStage.TIMETABLE, AnnualReportStageState.FAILED, done = 0, reason = reason(error))
-            reportFailure("annualTimetable", error)
             return false
         }
         val semesters = semestersResult.value.filter { AnnualReportSources.isInYear(it, year) }
@@ -436,6 +454,24 @@ class AnnualReportRepository @Inject constructor(
             AHURepository.getSchedule()
         }.valueOrNull() ?: return null
         return AnnualReportSources.timetableFromCourses(dated, courses)
+    }
+
+    /**
+     * 学期列表都拉不到时的兜底：只认本学期的缓存课表，且本学期必须落在统计年内。
+     * 学期对象由本机保存的当前学期和开学日期拼出来，不依赖教务会话。
+     */
+    private suspend fun currentSemesterTimetable(
+        year: Int,
+        reporter: AnnualReportReporter,
+        telemetry: AnnualReportRunTelemetry
+    ): TimetableSemester? {
+        val (key, startDate) = currentSemesterWithStartDate() ?: return null
+        val semester = ScheduleSemester(id = 0, name = key, startDate = startDate.toString(), isCurrent = true)
+        if (!AnnualReportSources.isInYear(semester, year)) return null
+        val courses = retryFetch(reporter, AnnualReportStage.TIMETABLE, telemetry = telemetry) {
+            AHURepository.getSchedule()
+        }.valueOrNull() ?: return null
+        return AnnualReportSources.timetableFromCourses(semester, courses)
     }
 
     private suspend fun currentSemesterWithStartDate(): Pair<String, LocalDate>? {
