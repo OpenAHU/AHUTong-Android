@@ -139,7 +139,9 @@ object AnnualReportPackageManager {
         val zip = File(root, ".download.zip")
         try {
             // 下载/校验失败重试一次：进页先校验最新的链路不该被一次网络抖动打断
-            if (!fetchZip(manifest, raw, zip) && !fetchZip(manifest, raw, zip)) {
+            var downloaded = fetchZip(manifest, raw, zip)
+            if (!downloaded) downloaded = fetchZip(manifest, raw, zip)
+            if (!downloaded) {
                 return failed(current, manifest.version, "download")
             }
             val staging = File(root, ".staging-v${manifest.version}")
