@@ -735,6 +735,8 @@ fun Main(
                 )
             }
             animatedComposable("annual_report") {
+                // H5 所在的 WebView 层在转场被手势拖到一半时会重绘闪烁：这一页自己接返回，手势不再预演转场。
+                BackHandler(onBack = { navController.popBackStack() })
                 com.ahu.ahutong.ui.screen.annualreport.AnnualReportScreen(
                     onOpenSource = { sourceId ->
                         // 报告里「去授权」的目标页：数据源 id → 现有路由
