@@ -1,6 +1,8 @@
 package com.ahu.ahutong.assistant.capabilities
 
 import com.ahu.ahutong.assistant.AssistantOutcome
+import com.ahu.ahutong.core.common.AhuError
+import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.data.model.Course
 import com.ahu.ahutong.data.model.ScheduleConfigBean
 import com.google.gson.JsonObject
@@ -8,6 +10,8 @@ import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GetScheduleCapabilityTest {
@@ -92,5 +96,35 @@ class GetScheduleCapabilityTest {
         )
         val outcome = capability.execute(JsonObject()) as AssistantOutcome.Success
         assertTrue(outcome.answer.summary.contains("课表还没缓存"))
+    }
+
+    @Test fun emptyRefreshedScheduleKeepsNetworkEvidence() = runBlocking {
+        val answer = (GetScheduleCapability(config = { config() }, cached = { null },
+            refresh = { AhuResult.Success(emptyList()) }, fetchedAt = { 123L }, today = { wednesday })
+            .execute(JsonObject().apply { addProperty("refresh", true) }) as AssistantOutcome.Success).answer
+        assertEquals("最近 7 天没有课", answer.summary)
+        assertEquals(true, answer.refreshed)
+        assertEquals(123L, answer.fetchedAt)
+    }
+
+    @Test fun failedRefreshWithEmptyCacheDoesNotClaimOnlineSuccess() = runBlocking {
+        val answer = (GetScheduleCapability(config = { config() }, cached = { emptyList() },
+            refresh = { AhuResult.Failure(AhuError.Network) }, fetchedAt = { 100L }, today = { wednesday })
+            .execute(JsonObject().apply { addProperty("refresh", true) }) as AssistantOutcome.Success).answer
+        assertEquals("最近 7 天没有课", answer.summary)
+        assertEquals(false, answer.refreshed)
+        assertEquals(100L, answer.fetchedAt)
+    }
+
+    @Test fun missingConfigAndNonTeachingWeekDoNotPretendToRefresh() = runBlocking {
+        listOf(null, config(inSemester = false)).forEach { value ->
+            var requested = false
+            val answer = (GetScheduleCapability(config = { value }, cached = { null },
+                refresh = { requested = true; AhuResult.Success(emptyList()) }, fetchedAt = { 123L })
+                .execute(JsonObject().apply { addProperty("refresh", true) }) as AssistantOutcome.Success).answer
+            assertFalse(requested)
+            assertEquals(false, answer.refreshed)
+            assertNull(answer.fetchedAt)
+        }
     }
 }

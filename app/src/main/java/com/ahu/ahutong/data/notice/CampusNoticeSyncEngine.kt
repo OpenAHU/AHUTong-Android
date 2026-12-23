@@ -5,6 +5,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal interface CampusNoticeSource {
     val sourceId: String
@@ -38,7 +39,17 @@ internal data class CampusNoticeSyncResult(
     val snapshot: CampusNoticeSnapshot?,
     val newUnread: List<CampusNotice> = emptyList(),
     val generation: Long,
-    val staleAccount: Boolean = false
+    val staleAccount: Boolean = false,
+    /** Evidence from this invocation only; old successful snapshots are not proof of a new fetch. */
+    val attempts: List<CampusNoticeSyncAttempt> = emptyList()
+)
+
+internal data class CampusNoticeSyncAttempt(
+    val sourceId: String,
+    val attempted: Boolean,
+    val requestSucceeded: Boolean,
+    val errorCode: String? = null,
+    val fetchedAt: Long? = null
 )
 
 internal class CampusNoticeSyncEngine(
@@ -64,7 +75,9 @@ internal class CampusNoticeSyncEngine(
         updated
     }
 
-    suspend fun sync(accountId: String, force: Boolean = false): CampusNoticeSyncResult = mutex.withLock {
+    suspend fun sync(
+        accountId: String, force: Boolean = false, sourceTimeoutMillis: Long? = null
+    ): CampusNoticeSyncResult = mutex.withLock {
         val observedGeneration = fence.generation()
         if (fence.currentAccountId() != accountId) {
             return@withLock CampusNoticeSyncResult(null, generation = observedGeneration, staleAccount = true)
@@ -77,8 +90,12 @@ internal class CampusNoticeSyncEngine(
             return@withLock CampusNoticeSyncResult(null, generation = observedGeneration, staleAccount = true)
         }
         val newlyUnread = mutableListOf<CampusNotice>()
+        val attempts = mutableListOf<CampusNoticeSyncAttempt>()
         for (source in sources) {
-            if (!isSourceEnabled(source, accountId)) continue
+            if (!isSourceEnabled(source, accountId)) {
+                attempts += CampusNoticeSyncAttempt(source.sourceId, false, false, "source_disabled")
+                continue
+            }
             val scopeKey = (source as? ScopedCampusNoticeSource)?.currentScopeKey()
             var previous = snapshot.sourceStatuses[source.sourceId]
             if (scopeKey != null && previous?.scopeKey != null && previous.scopeKey != scopeKey) {
@@ -89,7 +106,10 @@ internal class CampusNoticeSyncEngine(
                 )
                 previous = null
             }
-            if (!force && previous?.lastSuccessfulSyncDate == today().toString()) continue
+            if (!force && previous?.lastSuccessfulSyncDate == today().toString()) {
+                attempts += CampusNoticeSyncAttempt(source.sourceId, false, false, "not_due")
+                continue
+            }
             try {
                 val seen = snapshot.notices.asSequence()
                     .filter { it.sourceId == source.sourceId }
@@ -98,12 +118,16 @@ internal class CampusNoticeSyncEngine(
                 val pagedSource = source as? PagedCampusNoticeSource
                 var baselineNextPageUrl: String? = null
                 // 首次同步直接用分页读取，顺手把历史翻页游标落到第 2 页，省掉一次重复请求。
-                val fetched = if (baseline && pagedSource != null) {
-                    val page = pagedSource.fetchPage(null)
-                    baselineNextPageUrl = page.nextPageUrl
-                    page.notices
-                } else {
-                    source.fetchSince(seen, firstSync = baseline)
+                suspend fun fetch(): List<CampusNotice> = if (baseline && pagedSource != null) {
+                        val page = pagedSource.fetchPage(null)
+                        baselineNextPageUrl = page.nextPageUrl
+                        page.notices
+                    } else {
+                        source.fetchSince(seen, firstSync = baseline)
+                    }
+                val fetched = if (sourceTimeoutMillis == null) fetch() else {
+                    withTimeoutOrNull(sourceTimeoutMillis) { fetch() }
+                        ?: throw java.net.SocketTimeoutException("Notice source deadline")
                 }
                 val newItems = fetched.filterNot { it.articleId in seen }
                     .map { it.copy(discoveredAtMillis = nowMillis(), read = baseline) }
@@ -135,6 +159,8 @@ internal class CampusNoticeSyncEngine(
                     return@withLock CampusNoticeSyncResult(null, generation = observedGeneration, staleAccount = true)
                 }
                 snapshot = updated
+                attempts += CampusNoticeSyncAttempt(source.sourceId, true, true,
+                    fetchedAt = status.lastSuccessfulSyncAtMillis)
                 if (!baseline) newlyUnread += newItems
             } catch (error: CancellationException) {
                 throw error
@@ -150,9 +176,17 @@ internal class CampusNoticeSyncEngine(
                     return@withLock CampusNoticeSyncResult(null, generation = observedGeneration, staleAccount = true)
                 }
                 snapshot = updated
+                val code = when (error) {
+                    is CampusNoticeAccessBlockedException -> "access_blocked"
+                    is CampusNoticeProtocolException -> "protocol_changed"
+                    is java.net.SocketTimeoutException -> "timeout"
+                    is java.io.IOException -> "network"
+                    else -> "unknown"
+                }
+                attempts += CampusNoticeSyncAttempt(source.sourceId, true, false, code)
             }
         }
-        CampusNoticeSyncResult(snapshot, newlyUnread, observedGeneration)
+        CampusNoticeSyncResult(snapshot, newlyUnread, observedGeneration, attempts = attempts)
     }
 
     /**

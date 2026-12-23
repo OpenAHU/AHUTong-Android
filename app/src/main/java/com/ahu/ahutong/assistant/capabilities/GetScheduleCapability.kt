@@ -14,7 +14,7 @@ import java.time.LocalDate
 
 /**
  * 课表：只读本地缓存 + 当前周次/星期，和课表页同一套判定（周次、单双周、教学周）。
- * 不触发网络、不改课表配置；缓存缺失时引导用户打开课表页。
+ * refresh=true 时刷新；不改课表配置，配置缺失时引导用户打开课表页。
  */
 class GetScheduleCapability(
     private val config: () -> ScheduleConfigBean?,
@@ -114,7 +114,11 @@ class GetScheduleCapability(
             }
         }
         if (count == 0) {
-            return message(if (days == 1) "今天没有课" else "最近 $days 天没有课")
+            return message(
+                if (days == 1) "今天没有课" else "最近 $days 天没有课",
+                refreshed = refreshed,
+                fetchedAt = runCatching { fetchedAt() }.getOrNull(),
+            )
         }
         val prefix = if (refreshRequested && !refreshed) "刷新失败，已使用本地缓存。" else ""
         return AssistantOutcome.Success(
@@ -135,8 +139,9 @@ class GetScheduleCapability(
         )
     }
 
-    private fun message(text: String): AssistantOutcome.Success =
-        AssistantOutcome.Success(AssistantAnswer(summary = text, route = spec.openRoute))
+    private fun message(text: String, refreshed: Boolean = false, fetchedAt: Long? = null): AssistantOutcome.Success =
+        AssistantOutcome.Success(AssistantAnswer(summary = text, route = spec.openRoute,
+            refreshed = refreshed, fetchedAt = fetchedAt))
 
     private fun periodText(course: Course): String {
         val start = course.startTime ?: return "上课时间未知"

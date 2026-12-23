@@ -56,6 +56,16 @@ object CampusNoticeRepository {
         }
     }
 
+    /** Await this exact forced sync, with no notifier, profile lookup or old-snapshot fallback. */
+    internal suspend fun syncForDiagnostics(accountId: String): CampusNoticeSyncResult =
+        withContext(Dispatchers.IO) {
+            val result = engine.sync(accountId, force = true, sourceTimeoutMillis = 20_000)
+            if (result.snapshot != null && fence.currentAccountId() == accountId &&
+                fence.generation() == result.generation
+            ) mutableSnapshot.value = result.snapshot
+            result
+        }
+
     /** Notification intents are untrusted; resolve against the current account's stored article. */
     suspend fun verifiedNotice(accountId: String, articleId: String, url: String): CampusNotice? =
         withContext(Dispatchers.IO) {
