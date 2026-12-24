@@ -501,6 +501,7 @@ object AHUCache {
     private const val HOME_WIDGET_SLOTS_CLASSIC_KEY = "home_widget_slots"
     private const val HOME_WIDGET_SLOTS_RADIANT_KEY = "home_widget_slots_radiant"
     private const val HOME_SLOTS_CANTEEN_MIGRATED_PREFIX = "home_slots_canteen_migrated_"
+    private const val HOME_SLOTS_LOCKER_MIGRATED_PREFIX = "home_slots_locker_migrated_"
     private const val HOME_WIDGET_SLOT_COUNT_CLASSIC = 8
     private const val HOME_WIDGET_SLOT_COUNT_RADIANT = 7
 
@@ -566,6 +567,7 @@ object AHUCache {
                 ?.let { normalizeHomeWidgetSlots(layoutFamily, it) }
                 ?: defaultHomeWidgetSlots(layoutFamily)
         }.let { migratePinnedWidgetToCanteenRanking(layoutFamily, it) }
+            .let { migratePinnedWidgetToLockerPickup(layoutFamily, it) }
         homeWidgetSlotsCache = HomeWidgetSlotsCache(userId, layoutFamily, slots)
         return slots
     }
@@ -590,6 +592,33 @@ object AHUCache {
         val migrated = slots.map {
             if (it == HomeWidgetDefaults.NOTICE_WIDGET_ID) {
                 HomeWidgetDefaults.PINNED_WIDGET_ID
+            } else {
+                it
+            }
+        }
+        saveHomeWidgetSlots(layoutFamily, migrated)
+        return migrated
+    }
+
+    /**
+     * 一次性迁移（2026-12-25）：首页固定位由必吃榜换成外卖取餐（小煌柜）。
+     * 只替换槽位里已有的必吃榜并原位落盘；没必吃榜或已有外卖取餐的布局保持原样。
+     */
+    private fun migratePinnedWidgetToLockerPickup(
+        layoutFamily: HomeWidgetLayoutFamily,
+        slots: List<String?>
+    ): List<String?> {
+        val flagKey = HOME_SLOTS_LOCKER_MIGRATED_PREFIX + layoutFamily.name
+        if (userGetStringOrMigrate(flagKey) { null } != null) return slots
+        userPutString(flagKey, "1")
+        if (HomeWidgetDefaults.PINNED_WIDGET_ID !in slots ||
+            HomeWidgetDefaults.LOCKER_WIDGET_ID in slots
+        ) {
+            return slots
+        }
+        val migrated = slots.map {
+            if (it == HomeWidgetDefaults.PINNED_WIDGET_ID) {
+                HomeWidgetDefaults.LOCKER_WIDGET_ID
             } else {
                 it
             }
