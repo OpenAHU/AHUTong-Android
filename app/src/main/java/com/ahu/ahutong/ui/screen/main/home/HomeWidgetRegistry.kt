@@ -61,6 +61,14 @@ object HomeWidgetRegistry {
     val widgets: List<HomeWidgetSpec> get() = builtInWidgets + pluginWidgets
 
     private val builtInWidgets = listOf(
+        HomeWidgetSpec(
+            id = "locker_pickup",
+            title = "外卖取餐",
+            route = "locker_pickup",
+            iconId = R.drawable.ic_knife_fork,
+            tint = Color.Unspecified,
+            category = WidgetCategory.THIRD_PARTY
+        ),
         // —— 缴费充值 ——
         HomeWidgetSpec(
             id = "bathroom",

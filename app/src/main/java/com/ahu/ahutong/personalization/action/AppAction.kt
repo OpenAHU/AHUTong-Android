@@ -169,7 +169,8 @@ object AppActionCatalog {
         // 雨课堂手动同步只留记录：输出 ABI 冻结在 v2，新增可学习动作要等下一次升版
         spec(AppActionId.SYNC_YUKETANG_HOMEWORK, ActionFamily.DATA_OPERATION, null, "同步雨课堂作业", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.VIEW_SCHOOL_BUS, ActionFamily.CAMPUS_SERVICE, "school_bus", "校车时刻表", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
-        spec(AppActionId.OPEN_PHYSICAL_TEST_CALCULATOR, ActionFamily.CAMPUS_SERVICE, "guoce", "体测计算器", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
+        spec(AppActionId.OPEN_PHYSICAL_TEST_CALCULATOR, ActionFamily.CAMPUS_SERVICE, "guoce", "体测计算器", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.OPEN_LOCKER_PICKUP, ActionFamily.CAMPUS_SERVICE, "locker_pickup", "外卖取餐", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
     )
 
     private val specById = specs.associateBy(AppActionSpec::id)
@@ -188,7 +189,8 @@ object AppActionCatalog {
         "settings__service_status" to AppActionId.OPEN_PREFERENCES,
         "settings__plugins" to AppActionId.OPEN_PREFERENCES,
         "settings__privacy_general" to AppActionId.OPEN_PRIVACY_POLICY,
-        "settings__ai_official_trial" to AppActionId.OPEN_AI_SETTINGS
+        "settings__ai_official_trial" to AppActionId.OPEN_AI_SETTINGS,
+        "locker_pickup/select" to AppActionId.OPEN_LOCKER_PICKUP
     )
     private val commandRoutePrefixes: Map<AppActionId, Set<String>> = mapOf(
         AppActionId.OPEN_PAYMENT_QR to setOf("home"),
@@ -278,7 +280,7 @@ object AppActionCatalog {
         "electricity_recent_rooms", "electricity_alert_settings", "xuexiaotong", "widgets",
         "splash", "onboarding", "campus_notices", "student_mail", "program_completion", "identity_code", "pdd_identity_code",
         "canteen_ranking", "canteen_footprint", "attendance_records", "laundry",
-        "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce",
+        "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce", "locker_pickup", "locker_pickup/select",
         "plugin/{pluginId}", "settings__early_access", "settings__privacy_policy", "settings__privacy_general", "settings__ai_privacy",
         "settings__theme_lab", "settings__theme_color", "settings__ai", "settings__ai_official_trial",
         "scan", "camera", "billing", "billing_stats", "annual_report"

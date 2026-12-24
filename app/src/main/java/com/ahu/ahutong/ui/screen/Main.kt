@@ -721,6 +721,23 @@ fun Main(
             animatedComposable("school_bus") {
                 com.ahu.ahutong.ui.screen.main.schoolbus.SchoolBusScreen(onBack = { navController.popBackStack() })
             }
+            animatedComposable("locker_pickup") { entry ->
+                val lvm: com.ahu.ahutong.ui.state.LockerViewModel = androidx.lifecycle.viewmodel.compose.viewModel(entry)
+                com.ahu.ahutong.ui.screen.main.locker.LockerScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCabinetSelect = { navController.navigate("locker_pickup/select") },
+                    viewModel = lvm
+                )
+            }
+            animatedComposable("locker_pickup/select") { entry ->
+                val parentEntry = remember(entry) { navController.getBackStackEntry("locker_pickup") }
+                val lvm: com.ahu.ahutong.ui.state.LockerViewModel = androidx.lifecycle.viewmodel.compose.viewModel(parentEntry)
+                com.ahu.ahutong.ui.screen.main.locker.LockerSelectScreen(
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
+                    viewModel = lvm
+                )
+            }
             animatedComposable("exam") {
                 Exam(
                     examViewModel = examViewModel,
