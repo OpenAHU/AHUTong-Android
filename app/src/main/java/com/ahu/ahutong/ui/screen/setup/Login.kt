@@ -2,6 +2,8 @@ package com.ahu.ahutong.ui.screen.setup
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,11 +47,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -59,6 +63,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAutofill
@@ -84,7 +89,9 @@ import com.ahu.ahutong.ui.components.AppCircularProgressIndicator
 import com.ahu.ahutong.ui.components.AppModalBottomSheet
 import com.ahu.ahutong.ui.components.appLiquidGlassSceneBackground
 import com.ahu.ahutong.ui.components.appLiquidGlassSurface
+import com.ahu.ahutong.ui.haptics.AppHapticEvent
 import com.ahu.ahutong.ui.haptics.hapticClickable as clickable
+import com.ahu.ahutong.ui.haptics.rememberAppHapticFeedback
 import com.ahu.ahutong.ui.markdown.AppMarkdown
 import com.ahu.ahutong.ui.state.LoginState
 import com.ahu.ahutong.ui.state.LoginViewModel
@@ -120,7 +127,11 @@ fun Login(
     var showWebLoginContent by rememberSaveable { mutableStateOf(false) }
     var legalConsent by rememberSaveable(consentRequired) { mutableStateOf(!consentRequired) }
     var consentHint by remember { mutableStateOf(false) }
+    var consentShakeTrigger by remember { mutableIntStateOf(0) }
     var showPolicy by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val consentShakeOffsetDp = remember { Animatable(0f) }
+    val hapticFeedback = rememberAppHapticFeedback()
     val context = LocalContext.current
     val policyMarkdown by produceState<String?>(null, showPolicy) {
         if (!showPolicy) return@produceState
@@ -188,10 +199,34 @@ fun Login(
     val submitLogin: () -> Unit = {
         if (consentRequired && !legalConsent) {
             consentHint = true
+            consentShakeTrigger++
         } else {
             consentHint = false
             if (consentRequired) onConsentAccepted()
             logIn(loginViewModel, userID.text, password.text) { loginAttempted = true }
+        }
+    }
+
+    LaunchedEffect(consentShakeTrigger, legalConsent) {
+        if (legalConsent || consentShakeTrigger == 0) {
+            consentShakeOffsetDp.snapTo(0f)
+            return@LaunchedEffect
+        }
+        // 等当前帧布局更新完毕后再读取 maxValue（兼顾软键盘收展与错误提示折行）。
+        withFrameNanos { }
+        if (scrollState.value < scrollState.maxValue) {
+            scrollState.animateScrollTo(
+                value = scrollState.maxValue,
+                animationSpec = tween(durationMillis = 220)
+            )
+        }
+        hapticFeedback.perform(AppHapticEvent.Reject)
+        consentShakeOffsetDp.snapTo(0f)
+        for (targetDp in floatArrayOf(-10f, 10f, -7f, 7f, -3f, 0f)) {
+            consentShakeOffsetDp.animateTo(
+                targetValue = targetDp,
+                animationSpec = tween(durationMillis = 48)
+            )
         }
     }
 
@@ -232,7 +267,7 @@ fun Login(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(scrollState),
                 ) {
                 onboardingStep?.let { OnboardingStepDots(it) }
                 Spacer(Modifier.height(22.dp))
@@ -373,11 +408,15 @@ fun Login(
                     Spacer(Modifier.height(12.dp))
                     ConsentRow(
                         checked = legalConsent,
+                        highlightedError = consentHint && !legalConsent,
                         onToggle = {
                             legalConsent = !legalConsent
                             if (legalConsent) consentHint = false
                         },
                         onOpenPolicy = { showPolicy = true },
+                        modifier = Modifier.graphicsLayer {
+                            translationX = consentShakeOffsetDp.value.dp.toPx()
+                        },
                     )
                 }
 
@@ -526,14 +565,16 @@ internal data class LoginMessage(val text: String, val tone: LoginMessageTone)
 @Composable
 private fun ConsentRow(
     checked: Boolean,
+    highlightedError: Boolean,
     onToggle: () -> Unit,
     onOpenPolicy: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val toggleInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val policyInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -558,7 +599,11 @@ private fun ConsentRow(
                         .background(if (checked) colors.primary else androidx.compose.ui.graphics.Color.Transparent)
                         .border(
                             width = 1.5.dp,
-                            color = if (checked) colors.primary else colors.outline,
+                            color = when {
+                                checked -> colors.primary
+                                highlightedError -> colors.error
+                                else -> colors.outline
+                            },
                             shape = RoundedCornerShape(5.dp),
                         ),
                     contentAlignment = Alignment.Center,
