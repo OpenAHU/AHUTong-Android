@@ -4,6 +4,7 @@ import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.session.AhuSessionState
 import com.ahu.ahutong.data.session.SecureCredentialVault
 import com.ahu.ahutong.data.session.SessionStore
@@ -172,7 +173,7 @@ object StudentMailSession {
                     checkCurrent()
                     if (url.host == PORTAL_HOST) CookieManager.cookieJar.saveFromResponse(url, cookies)
                 }
-            }).build()
+            }).buildCampus()
             StudentMailDiagnostics.record("portal.shared.cookies", StudentMailDiagnostics.cookies(
                 CookieManager.cookieJar.loadForRequest(portalCasLoginUrl())))
             // Enter CAS explicitly to exchange the existing TGC for this portal service.
@@ -191,9 +192,7 @@ object StudentMailSession {
                 val refreshed = portalStamp.refresh {
                     StudentMailDiagnostics.record("portal.cas.refresh.begin")
                     checkCurrent()
-                    if (AHURepository.refreshCentralCasSession(account, password, page.url.toString())) {
-                        SessionRefreshCoordinator.RefreshOutcome.SUCCESS
-                    } else SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
+                    AHURepository.refreshCentralCasSessionOutcome(account, password, page.url.toString())
                 }
                 // A concurrent sign-in can also advance the coordinator. Never adopt a different account.
                 if (!refreshed || !portalStamp.isCurrent() ||
@@ -251,7 +250,7 @@ object StudentMailSession {
                 val vpnView = vpnRedirect ?: throw error
                 val seed = CookieManager.cookieJar.loadForRequest(portalLogin)
                     .filter { it.name in setOf("CASTGC", "TGC") }
-                val vpn = baseClient().cookieJar(PortalMemoryCookieJar(seed, ::checkCurrent)).build()
+                val vpn = baseClient().cookieJar(PortalMemoryCookieJar(seed, ::checkCurrent)).buildCampus()
                 StudentMailDiagnostics.record("portal.webvpn.begin")
                 vpn.newCall(Request.Builder().url("https://wvpn.ahu.edu.cn/login").build()).awaitResponse().use {
                     checkCurrent()
@@ -275,7 +274,7 @@ object StudentMailSession {
                 generateSso(vpn, "portal-webvpn", vpnView.resolve("./")!!)
             }
             val jar = MailMemoryCookieJar()
-            val transport = baseClient().cookieJar(jar).build()
+            val transport = baseClient().cookieJar(jar).buildCampus()
             try {
                 StudentMailDiagnostics.record("mail.entry.begin")
                 var mailPage = follow(transport, mailboxEntry, false, ::checkCurrent)
@@ -323,7 +322,7 @@ object StudentMailSession {
                 response.close()
                 throw error
             }
-        }.build()
+        }.buildCampus()
         session = MailSession(sid, MAIL_HOST, client, account, current, jar)
         return session
     }

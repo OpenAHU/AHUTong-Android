@@ -1,6 +1,7 @@
 package com.ahu.ahutong.data.mail
 
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.buildCampus
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.net.InetAddress
@@ -45,7 +46,7 @@ class StudentMailBodyImages internal constructor(
     ) : this(
         requireNotNull(session).client.newBuilder().followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build(),
+            .readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).buildCampus(),
         session.sid, "https://${StudentMailSession.MAIL_HOST}/".toHttpUrl(),
         messageId, attachments.toList(), allowExternal,
         { session.assertCurrent(); checkCurrent() }, anonymousClient()

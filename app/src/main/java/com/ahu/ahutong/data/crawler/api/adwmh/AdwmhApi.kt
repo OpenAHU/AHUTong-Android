@@ -10,6 +10,7 @@ import com.ahu.ahutong.data.crawler.model.adwnh.Captcha
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundPublishRequest
 import com.ahu.ahutong.data.crawler.model.adwnh.LostFoundResponse
 import com.ahu.ahutong.data.crawler.model.adwnh.QRcode
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.network.campusAutoLogin
 import com.ahu.ahutong.data.network.campusCookies
 import com.ahu.ahutong.data.network.campusSessionRefresh
@@ -126,17 +127,17 @@ interface AdwmhApi {
             .apply {
                 loggingInterceptor?.let { addNetworkInterceptor(it) }
             }
-            .build() }
+            .buildCampus() }
 
         private val loginOkHttpClient by lazy { okHttpClient.newBuilder()
             .withoutCampusSessionRefresh()
             .foregroundPaymentQueue()
-            .build() }
+            .buildCampus() }
 
         val API by lazy { createAdwmhApi(okHttpClient, BASE_URL) }
 
         val QR_API by lazy { createAdwmhApi(
-            okHttpClient.newBuilder().foregroundPaymentQueue().callTimeout(12, TimeUnit.SECONDS).build(), BASE_URL
+            okHttpClient.newBuilder().foregroundPaymentQueue().callTimeout(12, TimeUnit.SECONDS).buildCampus(), BASE_URL
         ) }
 
         val LOGIN_API by lazy { createAdwmhApi(loginOkHttpClient, BASE_URL) }

@@ -96,8 +96,84 @@ object RustSDK {
     }
 
 
+    private val loadLock = Any()
+    @Volatile
+    private var hotUpdateChecked = false
+
     /**
-     * 加载 Library
+     * 同步加载原生库（不发起热更新网络检查），供冷启动/后台任务在首次校内请求前立即就绪。
+     */
+    fun loadLibrarySync(context: Context): Boolean {
+        if (isLoaded) return true
+        synchronized(loadLock) {
+            if (isLoaded) return true
+            val appContext = context.applicationContext ?: context
+            return try {
+                val prefs = appContext.getSharedPreferences("rust_sdk_config", Context.MODE_PRIVATE)
+                val lastVersionCode = prefs.getLong("app_version_code", Context.MODE_PRIVATE.toLong())
+                val packageInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+                val currentVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    packageInfo.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageInfo.versionCode.toLong()
+                }
+
+                val libDir = appContext.getDir("jniLibs", Context.MODE_PRIVATE)
+                val customLib = File(libDir, LIB_NAME)
+
+                Log.d(TAG_HOTUPDATE, "Checking custom lib at: ${customLib.absolutePath}, exists: ${customLib.exists()}")
+
+                if (BuildConfig.DEBUG && customLib.exists()) {
+                    if (customLib.delete()) {
+                        Log.i(TAG_HOTUPDATE, "removed cached hot-update library for debug build")
+                    } else {
+                        Log.w(TAG_HOTUPDATE, "failed to remove cached hot-update library for debug build")
+                    }
+                }
+
+                if (currentVersionCode > lastVersionCode) {
+                    Log.i(TAG_HOTUPDATE, "App updated ($lastVersionCode -> $currentVersionCode), clearing hotUpdate libs")
+                    if (customLib.exists()) {
+                        customLib.delete()
+                    }
+                    prefs.edit { putLong("app_version_code", currentVersionCode) }
+                }
+
+                if (!BuildConfig.DEBUG && customLib.exists()) {
+                    val savedSha = prefs.getString("so_sha256", "").orEmpty()
+                    val savedKsSig = prefs.getString("so_keystore_signature", "").orEmpty()
+                    val savedKsAlg = prefs.getString("so_keystore_alg", "").orEmpty()
+                    if (!verifySoIntegrity(appContext, customLib, savedSha, savedKsSig, savedKsAlg)) {
+                        Log.w(TAG_HOTUPDATE, "HotUpdate: pre-load verification failed, deleting custom .so")
+                        customLib.delete()
+                    } else {
+                        try {
+                            try { System.loadLibrary("c++_shared") } catch (e: Throwable) { Log.w(TAG_HOTUPDATE, "Failed to load c++_shared: ${e.message}") }
+                            System.load(customLib.absolutePath)
+                            Log.i(TAG_HOTUPDATE, "HotUpdate: already load: ${customLib.absolutePath}")
+                            isLoaded = true
+                            return true
+                        } catch (e: Throwable) {
+                            customLib.delete()
+                            Log.e(TAG_HOTUPDATE, "HotUpdate: failed to load .so, corrupted files have been deleted. Error: ${e.message}", e)
+                        }
+                    }
+                }
+
+                System.loadLibrary("ahutong_rs")
+                isLoaded = true
+                Log.i(TAG_HOTUPDATE, "Native: load .so success")
+                true
+            } catch (e: Throwable) {
+                Log.e(TAG_HOTUPDATE, "Native: load .so failed", e)
+                false
+            }
+        }
+    }
+
+    /**
+     * 加载 Library 并触发一次后台热更新检查
      * @param context 上下文
      * @param onHotUpdateFound 当发现热更新并准备下载时，回调此函数。
      * @param onHotUpdateSuccess 当热更新下载成功并覆盖后，回调此函数。可以在这里处理弹窗逻辑。
@@ -109,74 +185,22 @@ object RustSDK {
         onHotUpdateSuccess: (() -> Unit)? = null,
         onHotUpdateFinished: (() -> Unit)? = null
     ){
-        if (isLoaded) {
+        val loaded = loadLibrarySync(context)
+        if (!loaded) {
             onHotUpdateFinished?.invoke()
             return
         }
-
-        try {
-            // Check for App Update to prevent using outdated hot-update lib
-            val prefs = context.getSharedPreferences("rust_sdk_config", Context.MODE_PRIVATE)
-            val lastVersionCode = prefs.getLong("app_version_code", Context.MODE_PRIVATE.toLong())
-            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            val currentVersionCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                packageInfo.longVersionCode
+        val shouldCheck = synchronized(loadLock) {
+            if (hotUpdateChecked) {
+                false
             } else {
-                packageInfo.versionCode.toLong()
+                hotUpdateChecked = true
+                true
             }
-
-            val libDir = context.getDir("jniLibs", Context.MODE_PRIVATE)
-            val customLib = File(libDir, LIB_NAME)
-
-            Log.d(TAG_HOTUPDATE, "Checking custom lib at: ${customLib.absolutePath}, exists: ${customLib.exists()}")
-
-            if (BuildConfig.DEBUG && customLib.exists()) {
-                if (customLib.delete()) {
-                    Log.i(TAG_HOTUPDATE, "removed cached hot-update library for debug build")
-                } else {
-                    Log.w(TAG_HOTUPDATE, "failed to remove cached hot-update library for debug build")
-                }
-            }
-
-            if (currentVersionCode > lastVersionCode) {
-                Log.i(TAG_HOTUPDATE, "App updated ($lastVersionCode -> $currentVersionCode), clearing hotUpdate libs")
-                if (customLib.exists()) {
-                    customLib.delete()
-                }
-                prefs.edit {putLong("app_version_code", currentVersionCode)}
-            }
-
-            if (!BuildConfig.DEBUG && customLib.exists()) {
-                val savedSha = prefs.getString("so_sha256", "").orEmpty()
-                val savedKsSig = prefs.getString("so_keystore_signature", "").orEmpty()
-                val savedKsAlg = prefs.getString("so_keystore_alg", "").orEmpty()
-                if (!verifySoIntegrity(context, customLib, savedSha, savedKsSig, savedKsAlg)) {
-                    Log.w(TAG_HOTUPDATE, "HotUpdate: pre-load verification failed, deleting custom .so")
-                    customLib.delete()
-                } else {
-                    try {
-                        // 尝试预加载 C++ 运行时，防止热更新 SO 找不到依赖
-                        try { System.loadLibrary("c++_shared") } catch (e: Throwable) { Log.w(TAG_HOTUPDATE, "Failed to load c++_shared: ${e.message}") }
-
-                        System.load(customLib.absolutePath)
-                        Log.i(TAG_HOTUPDATE, "HotUpdate: already load: ${customLib.absolutePath}")
-                        isLoaded = true
-                        checkUpdate(context, onHotUpdateFound, onHotUpdateSuccess, onHotUpdateFinished)
-                        return
-                    } catch (e: Throwable) {
-                        customLib.delete()
-                        Log.e(TAG_HOTUPDATE, "HotUpdate: failed to load .so, corrupted files have been deleted. Error: ${e.message}", e)
-                    }
-                }
-            }
-
-            // back to .so in release
-            System.loadLibrary("ahutong_rs")
-            isLoaded = true
-            Log.i(TAG_HOTUPDATE, "Native: load .so success")
+        }
+        if (shouldCheck) {
             checkUpdate(context, onHotUpdateFound, onHotUpdateSuccess, onHotUpdateFinished)
-        } catch (e: Throwable) {
-            Log.e(TAG_HOTUPDATE, "Native: load .so failed", e)
+        } else {
             onHotUpdateFinished?.invoke()
         }
     }
@@ -748,6 +772,8 @@ object RustSDK {
 
     private external fun callApi(endpoint: String, paramsJson: String): String
     private external fun getEndpointsJson(): String
+    private external fun campusRequest(metaJson: String, body: ByteArray?): String
+    private external fun clearCookiesForHost(host: String): Boolean
 
     fun callApiSafe(endpoint: String, paramsJson: String = "{}"): Result<String> {
         if (!isLoaded) return Result.failure(IllegalStateException("Native library not loaded"))
@@ -757,6 +783,16 @@ object RustSDK {
     fun getEndpointsJsonSafe(): String? {
         if (!isLoaded) return null
         return runCatching { getEndpointsJson() }.getOrNull()
+    }
+
+    fun campusRequestSafe(metaJson: String, body: ByteArray?): Result<String> {
+        if (!isLoaded) return Result.failure(IllegalStateException("Native library not loaded"))
+        return runCatching { campusRequest(metaJson, body) }
+    }
+
+    fun clearCookiesForHostSafe(host: String): Boolean {
+        if (!isLoaded) return false
+        return runCatching { clearCookiesForHost(host) }.getOrDefault(false)
     }
 
     private fun requireTrustedUpdateUrl(url: URL) {

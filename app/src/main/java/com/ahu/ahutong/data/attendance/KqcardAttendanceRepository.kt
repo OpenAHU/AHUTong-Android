@@ -9,7 +9,9 @@ import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 import com.ahu.ahutong.data.mail.PortalSessionStamp
 import com.ahu.ahutong.data.network.AhuHttp
 import com.ahu.ahutong.data.network.AppStatusReporting
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.security.SecureStorageUnavailableException
+import com.ahu.ahutong.data.session.DefaultWisdomSession
 import com.ahu.ahutong.data.session.SecureCredentialVault
 import com.ahu.ahutong.data.session.SessionStore
 import java.net.URLDecoder
@@ -55,14 +57,22 @@ object KqcardAttendanceRepository {
             .cookieJar(CookieManager.cookieJar)
             .followRedirects(false)
             .followSslRedirects(false)
-            .build()
+            .buildCampus()
     }
 
-    private data class CachedToken(val value: String, val expiresAtMs: Long)
+    private data class CachedToken(
+        val value: String,
+        val expiresAtMs: Long,
+        val identityGeneration: Long
+    )
 
     @Volatile
     private var cachedToken: CachedToken? = null
     private val tokenMutex = Mutex()
+
+    fun clear() {
+        cachedToken = null
+    }
 
     suspend fun loadPage(status: Int, page: Int): AttendancePage = withContext(Dispatchers.IO) {
         val payload = JSONObject().apply {
@@ -135,23 +145,38 @@ object KqcardAttendanceRepository {
     }
 
     private suspend fun token(): String {
-        cachedToken?.takeIf { it.expiresAtMs > System.currentTimeMillis() + 60_000 }
-            ?.let { return it.value }
+        val currentIdentity = SessionRefreshCoordinator.currentIdentityGeneration()
+        if (!SessionRefreshCoordinator.isExplicitlySignedOut()) {
+            cachedToken?.takeIf {
+                it.identityGeneration == currentIdentity &&
+                    it.expiresAtMs > System.currentTimeMillis() + 60_000
+            }?.let { return it.value }
+        }
         return tokenMutex.withLock {
-            cachedToken?.takeIf { it.expiresAtMs > System.currentTimeMillis() + 60_000 }
-                ?.let { return@withLock it.value }
-            acquireToken()
+            val identity = SessionRefreshCoordinator.currentIdentityGeneration()
+            if (!SessionRefreshCoordinator.isExplicitlySignedOut()) {
+                cachedToken?.takeIf {
+                    it.identityGeneration == identity &&
+                        it.expiresAtMs > System.currentTimeMillis() + 60_000
+                }?.let { return@withLock it.value }
+            }
+            acquireToken(identity)
         }
     }
 
-    private suspend fun acquireToken(): String {
-        val apps = try {
-            AdwmhApi.API.getMyApps().use { it.string() }
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            throw AttendanceAuthException("智慧安大登录状态已失效，请重新登录安大通")
+    private suspend fun acquireToken(identityGeneration: Long): String {
+        var root = fetchMyAppsRoot()
+        if (root.optInt("code", 0) == 401 && SessionStore.isLoggedIn() &&
+            !SessionRefreshCoordinator.isExplicitlySignedOut() &&
+            identityGeneration == SessionRefreshCoordinator.currentIdentityGeneration()
+        ) {
+            val refreshed = DefaultWisdomSession.ensureFresh(
+                SessionRefreshCoordinator.currentGeneration(SessionRefreshCoordinator.Scope.WISDOM)
+            )
+            if (refreshed && identityGeneration == SessionRefreshCoordinator.currentIdentityGeneration()) {
+                root = fetchMyAppsRoot()
+            }
         }
-        val root = JSONObject(apps)
         if (root.optInt("code", 0) != 10000) {
             throw AttendanceAuthException("智慧安大登录状态已失效，请重新登录安大通")
         }
@@ -187,7 +212,11 @@ object KqcardAttendanceRepository {
             token = extractToken(end.url)
         }
         if (token == null) fail(end)
-        cachedToken = CachedToken(token, jwtExpiry(token))
+        if (!SessionRefreshCoordinator.isExplicitlySignedOut() &&
+            identityGeneration == SessionRefreshCoordinator.currentIdentityGeneration()
+        ) {
+            cachedToken = CachedToken(token, jwtExpiry(token), identityGeneration)
+        }
         return token
     }
 
@@ -219,6 +248,21 @@ object KqcardAttendanceRepository {
     private fun debugTrace(end: PortalEnd): String =
         if (BuildConfig.DEBUG) "\n" + end.hops.joinToString(" > ") else ""
 
+    private suspend fun fetchMyAppsRoot(): JSONObject {
+        val apps = try {
+            AdwmhApi.API.getMyApps().use { it.string() }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            throw AttendanceAuthException("智慧安大登录状态已失效，请重新登录安大通")
+        }
+        return try {
+            JSONObject(apps)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            throw AttendanceAuthException("智慧安大登录状态已失效，请重新登录安大通")
+        }
+    }
+
     /** 终点停在统一认证登录页时恢复中央会话；结局不改全局登录态，中途换了账号即视为失败。 */
     private suspend fun restoreCentralCasSession(casLoginUrl: HttpUrl): Boolean {
         val account = SessionStore.currentUser()?.xh
@@ -232,11 +276,7 @@ object KqcardAttendanceRepository {
             } catch (_: SecureStorageUnavailableException) {
                 return@refresh SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
             }
-            if (AHURepository.refreshCentralCasSession(user.xh.toString(), password, casLoginUrl.toString())) {
-                SessionRefreshCoordinator.RefreshOutcome.SUCCESS
-            } else {
-                SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
-            }
+            AHURepository.refreshCentralCasSessionOutcome(user.xh.toString(), password, casLoginUrl.toString())
         }
         return refreshed && account != null && account == SessionStore.currentUser()?.xh
     }

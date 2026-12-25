@@ -8,6 +8,7 @@ import android.util.Log;
 import android.widget.Toast;
 
 import com.ahu.ahutong.sdk.LocalServiceClient;
+import com.ahu.ahutong.sdk.RustCampusBridge;
 import com.ahu.ahutong.sdk.RustSDK;
 import com.tencent.bugly.crashreport.CrashReport;
 import io.sentry.Sentry;
@@ -59,9 +60,11 @@ public class AHUApplication extends Application implements ImageLoaderFactory {
         AliyunDns.INSTANCE.initializeCache(new File(getCacheDir(), "aliyun-doh"));
 
         // Isolated WebViews have their own profiles; do not initialize login services or analytics.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+        boolean isIsolatedProcess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
                 (Application.getProcessName().endsWith(":postgraduate_notices") ||
-                 Application.getProcessName().endsWith(":student_mail"))) {
+                 Application.getProcessName().endsWith(":student_mail"));
+        RustCampusBridge.install(this, isIsolatedProcess);
+        if (isIsolatedProcess) {
             return;
         }
 

@@ -10,6 +10,7 @@ import com.ahu.ahutong.data.crawler.login.PortalPage
 import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.model.User
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.session.SessionStore
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -78,7 +79,7 @@ internal class WidgetPortalReader(cookieJar: CookieJar) {
         callTimeoutSeconds = 45,
         followRedirects = false,
         followSslRedirects = false
-    ).cookieJar(cookieJar).build()
+    ).cookieJar(cookieJar).buildCampus()
 
     suspend fun request(address: String): PortalPage = execute(address, null, null)
 

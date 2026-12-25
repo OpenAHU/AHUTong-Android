@@ -6,6 +6,6 @@ import coil.ImageLoader
 object AppImageLoaderFactory {
     @JvmStatic
     fun create(context: Context): ImageLoader = ImageLoader.Builder(context)
-        .okHttpClient { AhuHttp.plain().build() }
+        .okHttpClient { AhuHttp.plain().buildCampus() }
         .build()
 }

@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.mail
 
+import com.ahu.ahutong.data.network.buildCampus
 import com.google.gson.JsonParser
 import java.io.IOException
 import java.io.OutputStream
@@ -29,7 +30,7 @@ class StudentMailDownload internal constructor(
     private val client = client.newBuilder()
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(5, TimeUnit.MINUTES).build()
+        .callTimeout(5, TimeUnit.MINUTES).buildCampus()
 
     /** The caller owns [output], including closing it and deleting a partial file on failure. */
     suspend fun download(

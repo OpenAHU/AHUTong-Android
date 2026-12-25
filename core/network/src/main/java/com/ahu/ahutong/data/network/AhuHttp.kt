@@ -27,6 +27,7 @@ object AhuHttp {
         captureDiagnostics: Boolean = true
     ): OkHttpClient.Builder = OkHttpClient.Builder()
         .dns(AliyunDns)
+        .addNetworkInterceptor(CampusDirectConnectionGuard())
         .apply {
             // 模型请求包含 Bearer Key 和用户对话，不能进入反馈诊断环。
             if (captureDiagnostics) addNetworkInterceptor(FeedbackNetworkInterceptor())

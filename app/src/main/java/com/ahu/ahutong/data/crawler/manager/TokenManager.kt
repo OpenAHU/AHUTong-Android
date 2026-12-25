@@ -178,17 +178,11 @@ object TokenManager {
                 ?: return@refreshIfNeeded SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
 
             Log.i(TAG, "Refreshing central CAS session for campus-card token")
-            // CAS 刷新只回 Boolean，失败按瞬时处理（多为网络/协议抖动），冷却窗外可再试。
-            if (AHURepository.refreshCentralCasSession(
-                    username = user.xh.toString(),
-                    password = password,
-                    casLoginUrl = serviceLoginUrl
-                )
-            ) {
-                SessionRefreshCoordinator.RefreshOutcome.SUCCESS
-            } else {
-                SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
-            }
+            AHURepository.refreshCentralCasSessionOutcome(
+                username = user.xh.toString(),
+                password = password,
+                casLoginUrl = serviceLoginUrl
+            )
         }
         // Central CAS is a derived service lane: its outcome must not rewrite the global
         // login state. A campus-card/CAS failure surfaces on the payment screen instead.

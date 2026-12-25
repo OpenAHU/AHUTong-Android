@@ -82,6 +82,23 @@ class RepositoryAhuSession(
     override suspend fun ensureFresh(observedGeneration: Long): Boolean =
         refresh(observedGeneration)
 
+    /**
+     * 被动探活确认当前会话有效时，将冷启动尚未水合的 `Anonymous` 推进到 `Authenticated`。
+     * 仅学业作用域可执行，且须经过代号提交闸门，避免覆盖已发生的登出或换号。
+     */
+    internal suspend fun confirmAuthenticated(observedGeneration: Long) {
+        if (!canChangeGlobalStatus || SessionRefreshCoordinator.isExplicitlySignedOut()) return
+        val hasAccount = hasRecoverableAccount()
+        if (!hasAccount) return
+        SessionRefreshCoordinator.commitIfCurrent(observedGeneration, refreshScope) {
+            if (!SessionRefreshCoordinator.isExplicitlySignedOut() &&
+                AhuSessionState.status.value == AhuSessionState.Status.Anonymous
+            ) {
+                AhuSessionState.markAuthenticated()
+            }
+        }
+    }
+
     private suspend fun refresh(observedGeneration: Long): Boolean {
         val refreshed = SessionRefreshCoordinator.refreshIfNeeded(
             observedGeneration,

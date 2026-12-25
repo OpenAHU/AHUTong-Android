@@ -18,6 +18,8 @@ import com.ahu.ahutong.data.update.UpdateCheck
 import com.ahu.ahutong.data.update.UpdateCheckEntry
 import com.ahu.ahutong.data.update.ApkDownloader
 import com.ahu.ahutong.data.server.model.ApkUpdateInfo
+import com.ahu.ahutong.data.session.DefaultForegroundSessionVerifier
+import com.ahu.ahutong.ui.screen.setup.LoginNavigationGate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
@@ -201,11 +203,15 @@ class MainViewModel @Inject constructor(
             showApkUpdateDialog.value = true
         }
         scheduleForcedDownload()
+        if (!LoginNavigationGate.authenticationRequired.value) {
+            DefaultForegroundSessionVerifier.onAppForeground(viewModelScope)
+        }
     }
 
     fun onAppBackground() {
         if (!appInForeground) return
         appInForeground = false
+        DefaultForegroundSessionVerifier.onAppBackground()
         forcedCountdown.pause()
         forcedDownloadJob?.cancel()
         forcedDownloadJob = null

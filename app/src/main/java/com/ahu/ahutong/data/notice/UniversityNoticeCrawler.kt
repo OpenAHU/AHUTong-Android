@@ -1,6 +1,7 @@
 package com.ahu.ahutong.data.notice
 
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.buildCampus
 import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,7 @@ internal class UniversityNoticeCrawler(private val fetcher: NoticePageFetcher) :
 internal class UniversityNoticeHttpFetcher : NoticePageFetcher {
     private val client by lazy {
         AhuHttp.plain(connectTimeoutSeconds = 10, readTimeoutSeconds = 20, callTimeoutSeconds = 25)
-            .build()
+            .buildCampus()
     }
 
     override suspend fun fetch(url: String): String = withContext(Dispatchers.IO) {

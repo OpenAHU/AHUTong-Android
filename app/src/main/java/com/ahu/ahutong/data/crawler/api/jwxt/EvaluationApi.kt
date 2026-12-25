@@ -2,6 +2,7 @@ package com.ahu.ahutong.data.crawler.api.jwxt
 
 import android.util.Log
 import com.ahu.ahutong.data.crawler.manager.CookieManager
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.network.campusAutoLogin
 import com.ahu.ahutong.data.network.campusCookies
 import com.ahu.ahutong.data.session.RepositorySessionExpiryHook
@@ -147,7 +148,7 @@ interface EvaluationApi {
                 }
                 chain.proceed(builder.build())
             }
-            .build()
+            .buildCampus()
         }
 
         val API: EvaluationApi by lazy { retrofit(BASE_URL, client).create(EvaluationApi::class.java) }

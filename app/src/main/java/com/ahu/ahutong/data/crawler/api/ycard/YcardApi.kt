@@ -2,6 +2,7 @@ package com.ahu.ahutong.data.crawler.api.ycard
 
 import android.util.Log
 import com.ahu.ahutong.data.network.NetworkLogging
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.network.campusCookies
 import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.crawler.manager.TokenManager
@@ -214,7 +215,7 @@ interface YcardApi {
             .apply {
                 loggingInterceptor?.let { addInterceptor(it) }
             }
-            .build()
+            .buildCampus()
 
         /**
          * The SSO bootstrap must stop as soon as CAS emits a service ticket. Following that
@@ -229,7 +230,7 @@ interface YcardApi {
             followSslRedirects = false
         )
             .cookieJar(cookieJar)
-            .build()
+            .buildCampus()
 
         private fun createApi(client: OkHttpClient): YcardApi =
             retrofit(BASE_URL, client).create(YcardApi::class.java)
@@ -242,7 +243,7 @@ interface YcardApi {
                 .addInterceptor(bathroomMiniProgramInterceptor)
                 .addInterceptor(bathroomTimingInterceptor)
                 .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                .build()
+                .buildCampus()
 
         internal val BATHROOM_API = createApi(bathroomClient)
 

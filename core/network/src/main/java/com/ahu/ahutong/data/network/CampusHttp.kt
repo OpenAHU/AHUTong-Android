@@ -5,10 +5,11 @@ import com.ahu.ahutong.data.crawler.net.SessionExpiryHook
 import com.ahu.ahutong.data.crawler.net.TokenAuthenticator
 import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 import com.ahu.ahutong.data.crawler.net.SessionRequestTaggingInterceptor
-import okhttp3.Dispatcher
 import okhttp3.Authenticator
 import okhttp3.CookieJar
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 校内第一方客户端的共享装配。
@@ -61,4 +62,15 @@ fun OkHttpClient.Builder.withoutCampusSessionRefresh(): OkHttpClient.Builder = a
     authenticator(Authenticator.NONE)
     interceptors().removeAll { it is SessionRequestTaggingInterceptor }
     networkInterceptors().removeAll { it is AutoLoginInterceptor }
+}
+
+/**
+ * 构建校内客户端：把 [CampusRustInterceptor] 放在应用拦截器链最末端，确保所有对校内站点的
+ * HTTP 请求均经由 Rust SDK 发起，同时完整保留 CookieJar 隔离、会话自动续期与重定向语义。
+ */
+fun OkHttpClient.Builder.buildCampus(): OkHttpClient {
+    interceptors().removeAll { it is CampusRustInterceptor }
+    val holder = AtomicReference<OkHttpClient>()
+    addInterceptor(CampusRustInterceptor(holder))
+    return build().also { holder.set(it) }
 }

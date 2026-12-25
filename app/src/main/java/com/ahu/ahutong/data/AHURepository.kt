@@ -59,6 +59,7 @@ import com.ahu.ahutong.data.network.StatusEndpoint
 import com.ahu.ahutong.data.server.AhuTong
 import com.ahu.ahutong.data.server.model.SchoolCalendarYearsResponse
 import com.ahu.ahutong.sdk.LocalServiceClient
+import com.ahu.ahutong.sdk.RustCampusBridge
 import com.ahu.ahutong.sdk.RustSDK
 import com.ahu.ahutong.utils.DES
 import com.google.gson.Gson
@@ -75,6 +76,7 @@ import retrofit2.Response
 import com.ahu.ahutong.data.session.SessionStore
 import com.ahu.ahutong.data.session.SessionRefreshTelemetry
 import com.ahu.ahutong.data.session.DefaultWisdomSession
+import com.ahu.ahutong.data.session.SecureCredentialVault
 import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 /**
  * @Author: SinkDev
@@ -113,7 +115,11 @@ object AHURepository {
     /**
      * 获取 HTTP 客户端
      */
-    private fun getHttpClient(): LocalServiceClient? = LocalServiceClient.getInstance()
+    private fun getHttpClient(): LocalServiceClient? {
+        LocalServiceClient.getInstance()?.let { return it }
+        RustCampusBridge.ensureLocalServerReady()
+        return LocalServiceClient.getInstance()
+    }
 
     /**
      * 通过semesterId获取课程表
@@ -682,39 +688,122 @@ object AHURepository {
         username: String,
         password: String,
         casLoginUrl: String
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean = refreshCentralCasSessionOutcome(username, password, casLoginUrl) ==
+        SessionRefreshCoordinator.RefreshOutcome.SUCCESS
+
+    /**
+     * Central CAS 续期（区分被拒与瞬时故障，并在疑似旧 CAS Cookie 干扰时清理 `one.ahu.edu.cn` 重试一次）。
+     */
+    internal suspend fun refreshCentralCasSessionOutcome(
+        username: String,
+        password: String,
+        casLoginUrl: String
+    ): SessionRefreshCoordinator.RefreshOutcome = withContext(Dispatchers.IO) {
         if (!casLoginUrl.startsWith("https://one.ahu.edu.cn/cas/login", ignoreCase = true)) {
             Log.w(TAG, "Rejected non-campus CAS refresh URL")
-            return@withContext false
+            return@withContext SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
         }
 
-        try {
+        val first = attemptCentralCasRefresh(username, password, casLoginUrl)
+        if (first.outcome == SessionRefreshCoordinator.RefreshOutcome.SUCCESS) {
+            try {
+                syncAndroidCookiesToRust()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Central CAS restored; Rust cookie sync failed (${error.javaClass.simpleName})")
+            }
+            return@withContext SessionRefreshCoordinator.RefreshOutcome.SUCCESS
+        }
+        if (!first.staleCasRetryable) return@withContext first.outcome
+
+        // 旧 CASTGC/SESSION 残留时清掉中央 CAS Cookie 再试一次；明确密码错误或 412 不重放。
+        AcademicPortalCookies.clear(AcademicPortalCookies.CAS_HOST)
+        val second = attemptCentralCasRefresh(username, password, casLoginUrl)
+        if (second.outcome == SessionRefreshCoordinator.RefreshOutcome.SUCCESS) {
+            try {
+                syncAndroidCookiesToRust()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Central CAS restored on retry; Rust cookie sync failed (${error.javaClass.simpleName})")
+            }
+        }
+        second.outcome
+    }
+
+    /**
+     * 在 `Scope.CENTRAL_CAS` 协调器下执行一次有界中央 CAS 续期；永不改写全局 `AhuSessionState`。
+     */
+    internal suspend fun ensureCentralCasFresh(
+        observedGeneration: Long,
+        casLoginUrl: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        val refreshed = SessionRefreshCoordinator.refreshIfNeeded(
+            observedGeneration = observedGeneration,
+            timeoutMillis = SessionRefreshCoordinator.timeoutMillis(SessionRefreshCoordinator.Scope.CENTRAL_CAS),
+            scope = SessionRefreshCoordinator.Scope.CENTRAL_CAS
+        ) {
+            val (user, password) = try {
+                val user = SessionStore.currentUserForRefresh()
+                    ?: return@refreshIfNeeded SessionRefreshCoordinator.RefreshOutcome.REJECTED
+                val password = SecureCredentialVault.wisdomPasswordForRefresh()?.takeIf { it.isNotBlank() }
+                    ?: return@refreshIfNeeded SessionRefreshCoordinator.RefreshOutcome.REJECTED
+                user to password
+            } catch (_: SecureStorageUnavailableException) {
+                return@refreshIfNeeded SessionRefreshCoordinator.RefreshOutcome.TRANSIENT
+            }
+            refreshCentralCasSessionOutcome(user.xh.toString(), password, casLoginUrl)
+        }
+        if (refreshed) {
+            // 中央 CAS 已续期，清理可能失效的派生校园卡内存令牌，下次访问按新 TGC 换取。
+            TokenManager.clear()
+        }
+        refreshed
+    }
+
+    private data class CentralCasAttempt(
+        val outcome: SessionRefreshCoordinator.RefreshOutcome,
+        val staleCasRetryable: Boolean = false
+    )
+
+    private suspend fun attemptCentralCasRefresh(
+        username: String,
+        password: String,
+        casLoginUrl: String
+    ): CentralCasAttempt {
+        return try {
             val loginPage = JwxtApi.LOGIN_API.fetchUrl(casLoginUrl)
             val pageFinalUrl = loginPage.raw().request.url.toString()
-            // 非 2xx（含 412 网页验证）都视为刷新失败。
+            if (loginPage.code() == 412) {
+                loginPage.errorBody()?.close()
+                return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.REJECTED)
+            }
             if (!loginPage.isSuccessful) {
                 loginPage.errorBody()?.close()
-                return@withContext false
+                return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
             }
 
             if (!pageFinalUrl.contains("one.ahu.edu.cn/cas/login", ignoreCase = true)) {
                 loginPage.body()?.close()
-                return@withContext true
+                return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.SUCCESS)
             }
 
-            val loginBody = loginPage.body() ?: return@withContext false
+            val loginBody = loginPage.body()
+                ?: return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
             val document = Jsoup.parse(loginBody.use { it.string() })
             val loginTicket = document.selectFirst("input[name=lt]")?.attr("value")
                 ?.takeIf { it.isNotBlank() }
-                ?: return@withContext false
+                ?: return CentralCasAttempt(
+                    SessionRefreshCoordinator.RefreshOutcome.TRANSIENT,
+                    staleCasRetryable = true
+                )
             val execution = document.selectFirst("input[name=execution]")?.attr("value")
                 ?.takeIf { it.isNotBlank() }
                 ?: "e1s1"
             val action = document.selectFirst("form#loginForm")?.attr("action")
                 ?.takeIf { it.isNotBlank() }
-                ?: return@withContext false
+                ?: return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
             val loginPostUrl = resolveCasLoginAction(pageFinalUrl, action)
-                ?: return@withContext false
+                ?: return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
             val cipher = DES().strEnc(username + password + loginTicket, "1", "2", "3")
 
             val deviceResponse = JwxtApi.LOGIN_API.device(
@@ -723,25 +812,47 @@ object AHURepository {
                 password = password.length,
                 rsa = cipher
             )
+            if (deviceResponse.code() == 412) {
+                deviceResponse.errorBody()?.close()
+                return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.REJECTED)
+            }
             val deviceResponseText = deviceResponse.body()?.use { it.string() }.orEmpty()
             deviceResponse.errorBody()?.close()
+            if (!deviceResponse.isSuccessful) {
+                return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
+            }
             val deviceStatus = casDeviceStatus(deviceResponseText)
-            val deviceReady = when (deviceStatus) {
-                "ok" -> true
+            when (deviceStatus) {
+                "ok" -> Unit
+                "nf", "err" -> {
+                    Log.w(TAG, "Central CAS device verification rejected credentials (status=$deviceStatus)")
+                    return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.REJECTED)
+                }
                 "unbind" -> {
                     val confirmation = JwxtApi.LOGIN_API.confirmDeviceForSession(
                         url = "https://one.ahu.edu.cn/cas/device",
                         saveDevice = 0
                     )
+                    if (confirmation.code() == 412) {
+                        confirmation.errorBody()?.close()
+                        return CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.REJECTED)
+                    }
                     val confirmationText = confirmation.body()?.use { it.string() }.orEmpty()
                     confirmation.errorBody()?.close()
-                    confirmation.isSuccessful && casDeviceStatus(confirmationText) == "ok"
+                    if (!confirmation.isSuccessful || casDeviceStatus(confirmationText) != "ok") {
+                        return CentralCasAttempt(
+                            SessionRefreshCoordinator.RefreshOutcome.TRANSIENT,
+                            staleCasRetryable = true
+                        )
+                    }
                 }
-                else -> false
-            }
-            if (!deviceResponse.isSuccessful || !deviceReady) {
-                Log.w(TAG, "Central CAS device verification was rejected (status=$deviceStatus)")
-                return@withContext false
+                else -> {
+                    Log.w(TAG, "Central CAS device verification unexpected status=$deviceStatus")
+                    return CentralCasAttempt(
+                        SessionRefreshCoordinator.RefreshOutcome.TRANSIENT,
+                        staleCasRetryable = true
+                    )
+                }
             }
 
             val loginResponse = JwxtApi.LOGIN_API.login(
@@ -753,15 +864,25 @@ object AHURepository {
                 execution = execution
             )
             val finalUrl = loginResponse.raw().request.url.toString()
-            val succeeded = loginResponse.isSuccessful &&
-                !finalUrl.contains("one.ahu.edu.cn/cas/login", ignoreCase = true)
+            val code = loginResponse.code()
             loginResponse.body()?.close()
             loginResponse.errorBody()?.close()
-            if (succeeded) syncAndroidCookiesToRust()
-            succeeded
+            when {
+                code == 412 -> CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.REJECTED)
+                loginResponse.isSuccessful && !finalUrl.contains("one.ahu.edu.cn/cas/login", ignoreCase = true) ->
+                    CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.SUCCESS)
+                loginResponse.isSuccessful ->
+                    CentralCasAttempt(
+                        SessionRefreshCoordinator.RefreshOutcome.REJECTED,
+                        staleCasRetryable = true
+                    )
+                else -> CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
+            }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Exception) {
             Log.w(TAG, "Central CAS refresh failed (${error.javaClass.simpleName})")
-            false
+            CentralCasAttempt(SessionRefreshCoordinator.RefreshOutcome.TRANSIENT)
         }
     }
 
@@ -811,14 +932,7 @@ object AHURepository {
 
                 syncCookiesFromJson(cookiesJson)
                 verifyImportedJwxtSession()
-                SessionStore.saveRustCookies(cookiesJson)
-
-                getHttpClient()?.init(cookiesJson)?.onFailure {
-                    Log.w(TAG, "Failed to import WebView cookies into local service", it)
-                }
-                if (RustSDK.isNativeLoaded()) {
-                    RustSDK.initSafe(cookiesJson)
-                }
+                syncAndroidCookiesToRust()
 
                 AhuResult.Success(Unit)
             } catch (e: Throwable) {
@@ -1064,7 +1178,7 @@ object AHURepository {
     ): AhuResult<Any> =
         withContext(Dispatchers.IO) {
             trackedCampusCall(StatusEndpoint.AHU_ADWMH, "publishLostFound") {
-                dataSource.publishLostFound(request)
+                retryOnWisdomBusinessUnauthorized { dataSource.publishLostFound(request) }
             }
         }
 
@@ -1073,9 +1187,22 @@ object AHURepository {
     ): AhuResult<Any> =
         withContext(Dispatchers.IO) {
             trackedCampusCall(StatusEndpoint.AHU_ADWMH, "deleteLostFound") {
-                dataSource.deleteLostFound(id)
+                retryOnWisdomBusinessUnauthorized { dataSource.deleteLostFound(id) }
             }
         }
+
+    private suspend fun <T> retryOnWisdomBusinessUnauthorized(
+        block: suspend () -> AhuResult<T>
+    ): AhuResult<T> {
+        val first = block()
+        if (first is AhuResult.Failure && first.error is AhuError.Unauthorized && SessionStore.isLoggedIn()) {
+            val refreshed = DefaultWisdomSession.ensureFresh(
+                SessionRefreshCoordinator.currentGeneration(SessionRefreshCoordinator.Scope.WISDOM)
+            )
+            if (refreshed) return block()
+        }
+        return first
+    }
 
     suspend fun getQrcode(): AhuResult<String> =
         withContext(Dispatchers.IO) {

@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.mail
 
+import com.ahu.ahutong.data.network.buildCampus
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.IOException
@@ -82,7 +83,7 @@ internal class StudentMailApi(
         // Cancellation cancels the socket. No request bodies, response bodies, or URLs are logged.
         return coroutineScope {
             val requestClient = if (movingMessage) client.newBuilder()
-                .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build() else client
+                .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).buildCampus() else client
             val call = requestClient.newCall(request)
             // Keep cancellation connected after headers arrive, while the response body is still reading.
             val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
