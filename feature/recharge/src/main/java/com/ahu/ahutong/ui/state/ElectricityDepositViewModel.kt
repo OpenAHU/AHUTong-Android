@@ -29,11 +29,14 @@ import com.ahu.ahutong.data.model.ElectricityAlertConfiguration
 import com.ahu.ahutong.data.model.ElectricityAlertRoom
 import com.ahu.ahutong.data.model.RoomSelectionInfo
 import com.ahu.ahutong.data.recharge.ElectricityBuildingMatch
+import com.ahu.ahutong.data.recharge.ElectricityDailyUsage
 import com.ahu.ahutong.data.recharge.ElectricityDepositSource
 import com.ahu.ahutong.data.recharge.ElectricityOptionLevel
 import com.ahu.ahutong.data.recharge.ElectricityOptionQuery
 import com.ahu.ahutong.data.recharge.ElectricityPayment
 import com.ahu.ahutong.data.recharge.ElectricityRoom
+import com.ahu.ahutong.data.recharge.ElectricityUsageHistory
+import com.ahu.ahutong.data.recharge.ElectricityUsageSource
 import com.ahu.ahutong.personalization.preset.PresetCandidate
 import com.ahu.ahutong.personalization.preset.PresetInteractionToken
 import com.ahu.ahutong.personalization.preset.PresetSubmission
@@ -47,8 +50,21 @@ import com.ahu.ahutong.personalization.semantic.SemanticDomain
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
+
+data class ElectricityUsageDetailsUiState(
+    val isLoading: Boolean = false,
+    val loaded: Boolean = false,
+    val days: List<ElectricityDailyUsage> = emptyList(),
+    val periodStart: LocalDate? = null,
+    val periodEnd: LocalDate? = null,
+    val errorMessage: String? = null
+)
+
+internal const val ELECTRICITY_USAGE_DEFAULT_DAYS = 30L
+internal const val ELECTRICITY_USAGE_MAX_RANGE_DAYS = 180L
 
 @HiltViewModel
 class ElectricityDepositViewModel @Inject constructor(
@@ -56,7 +72,8 @@ class ElectricityDepositViewModel @Inject constructor(
     private val behavior: BehaviorRecorder,
     private val presets: PresetSuggestions,
     settings: PaymentKeyboardSetting,
-    private val alertSettings: ElectricityAlertSettings
+    private val alertSettings: ElectricityAlertSettings,
+    private val usageSource: ElectricityUsageSource
 ) : ViewModel() {
 
     /** 支付密码键盘：null 表示设置还没读出来（界面此时不渲染对话框，与迁移前一致）。 */
@@ -147,6 +164,90 @@ class ElectricityDepositViewModel @Inject constructor(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage
 
+    private val _usageDetails = MutableStateFlow(ElectricityUsageDetailsUiState())
+    val usageDetails: StateFlow<ElectricityUsageDetailsUiState> = _usageDetails
+    private var usageLoadJob: Job? = null
+
+    fun loadUsageDetails(
+        startDate: LocalDate = LocalDate.now().minusDays(ELECTRICITY_USAGE_DEFAULT_DAYS),
+        endDate: LocalDate = LocalDate.now().minusDays(1)
+    ) {
+        if (endDate.isBefore(startDate) ||
+            endDate.isAfter(startDate.plusDays(ELECTRICITY_USAGE_MAX_RANGE_DAYS - 1))
+        ) return
+        val selection = currentSelection()
+        val controller = _selectedController.value
+        if (_fullRoomDetails.value == null || !isCompleteSelection(selection)) return
+        usageLoadJob?.cancel()
+        val requestSelection = selection.copy(controller = controller)
+        _usageDetails.value = ElectricityUsageDetailsUiState(
+            isLoading = true,
+            periodStart = startDate,
+            periodEnd = endDate
+        )
+        usageLoadJob = viewModelScope.launch {
+            try {
+                val result = usageSource.history(controller, requestSelection, startDate, endDate)
+                if (requestSelection != currentSelection() || controller != _selectedController.value) return@launch
+                val history = result.valueOrNull()
+                if (history == null) {
+                    _usageDetails.value = ElectricityUsageDetailsUiState(
+                        periodStart = startDate,
+                        periodEnd = endDate,
+                        errorMessage = result.errorOrNull()?.toUserMessage()?.takeIf { it.isNotBlank() }
+                            ?: "加载用电明细失败"
+                    )
+                } else {
+                    _usageDetails.value = ElectricityUsageDetailsUiState(
+                        loaded = true,
+                        days = completeUsageDays(history),
+                        periodStart = history.periodStart,
+                        periodEnd = history.periodEnd
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isActive) {
+                    _usageDetails.value = ElectricityUsageDetailsUiState(
+                        periodStart = startDate,
+                        periodEnd = endDate,
+                        errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "加载用电明细失败"
+                    )
+                }
+            }
+        }
+    }
+
+    fun retryUsageDetails() {
+        val current = _usageDetails.value
+        loadUsageDetails(
+            startDate = current.periodStart ?: LocalDate.now().minusDays(ELECTRICITY_USAGE_DEFAULT_DAYS),
+            endDate = current.periodEnd ?: LocalDate.now().minusDays(1)
+        )
+    }
+
+    /** 缺失日期按 0 度补齐，同日多条记录合并，确保图表与总量口径一致。 */
+    private fun completeUsageDays(history: ElectricityUsageHistory): List<ElectricityDailyUsage> {
+        val totals = history.dailyUsage
+            .filter { !it.date.isBefore(history.periodStart) && !it.date.isAfter(history.periodEnd) }
+            .groupBy { it.date }
+            .mapValues { (_, entries) -> entries.sumOf { it.kwh } }
+        val days = mutableListOf<ElectricityDailyUsage>()
+        var date = history.periodStart
+        while (!date.isAfter(history.periodEnd)) {
+            days += ElectricityDailyUsage(date, totals[date] ?: 0.0)
+            date = date.plusDays(1)
+        }
+        return days
+    }
+
+    private fun invalidateUsage() {
+        usageLoadJob?.cancel()
+        usageLoadJob = null
+        _usageDetails.value = ElectricityUsageDetailsUiState()
+    }
+
     private val _historyOptions = MutableStateFlow<List<ElectricityDepositHistoryItem>>(emptyList())
     val historyOptions: StateFlow<List<ElectricityDepositHistoryItem>> = _historyOptions
     private val _presetCandidates = MutableStateFlow<List<PresetCandidate>>(emptyList())
@@ -187,6 +288,7 @@ class ElectricityDepositViewModel @Inject constructor(
         // 切换后必须重新取得当前房间详情，查询失败时不能沿用上一房间的支付参数。
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         selectionLoadJob = viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
@@ -288,6 +390,7 @@ class ElectricityDepositViewModel @Inject constructor(
         _selectedRoom.value = null
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         fetchInitialOptions()
     }
 
@@ -302,6 +405,7 @@ class ElectricityDepositViewModel @Inject constructor(
         _selectedRoom.value = null
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         fetchBuildings()
     }
 
@@ -314,6 +418,7 @@ class ElectricityDepositViewModel @Inject constructor(
         _selectedRoom.value = null
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         fetchFloor()
     }
 
@@ -324,6 +429,7 @@ class ElectricityDepositViewModel @Inject constructor(
         _selectedRoom.value = null
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         fetchRoom()
     }
 
@@ -332,6 +438,7 @@ class ElectricityDepositViewModel @Inject constructor(
         _selectedRoom.value = room
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         fetchRoomInfo()
     }
 
@@ -447,6 +554,7 @@ class ElectricityDepositViewModel @Inject constructor(
         _selectedRoom.value = null
         _fullRoomDetails.value = null
         _roomInfo.value = null
+        invalidateUsage()
         fetchFloor()
         return true
     }

@@ -70,6 +70,20 @@ class ElectricityUsageProtocolTest {
     }
 
     @Test
+    fun `C readings without leading zero parse as kWh`() {
+        val result = ElectricityUsageProtocol.history(
+            """{"code":200,"data":[
+                {"日期":"2026-09-12","度数":".5度"},
+                {"日期":"2026-09-13","度数":".79度"},
+                {"日期":"2026-09-14","度数":"0度"}
+            ]}"""
+        )
+        val page = assertIs<AhuResult.Success<ElectricityUsageHistoryPage>>(result).value
+
+        assertEquals(listOf(0.5, 0.79, 0.0), page.records.map { it.kwh })
+    }
+
+    @Test
     fun `malformed date quantity unit and pagination fail as a whole`() {
         for (row in listOf(
             """{"日期":"2026-09-31","度数":"1度"}""",

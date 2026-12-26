@@ -79,6 +79,7 @@ fun ElectricityDeposit(
     onBack: () -> Unit,
     onOpenRecentRooms: () -> Unit,
     onOpenAlertSettings: () -> Unit,
+    onOpenUsageDetails: () -> Unit,
     viewModel: ElectricityDepositViewModel = hiltViewModel(),
     initialSelection: RoomSelectionInfo? = null,
     onInitialSelectionConsumed: () -> Unit = {}
@@ -175,6 +176,14 @@ fun ElectricityDeposit(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyLarge
                 )
+                AppButton(
+                    onClick = onOpenUsageDetails,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isLoading,
+                    variant = AppButtonVariant.Secondary
+                ) {
+                    Text("查询用电明细")
+                }
             }
             AppSectionCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),

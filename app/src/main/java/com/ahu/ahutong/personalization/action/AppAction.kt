@@ -178,6 +178,7 @@ object AppActionCatalog {
     private val routeAliases = mapOf(
         "info" to AppActionId.OPEN_INFO,
         "electricity_recent_rooms" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
+        "electricity_usage_details" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
         "electricity_alert_settings" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
         "settings__electricity_alert" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
         "widgets" to AppActionId.OPEN_TOOLS,
@@ -277,7 +278,7 @@ object AppActionCatalog {
         "repository", "repository/{path}", "repository_downloads", "repository_settings", "settings",
         "settings__license", "settings__contributors", "settings__about", "settings__announcements", "settings__service_status", "settings__plugins", "settings__electricity_alert", "preferences", "preferences/{section}", "electricity_pay",
         "card_balance_deposit", "bathroom_deposit", "cmb_card_recharge", "network_recharge",
-        "electricity_recent_rooms", "electricity_alert_settings", "xuexiaotong", "widgets",
+        "electricity_recent_rooms", "electricity_usage_details", "electricity_alert_settings", "xuexiaotong", "widgets",
         "splash", "onboarding", "campus_notices", "student_mail", "program_completion", "identity_code", "pdd_identity_code",
         "canteen_ranking", "canteen_footprint", "attendance_records", "laundry",
         "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce", "locker_pickup", "locker_pickup/select",

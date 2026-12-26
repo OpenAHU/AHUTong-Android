@@ -55,5 +55,6 @@ object ElectricityUsageProtocol {
     }
 
     private val BALANCE = Regex("房间当前剩余电量\\s*[:：]?\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*(?:度|[，,]|$)")
-    private val ENERGY = Regex("(\\d+(?:\\.\\d+)?)\\s*度")
+    // 电控 C 会出现 ".5度" 这类省略前导零的写法。
+    private val ENERGY = Regex("((?:\\d+(?:\\.\\d+)?|\\.\\d+))\\s*度")
 }

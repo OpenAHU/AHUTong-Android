@@ -81,6 +81,7 @@ import com.ahu.ahutong.ui.screen.main.DesktopScheduleWidgetCard
 import com.ahu.ahutong.ui.screen.main.ElectricityDeposit
 import com.ahu.ahutong.ui.screen.main.ElectricityAlertSettings
 import com.ahu.ahutong.ui.screen.main.ElectricityRecentRooms
+import com.ahu.ahutong.ui.screen.main.ElectricityUsageDetails
 import com.ahu.ahutong.ui.screen.main.Evaluation
 import com.ahu.ahutong.ui.screen.main.Exam
 import com.ahu.ahutong.ui.screen.main.FreeClassroom
@@ -1126,6 +1127,9 @@ fun Main(
                         onOpenAlertSettings = {
                             navController.navigate("settings__electricity_alert")
                         },
+                        onOpenUsageDetails = {
+                            navController.navigate("electricity_usage_details")
+                        },
                         initialSelection = electricityRechargeSelection,
                         onInitialSelectionConsumed = electricityAlertViewModel::selectionConsumed
                     )
@@ -1158,6 +1162,17 @@ fun Main(
                 ElectricityRecentRooms(
                     onBack = { navController.popBackStack() },
                     onRoomSelected = { navController.popBackStack() },
+                    viewModel = electricityViewModel
+                )
+            }
+
+            animatedComposable("electricity_usage_details") { backStackEntry ->
+                val parentEntry = remember(backStackEntry) {
+                    navController.getBackStackEntry("electricity_pay")
+                }
+                val electricityViewModel: ElectricityDepositViewModel = hiltViewModel(parentEntry)
+                ElectricityUsageDetails(
+                    onBack = { navController.popBackStack() },
                     viewModel = electricityViewModel
                 )
             }
@@ -1299,7 +1314,12 @@ fun Main(
             effectiveRoute == "camera" || effectiveRoute?.contains("deposit") == true ||
             effectiveRoute?.startsWith("settings__feedback") == true ||
             effectiveRoute?.contains("recharge") == true ||
-            effectiveRoute in setOf("electricity_pay", "electricity_recent_rooms", "electricity_alert_settings") ||
+            effectiveRoute in setOf(
+                "electricity_pay",
+                "electricity_recent_rooms",
+                "electricity_alert_settings",
+                "electricity_usage_details"
+            ) ||
             suggestionOverlayBlocked || imeVisible
         EarlyAccessInvitationHost(
             eligible = canUseBusinessPages && currentRoute == "home" &&
