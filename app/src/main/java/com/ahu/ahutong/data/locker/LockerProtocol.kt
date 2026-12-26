@@ -18,7 +18,21 @@ data class LockerCabinet(
 data class LockerCatalog(
     val enabled: Boolean,
     val multiCabinetEnabled: Boolean,
-    val cabinets: List<LockerCabinet>
+    val cabinets: List<LockerCabinet>,
+    val minClientVersion: Int = 0
+)
+
+enum class LockerIdentityMode { CLOUD, SELF }
+
+data class LockerOpenReport(
+    val studentId: String,
+    val cabinetSn: String,
+    val deviceGroupSn: String,
+    val cell: String,
+    val result: String,
+    val orderId: String,
+    val mid: String,
+    val ts: Long
 )
 
 data class LockerSiteGroup(
@@ -71,7 +85,29 @@ sealed interface BackupDecision {
 
 object LockerProtocol {
 
+    const val PRIVACY_VERSION = 1
+    private val SELF_ID_PATTERN = Regex("^\\d{15}$")
     private val SN_PATTERN = Regex("^[A-Za-z0-9_-]*[0-9][A-Za-z0-9_-]*$")
+
+    fun isValidSelfId(raw: String): Boolean = SELF_ID_PATTERN.matches(raw.trim())
+
+    fun buildOpenReport(
+        studentId: String,
+        order: LockerOrder,
+        opened: Boolean,
+        mid: String,
+        orderId: String,
+        ts: Long
+    ): LockerOpenReport = LockerOpenReport(
+        studentId = studentId.trim(),
+        cabinetSn = order.cabinetSn,
+        deviceGroupSn = order.cabinetGroupSn.ifBlank { order.cabinetSn },
+        cell = cellLabel(order),
+        result = if (opened) "opened" else "failed",
+        orderId = orderId,
+        mid = mid,
+        ts = ts
+    )
 
     fun groupLabel(location: String, count: Int): String = "$location（${count}台柜机同查）"
 

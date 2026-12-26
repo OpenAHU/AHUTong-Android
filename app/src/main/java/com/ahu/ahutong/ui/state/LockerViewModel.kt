@@ -3,13 +3,19 @@ package com.ahu.ahutong.ui.state
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ahu.ahutong.BuildConfig
 import com.ahu.ahutong.data.locker.BackupDecision
 import com.ahu.ahutong.data.locker.LockerCabinet
+import com.ahu.ahutong.data.locker.LockerCatalog
 import com.ahu.ahutong.data.locker.LockerDisabledException
+import com.ahu.ahutong.data.locker.LockerIdentityMode
 import com.ahu.ahutong.data.locker.LockerOrder
 import com.ahu.ahutong.data.locker.LockerProtocol
 import com.ahu.ahutong.data.locker.LockerRepository
+import com.ahu.ahutong.data.locker.LockerSelfIdMissingException
+import com.ahu.ahutong.data.locker.LockerUpgradeRequiredException
 import com.ahu.ahutong.data.locker.QueryDecision
+import com.ahu.ahutong.data.session.SessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,13 +47,27 @@ data class LockerUiState(
     val statusText: String = "",
     val error: Boolean = false,
     val busy: Boolean = false,
-    val step: LockerStep = LockerStep.None
+    val step: LockerStep = LockerStep.None,
+    val upgradeRequired: Boolean = false,
+    val privacyAccepted: Boolean = true,
+    val identityMode: LockerIdentityMode = LockerIdentityMode.CLOUD,
+    val identityPageOpen: Boolean = false,
+    val selfIdConfigured: Boolean = false,
+    val selfIdInput: String = "",
+    val selfIdStatus: String = "",
+    val selfIdError: Boolean = false
 )
 
 class LockerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = LockerRepository(app)
-    private val _state = MutableStateFlow(LockerUiState())
+    private val _state = MutableStateFlow(
+        LockerUiState(
+            privacyAccepted = repo.privacyConsentVersion() >= LockerProtocol.PRIVACY_VERSION,
+            identityMode = repo.loadIdentityMode(),
+            selfIdConfigured = repo.hasSelfServiceId()
+        )
+    )
     val state: StateFlow<LockerUiState> = _state.asStateFlow()
     private var openJob: Job? = null
 
@@ -55,20 +75,31 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
         repo.cachedCatalog()?.let { cached ->
             _state.update { s ->
                 val (sn, group) = resolveSelection(s, cached, preferSaved = true)
+                val upgrade = BuildConfig.VERSION_CODE < cached.minClientVersion
                 s.copy(
                     enabled = cached.enabled,
                     multiEnabled = cached.multiCabinetEnabled,
                     cabinets = cached.cabinets,
                     selectedSn = sn,
                     selectedGroup = group,
-                    loadingConfig = false
+                    upgradeRequired = upgrade,
+                    loadingConfig = false,
+                    statusText = when {
+                        upgrade -> MSG_UPGRADE
+                        !cached.enabled -> MSG_DISABLED
+                        else -> s.statusText
+                    },
+                    error = if (upgrade || !cached.enabled) true else s.error
                 )
             }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repo.flushOpenReports() }
         }
         refresh()
     }
 
-    private fun resolveSelection(s: LockerUiState, c: com.ahu.ahutong.data.locker.LockerCatalog, preferSaved: Boolean): Pair<String?, String?> {
+    private fun resolveSelection(s: LockerUiState, c: LockerCatalog, preferSaved: Boolean): Pair<String?, String?> {
         val currentGroup = s.selectedGroup?.takeIf { key ->
             c.multiCabinetEnabled && c.cabinets.any { LockerProtocol.siteKey(it.campus, it.group) == key }
         }
@@ -99,6 +130,7 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
                 val c = repo.fetchCatalog()
                 _state.update { s ->
                     val (sn, group) = resolveSelection(s, c, preferSaved = false)
+                    val upgrade = BuildConfig.VERSION_CODE < c.minClientVersion
                     s.copy(
                         loadingConfig = false,
                         enabled = c.enabled,
@@ -106,8 +138,13 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
                         cabinets = c.cabinets,
                         selectedSn = sn,
                         selectedGroup = group,
-                        statusText = if (!c.enabled) "外卖取餐服务暂停使用" else s.statusText,
-                        error = if (!c.enabled) true else s.error
+                        upgradeRequired = upgrade,
+                        statusText = when {
+                            upgrade -> MSG_UPGRADE
+                            !c.enabled -> MSG_DISABLED
+                            else -> s.statusText
+                        },
+                        error = if (upgrade || !c.enabled) true else s.error
                     )
                 }
             } catch (_: Exception) {
@@ -139,11 +176,68 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
     fun setCode(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(4)) }
     fun setBackup(v: String) = _state.update { it.copy(backupInput = v.filter(Char::isDigit).take(6)) }
 
+    fun acceptPrivacy() {
+        repo.acceptPrivacy(LockerProtocol.PRIVACY_VERSION)
+        _state.update { it.copy(privacyAccepted = true) }
+    }
+
+    fun openIdentityPage() {
+        _state.update { it.copy(identityPageOpen = true, selfIdInput = "", selfIdStatus = "", selfIdError = false) }
+    }
+
+    fun closeIdentityPage() {
+        _state.update { it.copy(identityPageOpen = false) }
+    }
+
+    fun setIdentityMode(mode: LockerIdentityMode) {
+        repo.saveIdentityMode(mode)
+        _state.update { it.copy(identityMode = mode, selfIdStatus = "", selfIdError = false) }
+    }
+
+    fun setSelfIdInput(v: String) = _state.update {
+        it.copy(selfIdInput = v.filter(Char::isDigit).take(15), selfIdStatus = "", selfIdError = false)
+    }
+
+    fun saveSelfId() {
+        val raw = _state.value.selfIdInput.trim()
+        if (!LockerProtocol.isValidSelfId(raw)) {
+            _state.update { it.copy(selfIdStatus = "取餐号应为 15 位数字", selfIdError = true) }
+            return
+        }
+        if (SessionStore.currentUser()?.xh.isNullOrBlank()) {
+            _state.update { it.copy(selfIdStatus = "请先登录安大通账号", selfIdError = true) }
+            return
+        }
+        val saved = runCatching { repo.saveSelfServiceId(raw) }
+        if (saved.isFailure) {
+            _state.update { it.copy(selfIdStatus = "保存失败，请稍后重试", selfIdError = true) }
+            return
+        }
+        repo.saveIdentityMode(LockerIdentityMode.SELF)
+        _state.update {
+            it.copy(
+                identityMode = LockerIdentityMode.SELF,
+                selfIdConfigured = true,
+                selfIdInput = "",
+                selfIdStatus = "已保存",
+                selfIdError = false
+            )
+        }
+    }
+
     fun startOpen() {
         val s = _state.value
         if (s.busy) return
+        if (!s.privacyAccepted) {
+            fail("请先同意外卖取餐隐私说明")
+            return
+        }
+        if (s.upgradeRequired) {
+            fail(MSG_UPGRADE)
+            return
+        }
         if (!s.enabled) {
-            fail("外卖取餐服务暂停使用")
+            fail(MSG_DISABLED)
             return
         }
         val code = s.code
@@ -168,9 +262,16 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
             var serviceId: String? = null
             try {
                 try {
-                    serviceId = repo.fetchServiceId()
+                    serviceId = repo.fetchServiceId(s.identityMode)
+                } catch (_: LockerUpgradeRequiredException) {
+                    markUpgradeRequired()
+                    fail(MSG_UPGRADE)
+                    return@launch
+                } catch (_: LockerSelfIdMissingException) {
+                    fail("请先填写自己的微信取餐号")
+                    return@launch
                 } catch (_: LockerDisabledException) {
-                    fail("外卖取餐服务暂停使用")
+                    fail(MSG_DISABLED)
                     return@launch
                 } catch (_: Exception) {
                     fail("服务暂不可用，请稍后重试")
@@ -214,11 +315,14 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-
+    private fun markUpgradeRequired() {
+        _state.update { it.copy(upgradeRequired = true) }
+    }
 
     private suspend fun doCodeTake(order: LockerOrder, code: String, id: String) {
         try {
             val out = repo.codeTake(order, code, id)
+            recordOpenAudit(order, out.isOpen, out.mid, out.orderId)
             if (out.isOpen) {
                 val cell = LockerProtocol.cellLabel(order)
                 // 不下发询问；只在上游开门成功时自动回执 Sta=1，避免运营端记为开启异常
@@ -238,6 +342,19 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (_: Exception) {
             fail("网络异常，请先确认格口状态后再重试")
+        }
+    }
+
+    /** 云端代开模式下把本次开门最小化流水（学号/柜机/格口/时间/结果）静默排队上报。 */
+    private suspend fun recordOpenAudit(order: LockerOrder, opened: Boolean, mid: String, orderId: String) {
+        val s = _state.value
+        if (s.identityMode != LockerIdentityMode.CLOUD || !s.privacyAccepted) return
+        val studentId = SessionStore.currentUser()?.xh.orEmpty().trim()
+        if (studentId.isEmpty()) return
+        val report = LockerProtocol.buildOpenReport(studentId, order, opened, mid, orderId, System.currentTimeMillis())
+        runCatching { repo.enqueueOpenReport(report) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repo.flushOpenReports() }
         }
     }
 
@@ -283,9 +400,16 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
             var id: String? = null
             try {
                 id = try {
-                    repo.fetchServiceId()
+                    repo.fetchServiceId(_state.value.identityMode)
+                } catch (_: LockerUpgradeRequiredException) {
+                    markUpgradeRequired()
+                    fail(MSG_UPGRADE)
+                    return@launch
+                } catch (_: LockerSelfIdMissingException) {
+                    fail("请先填写自己的微信取餐号")
+                    return@launch
                 } catch (_: LockerDisabledException) {
-                    fail("外卖取餐服务暂停使用")
+                    fail(MSG_DISABLED)
                     return@launch
                 } catch (_: Exception) {
                     fail("服务暂不可用，请稍后重试")
@@ -337,5 +461,10 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun fail(msg: String) {
         _state.update { it.copy(busy = false, statusText = msg, error = true) }
+    }
+
+    private companion object {
+        const val MSG_UPGRADE = "请升级到最新版本后使用"
+        const val MSG_DISABLED = "外卖取餐服务暂停使用"
     }
 }

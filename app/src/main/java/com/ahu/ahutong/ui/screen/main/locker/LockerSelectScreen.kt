@@ -196,7 +196,7 @@ fun LockerSelectScreen(
 }
 
 @Composable
-private fun CardWithRippleClip(content: @Composable ColumnScope.() -> Unit) {
+internal fun CardWithRippleClip(content: @Composable ColumnScope.() -> Unit) {
     val clipShape = if (LocalAppUiTheme.current == AppUiTheme.MIUIX) {
         SmoothRoundedCornerShape(16.dp)
     } else {

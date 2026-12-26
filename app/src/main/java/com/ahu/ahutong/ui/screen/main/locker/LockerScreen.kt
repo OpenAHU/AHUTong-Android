@@ -29,7 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ahu.ahutong.data.locker.LockerIdentityMode
 import com.ahu.ahutong.data.locker.LockerProtocol
 import com.ahu.ahutong.ui.components.AppButton
 import com.ahu.ahutong.ui.components.AppButtonVariant
@@ -56,8 +59,10 @@ import com.ahu.ahutong.ui.components.LocalAppUiTheme
 import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import com.ahu.ahutong.ui.components.AppTextField
 import com.ahu.ahutong.ui.components.SettingsActionRow
+import com.ahu.ahutong.ui.haptics.HapticCheckbox
 import com.ahu.ahutong.ui.screen.scan.QrAnalyzer
 import com.ahu.ahutong.ui.state.LockerStep
+import com.ahu.ahutong.ui.state.LockerUiState
 import com.ahu.ahutong.ui.state.LockerViewModel
 import java.util.concurrent.Executors
 
@@ -65,13 +70,20 @@ import java.util.concurrent.Executors
 fun LockerScreen(
     onBack: () -> Unit,
     onOpenCabinetSelect: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     viewModel: LockerViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+    var privacyTicked by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.beginFeedbackScan() else Unit
+    }
+
+    if (state.identityPageOpen) {
+        LockerIdentityScreen(state = state, viewModel = viewModel, onBack = viewModel::closeIdentityPage)
+        return
     }
 
     if (state.scanning) {
@@ -121,6 +133,7 @@ fun LockerScreen(
                     SettingsActionRow(
                         title = "选择柜机",
                         subtitle = when {
+                            state.upgradeRequired -> "请升级到最新版本后使用"
                             !state.enabled -> "外卖取餐服务暂停使用"
                             state.cabinets.isEmpty() && state.loadingConfig -> "正在加载柜机列表"
                             state.cabinets.isEmpty() -> "暂无柜机，可点击下方扫码反馈"
@@ -138,16 +151,26 @@ fun LockerScreen(
                     value = state.code,
                     onValueChange = viewModel::setCode,
                     label = "取餐码",
-                    enabled = !state.busy && state.enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.busy && state.enabled && !state.upgradeRequired,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 AppButton(
                     onClick = viewModel::startOpen,
-                    enabled = !state.busy && state.enabled && state.cabinets.isNotEmpty(),
+                    enabled = !state.busy && state.enabled && !state.upgradeRequired && state.cabinets.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (state.busy) "请稍候" else "查询", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
+                Text(
+                    text = if (state.identityMode == LockerIdentityMode.CLOUD) {
+                        "本次代开会记入你的学号流水"
+                    } else {
+                        "取餐记录会记在你自己的微信号名下，与官方小程序一致"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (state.statusText.isNotEmpty()) {
                     Text(
                         text = state.statusText,
@@ -155,6 +178,16 @@ fun LockerScreen(
                         color = if (state.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                     )
                 }
+            }
+
+            CardWithRippleClip {
+                SettingsActionRow(
+                    title = "取餐身份",
+                    subtitle = if (state.identityMode == LockerIdentityMode.CLOUD) "云端代开" else "自己填写",
+                    onClick = viewModel::openIdentityPage,
+                    showChevron = true,
+                    showDivider = false
+                )
             }
 
             TextButton(
@@ -199,6 +232,7 @@ fun LockerScreen(
                     value = state.backupInput,
                     onValueChange = viewModel::setBackup,
                     label = "备用取件码",
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
@@ -249,6 +283,58 @@ fun LockerScreen(
             actions = listOf(
                 AppDialogAction(label = "取消", onClick = viewModel::cancelStep, style = AppDialogActionStyle.Neutral, enabled = !state.busy),
                 AppDialogAction(label = "确认开门", onClick = viewModel::confirmOpenDoor, style = AppDialogActionStyle.Primary, enabled = !state.busy)
+            )
+        )
+    }
+
+    if (!state.privacyAccepted) {
+        AppDialog(
+            title = "外卖取餐隐私说明",
+            onDismiss = onBack,
+            contentScrollable = true,
+            content = {
+                Text(
+                    text = "为了在发生错拿、失窃等争议时能够追溯，云端代开模式下每次开柜都会向安大通服务器记录学号、柜机编号、格口、开门时间与开门结果",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "这些记录仅用于争议追溯与安全审计，保存 30 天后自动删除，不记录取餐码、手机号或 IP",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "服务号身份只存放在服务端，客户端不保存；你也可以在取餐身份中改用自己填写的微信取餐号，改用后直连官方接口，不经过安大通服务器",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { privacyTicked = !privacyTicked },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HapticCheckbox(checked = privacyTicked, onCheckedChange = null)
+                    Text(
+                        text = "我已阅读并同意《外卖取餐隐私说明》",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                TextButton(onClick = onOpenPrivacy) {
+                    Text("查看《隐私政策》", style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            actions = listOf(
+                AppDialogAction(label = "不同意", onClick = onBack, style = AppDialogActionStyle.Neutral),
+                AppDialogAction(
+                    label = "同意并继续",
+                    onClick = {
+                        privacyTicked = false
+                        viewModel.acceptPrivacy()
+                    },
+                    style = AppDialogActionStyle.Primary,
+                    enabled = privacyTicked
+                )
             )
         )
     }
@@ -337,4 +423,76 @@ private fun SelectRow(
             Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+@Composable
+private fun LockerIdentityScreen(
+    state: LockerUiState,
+    viewModel: LockerViewModel,
+    onBack: () -> Unit
+) {
+    AppPageScaffold(
+        title = "取餐身份",
+        onBack = onBack,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = {
+            CardWithRippleClip {
+                SettingsActionRow(
+                    title = "云端代开",
+                    subtitle = "安大通服务号代开，记录学号流水",
+                    value = if (state.identityMode == LockerIdentityMode.CLOUD) "当前" else null,
+                    onClick = { viewModel.setIdentityMode(LockerIdentityMode.CLOUD) },
+                    showChevron = false,
+                    showDivider = true
+                )
+                SettingsActionRow(
+                    title = "自己填写",
+                    subtitle = "用你自己的微信身份，直连官方接口，不经安大通服务器",
+                    value = if (state.identityMode == LockerIdentityMode.SELF) "当前" else null,
+                    onClick = { viewModel.setIdentityMode(LockerIdentityMode.SELF) },
+                    showChevron = false,
+                    showDivider = false
+                )
+            }
+            if (state.identityMode == LockerIdentityMode.SELF) {
+                AppSectionCard {
+                    if (state.selfIdConfigured) {
+                        Text(
+                            text = "已保存你自己的微信取餐号",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    AppTextField(
+                        value = state.selfIdInput,
+                        onValueChange = viewModel::setSelfIdInput,
+                        label = "微信取餐号（15 位）",
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    AppButton(
+                        onClick = viewModel::saveSelfId,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("保存", textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                    if (state.selfIdStatus.isNotEmpty()) {
+                        Text(
+                            text = state.selfIdStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.selfIdError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("如何获取", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "1. 在 Windows 电脑上登录你自己的微信\n2. 打开小煌柜小程序并停在首页\n3. 运行配套的获取取餐号工具，约 8 秒后显示 15 位数字\n4. 复制后粘贴到上方输入框保存",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    )
 }

@@ -726,6 +726,7 @@ fun Main(
                 com.ahu.ahutong.ui.screen.main.locker.LockerScreen(
                     onBack = { navController.popBackStack() },
                     onOpenCabinetSelect = { navController.navigate("locker_pickup/select") },
+                    onOpenPrivacy = { navController.navigate("settings__privacy_policy") },
                     viewModel = lvm
                 )
             }

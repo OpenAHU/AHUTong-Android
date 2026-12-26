@@ -1,6 +1,9 @@
 package com.ahu.ahutong.data.locker
 
 import android.content.Context
+import com.ahu.ahutong.BuildConfig
+import com.ahu.ahutong.data.security.SecureStorage
+import com.ahu.ahutong.data.session.SessionStore
 import java.io.IOException
 import java.math.BigDecimal
 import kotlinx.coroutines.async
@@ -16,6 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class LockerDisabledException : IOException("取餐服务已暂停")
+class LockerUpgradeRequiredException : IOException("需要升级客户端")
+class LockerSelfIdMissingException : IOException("尚未填写自己的取餐号")
 
 /** 网络层：只和 inchangejiang 配置服务及递易接口通信，绝不携带宿主的校园 cookie 与登录拦截器。 */
 class LockerRepository(context: Context) {
@@ -39,7 +44,10 @@ class LockerRepository(context: Context) {
     }
 
     suspend fun fetchCatalog(): LockerCatalog = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("$cfgBase/config").header("Cache-Control", "no-cache").build()
+        val req = Request.Builder().url("$cfgBase/config")
+            .header("Cache-Control", "no-cache")
+            .clientVersion()
+            .build()
         try {
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
@@ -59,7 +67,10 @@ class LockerRepository(context: Context) {
         runCatching {
             val body = JSONObject().put("input", input.trim()).toString()
                 .toRequestBody("application/json; charset=utf-8".toMediaType())
-            val req = Request.Builder().url("$cfgBase/submit").post(body).build()
+            val req = Request.Builder().url("$cfgBase/submit")
+                .clientVersion()
+                .post(body)
+                .build()
             http.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 val json = runCatching { JSONObject(text) }.getOrNull() ?: throw IOException("响应异常 HTTP ${resp.code}")
@@ -80,13 +91,22 @@ class LockerRepository(context: Context) {
      * 开门前必须调用一次的取号。返回的字符串只允许活在本次开门的局部变量里：
      * 不写 prefs、不写文件、不进 ViewModel 状态。
      */
-    suspend fun fetchServiceId(): String = withContext(Dispatchers.IO) {
+    suspend fun fetchServiceId(mode: LockerIdentityMode): String = withContext(Dispatchers.IO) {
+        if (mode == LockerIdentityMode.SELF) {
+            return@withContext loadSelfServiceId()?.takeIf { LockerProtocol.isValidSelfId(it) }
+                ?: throw LockerSelfIdMissingException()
+        }
         val req = Request.Builder().url("$cfgBase/id")
             .header("Cache-Control", "no-store")
             .header("Pragma", "no-cache")
+            .clientVersion()
             .build()
         http.newCall(req).execute().use { resp ->
-            if (resp.code == 503) throw LockerDisabledException()
+            if (resp.code == 503) {
+                val text = resp.body?.string().orEmpty()
+                if (text.contains("upgrade_required")) throw LockerUpgradeRequiredException()
+                throw LockerDisabledException()
+            }
             if (!resp.isSuccessful) throw IOException("取号失败 HTTP ${resp.code}")
             val obj = JSONObject(resp.body?.string().orEmpty())
             val id = obj.optString("thirdUserId")
@@ -217,7 +237,8 @@ class LockerRepository(context: Context) {
         return LockerCatalog(
             enabled = json.optBoolean("enabled", false),
             multiCabinetEnabled = json.optBoolean("multiCabinetEnabled", true),
-            cabinets = list
+            cabinets = list,
+            minClientVersion = json.optInt("minClientVersion", 0)
         )
     }
 
@@ -232,9 +253,119 @@ class LockerRepository(context: Context) {
         prefs.edit().putString(KEY_SEL_KIND, kind).putString(KEY_SEL_VALUE, value).apply()
     }
 
+    // ---- 取餐身份（云端代开 / 自己填写） ----
+
+    fun loadIdentityMode(): LockerIdentityMode =
+        if (prefs.getString(KEY_IDENTITY_MODE, null) == "self") LockerIdentityMode.SELF else LockerIdentityMode.CLOUD
+
+    fun saveIdentityMode(mode: LockerIdentityMode) {
+        prefs.edit().putString(KEY_IDENTITY_MODE, if (mode == LockerIdentityMode.SELF) "self" else "cloud").apply()
+    }
+
+    /** 自填取餐号只以 Android Keystore 加密存储在本机，不上传、不写日志、不进入状态。 */
+    fun hasSelfServiceId(): Boolean = !loadSelfServiceId().isNullOrBlank()
+
+    fun loadSelfServiceId(): String? = runCatching { SecureStorage.getString(selfIdKey()) }.getOrNull()
+
+    fun saveSelfServiceId(raw: String) {
+        SecureStorage.putString(selfIdKey(), raw.trim())
+    }
+
+    private fun selfIdKey(): String = KEY_SELF_ID_PREFIX + SessionStore.currentUser()?.xh.orEmpty()
+
+    // ---- 隐私同意 ----
+
+    fun privacyConsentVersion(): Int = prefs.getInt(KEY_PRIVACY_CONSENT_VERSION, 0)
+
+    fun acceptPrivacy(version: Int) {
+        prefs.edit().putInt(KEY_PRIVACY_CONSENT_VERSION, version).apply()
+    }
+
+    // ---- 开门流水上报（学号 + 柜机 + 格口 + 时间 + 结果；静默排队重试） ----
+
+    suspend fun enqueueOpenReport(report: LockerOpenReport) = withContext(Dispatchers.IO) {
+        runCatching {
+            val items = readPendingReports().toMutableList()
+            items.add(JSONObject().apply {
+                put("studentId", report.studentId)
+                put("cabinetSn", report.cabinetSn)
+                put("deviceGroupSn", report.deviceGroupSn)
+                put("cell", report.cell)
+                put("result", report.result)
+                put("orderId", report.orderId)
+                put("mid", report.mid)
+                put("ts", report.ts)
+            })
+            while (items.size > MAX_PENDING_REPORTS) items.removeAt(0)
+            prefs.edit().putString(KEY_PENDING_REPORTS, JSONArray(items).toString()).apply()
+        }
+    }
+
+    suspend fun flushOpenReports() = withContext(Dispatchers.IO) {
+        runCatching {
+            val items = readPendingReports()
+            if (items.isEmpty()) return@runCatching
+            val remaining = mutableListOf<JSONObject>()
+            var blocked = false
+            for (item in items) {
+                if (blocked) {
+                    remaining.add(item)
+                    continue
+                }
+                when (postOpenReport(item)) {
+                    true -> Unit
+                    false -> {
+                        remaining.add(item)
+                        blocked = true
+                    }
+                    null -> Unit
+                }
+            }
+            prefs.edit().putString(KEY_PENDING_REPORTS, JSONArray(remaining).toString()).apply()
+        }
+    }
+
+    /** true 成功 / false 可重试失败 / null 4xx 丢弃 */
+    private fun postOpenReport(item: JSONObject): Boolean? {
+        return try {
+            val req = Request.Builder().url("$cfgBase/open-report")
+                .header("Content-Type", "application/json; charset=utf-8")
+                .clientVersion()
+                .post(item.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                when {
+                    resp.isSuccessful -> true
+                    // 服务端上报接口尚未部署时返回 404，保留队列等待上线后补传
+                    resp.code == 404 -> false
+                    resp.code in 400..499 -> null
+                    else -> false
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun readPendingReports(): List<JSONObject> {
+        val raw = prefs.getString(KEY_PENDING_REPORTS, null)?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun Request.Builder.clientVersion(): Request.Builder =
+        header("X-Client-Version", BuildConfig.VERSION_CODE.toString())
+
     private companion object {
         const val KEY_CATALOG = "catalog_json"
         const val KEY_SEL_KIND = "selected_kind"
         const val KEY_SEL_VALUE = "selected_value"
+        const val KEY_IDENTITY_MODE = "identity_mode"
+        const val KEY_SELF_ID_PREFIX = "locker_self_id_"
+        const val KEY_PRIVACY_CONSENT_VERSION = "privacy_consent_version"
+        const val KEY_PENDING_REPORTS = "pending_open_reports"
+        const val MAX_PENDING_REPORTS = 50
     }
 }

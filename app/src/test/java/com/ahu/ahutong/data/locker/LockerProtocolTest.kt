@@ -139,4 +139,31 @@ class LockerProtocolTest {
         assertEquals("s2" to null, LockerProtocol.defaultSelection(true, singles))
         assertTrue(LockerProtocol.defaultSelection(true, emptyList()) == (null to null))
     }
+    @Test
+    fun selfIdValidationAcceptsOnlyFifteenDigits() {
+        assertTrue(LockerProtocol.isValidSelfId("123456789012345"))
+        assertTrue(LockerProtocol.isValidSelfId(" 123456789012345 "))
+        assertTrue(!LockerProtocol.isValidSelfId("12345678901234"))
+        assertTrue(!LockerProtocol.isValidSelfId("1234567890123456"))
+        assertTrue(!LockerProtocol.isValidSelfId("12345678901234a"))
+        assertTrue(!LockerProtocol.isValidSelfId(""))
+    }
+
+    @Test
+    fun openReportCarriesMinimalAuditFieldsOnly() {
+        val o = order("1", "1").copy(cabinetSn = "SN1", cabinetGroupSn = "DG1", showCellSnType = 1, cellSn = "A01")
+        val r = LockerProtocol.buildOpenReport(" 2023123456 ", o, opened = true, mid = "MID", orderId = "OID", ts = 1700000000000L)
+        assertEquals("2023123456", r.studentId)
+        assertEquals("SN1", r.cabinetSn)
+        assertEquals("DG1", r.deviceGroupSn)
+        assertEquals("A01", r.cell)
+        assertEquals("opened", r.result)
+        assertEquals("MID", r.mid)
+        assertEquals("OID", r.orderId)
+        assertEquals(1700000000000L, r.ts)
+        // 柜组 SN 缺失时回落为柜机 SN；失败结果记为 failed
+        val r2 = LockerProtocol.buildOpenReport("2023123456", o.copy(cabinetGroupSn = ""), opened = false, mid = "", orderId = "", ts = 1L)
+        assertEquals("SN1", r2.deviceGroupSn)
+        assertEquals("failed", r2.result)
+    }
 }
