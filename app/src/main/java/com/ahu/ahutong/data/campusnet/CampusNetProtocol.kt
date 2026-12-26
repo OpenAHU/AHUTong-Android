@@ -60,7 +60,8 @@ data class CampusNetClientInfo(
  */
 object CampusNetProtocol {
 
-    const val PORTAL_ORIGIN = "http://172.16.253.3:803"
+    // 校园网认证门户为内网 captive portal，仅 80/803 明文 HTTP，认证前无法访问 HTTPS
+    const val PORTAL_ORIGIN = "http://172.16.253.3:803" // NOSONAR
     const val LOGIN_PATH = "/eportal/portal/login"
     const val LOGOUT_PATH = "/eportal/portal/logout"
 
@@ -70,7 +71,7 @@ object CampusNetProtocol {
      */
     const val STATUS_PATH = "/drcom/chkstatus"
 
-    const val STATUS_ORIGIN = "http://172.16.253.3"
+    const val STATUS_ORIGIN = "http://172.16.253.3" // NOSONAR
 
     /** 门户前端脚本版本与页面版本，对应抓包的 `jsVersion` / `v`。 */
     const val JS_VERSION = "4.5.2"
