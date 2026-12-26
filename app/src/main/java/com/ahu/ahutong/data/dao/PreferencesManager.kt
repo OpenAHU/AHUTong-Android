@@ -86,6 +86,9 @@ object PreferencesKeys {
     val BOOTSTRAP_TRAINING_ONBOARDING_CLAIMED =
         booleanPreferencesKey("bootstrap_training_onboarding_claimed")
     val BEHAVIOR_RETENTION_DAYS = intPreferencesKey("behavior_retention_days")
+
+    /** 校园网认证页保存的账号（非凭据，密码走 CredentialVault）；空串表示未保存。 */
+    val CAMPUS_NET_ACCOUNT = stringPreferencesKey("campus_net_account")
 }
 
 private val Context.dataStore by preferencesDataStore(name = "user_pref")
@@ -558,4 +561,14 @@ class PreferencesManager @Inject constructor(@param:ApplicationContext private v
         }
     }
 
+    override val campusNetAccount: Flow<String> = preferences { prefs ->
+        prefs[PreferencesKeys.CAMPUS_NET_ACCOUNT].orEmpty()
+    }
+
+    override suspend fun setCampusNetAccount(value: String) {
+        editPreferences { prefs ->
+            if (value.isBlank()) prefs.remove(PreferencesKeys.CAMPUS_NET_ACCOUNT)
+            else prefs[PreferencesKeys.CAMPUS_NET_ACCOUNT] = value
+        }
+    }
 }

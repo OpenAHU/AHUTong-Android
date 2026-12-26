@@ -738,6 +738,11 @@ fun Main(
                     viewModel = lvm
                 )
             }
+            animatedComposable("campus_net_auth") {
+                com.ahu.ahutong.ui.screen.main.campusnet.CampusNetScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
             animatedComposable("exam") {
                 Exam(
                     examViewModel = examViewModel,
