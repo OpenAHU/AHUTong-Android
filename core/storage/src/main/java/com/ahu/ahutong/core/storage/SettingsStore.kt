@@ -159,4 +159,10 @@ interface SettingsStore {
 
     /** 认领本档位的首次训练引导；返回 true 表示这次调用是第一次。 */
     suspend fun claimBootstrapTrainingOnboardingForProfile(profileKey: String): Boolean
+
+    /** 校园网认证保存的账号（非凭据）。密码在 CredentialVault 的 campusNetPassword。 */
+    val campusNetAccount: Flow<String>
+        get() = kotlinx.coroutines.flow.flowOf("")
+
+    suspend fun setCampusNetAccount(value: String) {}
 }
