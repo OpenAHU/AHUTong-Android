@@ -160,16 +160,25 @@ class LockerRepository(context: Context) {
 
     data class CodeTakeOutcome(val isOpen: Boolean, val mid: String, val orderId: String, val message: String)
 
-    suspend fun codeTake(order: LockerOrder, mealCode: String, serviceId: String): CodeTakeOutcome =
+    suspend fun codeTake(
+        order: LockerOrder,
+        mealCode: String,
+        serviceId: String,
+        repeatOpen: Boolean = false,
+        mid: String = ""
+    ): CodeTakeOutcome =
         withContext(Dispatchers.IO) {
             val body = JSONObject()
                 .put("ThirdUserId", serviceId)
-                .put("RepeatOpen", false)
+                .put("RepeatOpen", repeatOpen)
                 .put("DeviceBoxId", exactNumberOrString(order.deviceBoxId))
                 .put("MealCode", mealCode)
                 .put("SourceType", 2)
                 .put("DeviceSN", order.cabinetGroupSn.ifBlank { order.cabinetSn })
                 .put("DeviceOrderId", exactNumberOrString(order.deviceOrderId))
+            if (repeatOpen && mid.isNotBlank()) {
+                body.put("Mid", exactNumberOrString(mid))
+            }
             val r = post("$vendorBase/Device/CodeTake", body)
             val d = r.optJSONObject("data")
             val msg = d?.optString("msg").orEmpty().let { if (it == "null") "" else it }

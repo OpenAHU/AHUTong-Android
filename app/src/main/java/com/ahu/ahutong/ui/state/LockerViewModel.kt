@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class LockerOpened(val order: LockerOrder, val code: String, val mid: String)
+
 sealed interface LockerStep {
     data object None : LockerStep
     data class NeedBackup(val digits: Int, val candidates: List<LockerOrder>, val code: String) : LockerStep
@@ -51,27 +53,32 @@ data class LockerUiState(
     val upgradeRequired: Boolean = false,
     val privacyAccepted: Boolean = true,
     val identityMode: LockerIdentityMode = LockerIdentityMode.CLOUD,
-    val identityPageOpen: Boolean = false,
+    val showPrivacyDialog: Boolean = false,
     val selfIdConfigured: Boolean = false,
     val selfIdInput: String = "",
     val selfIdStatus: String = "",
-    val selfIdError: Boolean = false
+    val selfIdError: Boolean = false,
+    val lastOpened: LockerOpened? = null
 )
 
 class LockerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = LockerRepository(app)
-    private val _state = MutableStateFlow(
-        LockerUiState(
-            privacyAccepted = repo.privacyConsentVersion() >= LockerProtocol.PRIVACY_VERSION,
-            identityMode = repo.loadIdentityMode(),
-            selfIdConfigured = repo.hasSelfServiceId()
-        )
-    )
+    private val _state = MutableStateFlow(LockerUiState())
     val state: StateFlow<LockerUiState> = _state.asStateFlow()
     private var openJob: Job? = null
 
     init {
+        val accepted = repo.privacyConsentVersion() >= LockerProtocol.PRIVACY_VERSION
+        val storedMode = repo.loadIdentityMode()
+        if (!accepted && storedMode != LockerIdentityMode.SELF) {
+            repo.saveIdentityMode(LockerIdentityMode.SELF)
+        }
+        _state.value = LockerUiState(
+            privacyAccepted = accepted,
+            identityMode = if (accepted) storedMode else LockerIdentityMode.SELF,
+            selfIdConfigured = repo.hasSelfServiceId()
+        )
         repo.cachedCatalog()?.let { cached ->
             _state.update { s ->
                 val (sn, group) = resolveSelection(s, cached, preferSaved = true)
@@ -163,14 +170,14 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.cabinets.none { it.sn == sn }) return
         repo.saveSelection("sn", sn)
         openJob?.cancel()
-        _state.update { it.copy(selectedSn = sn, selectedGroup = null, step = LockerStep.None, busy = false, statusText = "", error = false) }
+        _state.update { it.copy(selectedSn = sn, selectedGroup = null, step = LockerStep.None, busy = false, statusText = "", error = false, lastOpened = null) }
     }
 
     fun selectGroup(groupKey: String) {
         if (_state.value.cabinets.none { LockerProtocol.siteKey(it.campus, it.group) == groupKey }) return
         repo.saveSelection("group", groupKey)
         openJob?.cancel()
-        _state.update { it.copy(selectedSn = null, selectedGroup = groupKey, step = LockerStep.None, busy = false, statusText = "", error = false) }
+        _state.update { it.copy(selectedSn = null, selectedGroup = groupKey, step = LockerStep.None, busy = false, statusText = "", error = false, lastOpened = null) }
     }
 
     fun setCode(v: String) = _state.update { it.copy(code = v.filter(Char::isDigit).take(4)) }
@@ -178,20 +185,26 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun acceptPrivacy() {
         repo.acceptPrivacy(LockerProtocol.PRIVACY_VERSION)
-        _state.update { it.copy(privacyAccepted = true) }
+        repo.saveIdentityMode(LockerIdentityMode.CLOUD)
+        _state.update {
+            it.copy(privacyAccepted = true, identityMode = LockerIdentityMode.CLOUD, showPrivacyDialog = false, lastOpened = null)
+        }
     }
 
-    fun openIdentityPage() {
-        _state.update { it.copy(identityPageOpen = true, selfIdInput = "", selfIdStatus = "", selfIdError = false) }
+    fun declinePrivacy() {
+        repo.saveIdentityMode(LockerIdentityMode.SELF)
+        _state.update {
+            it.copy(identityMode = LockerIdentityMode.SELF, showPrivacyDialog = false, lastOpened = null)
+        }
     }
 
-    fun closeIdentityPage() {
-        _state.update { it.copy(identityPageOpen = false) }
-    }
-
-    fun setIdentityMode(mode: LockerIdentityMode) {
+    fun selectIdentityMode(mode: LockerIdentityMode) {
+        if (mode == LockerIdentityMode.CLOUD && !_state.value.privacyAccepted) {
+            _state.update { it.copy(showPrivacyDialog = true) }
+            return
+        }
         repo.saveIdentityMode(mode)
-        _state.update { it.copy(identityMode = mode, selfIdStatus = "", selfIdError = false) }
+        _state.update { it.copy(identityMode = mode, showPrivacyDialog = false, selfIdStatus = "", selfIdError = false, lastOpened = null) }
     }
 
     fun setSelfIdInput(v: String) = _state.update {
@@ -199,7 +212,12 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveSelfId() {
-        val raw = _state.value.selfIdInput.trim()
+        val s = _state.value
+        val raw = s.selfIdInput.trim()
+        if (raw.isEmpty() && s.selfIdConfigured) {
+            _state.update { it.copy(selfIdInput = "", selfIdStatus = "", selfIdError = false) }
+            return
+        }
         if (!LockerProtocol.isValidSelfId(raw)) {
             _state.update { it.copy(selfIdStatus = "取餐号应为 15 位数字", selfIdError = true) }
             return
@@ -219,8 +237,9 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
                 identityMode = LockerIdentityMode.SELF,
                 selfIdConfigured = true,
                 selfIdInput = "",
-                selfIdStatus = "已保存",
-                selfIdError = false
+                selfIdStatus = "",
+                selfIdError = false,
+                lastOpened = null
             )
         }
     }
@@ -228,10 +247,6 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
     fun startOpen() {
         val s = _state.value
         if (s.busy) return
-        if (!s.privacyAccepted) {
-            fail("请先同意外卖取餐隐私说明")
-            return
-        }
         if (s.upgradeRequired) {
             fail(MSG_UPGRADE)
             return
@@ -239,6 +254,9 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
         if (!s.enabled) {
             fail(MSG_DISABLED)
             return
+        }
+        if (s.lastOpened != null) {
+            _state.update { it.copy(lastOpened = null) }
         }
         val code = s.code
         if (!code.matches(Regex("^\\d{4}$"))) {
@@ -319,9 +337,15 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(upgradeRequired = true) }
     }
 
-    private suspend fun doCodeTake(order: LockerOrder, code: String, id: String) {
+    private suspend fun doCodeTake(
+        order: LockerOrder,
+        code: String,
+        id: String,
+        repeatOpen: Boolean = false,
+        mid: String = ""
+    ) {
         try {
-            val out = repo.codeTake(order, code, id)
+            val out = repo.codeTake(order, code, id, repeatOpen = repeatOpen, mid = mid)
             recordOpenAudit(order, out.isOpen, out.mid, out.orderId)
             if (out.isOpen) {
                 val cell = LockerProtocol.cellLabel(order)
@@ -334,7 +358,8 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
                         backupInput = "",
                         step = LockerStep.None,
                         statusText = "开门成功：${order.cabinetLabel} 格口 $cell",
-                        error = false
+                        error = false,
+                        lastOpened = LockerOpened(order, code, out.mid)
                     )
                 }
             } else {
@@ -342,6 +367,48 @@ class LockerViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (_: Exception) {
             fail("网络异常，请先确认格口状态后再重试")
+        }
+    }
+
+    /** 取餐后再次开门：同一订单 RepeatOpen=true 并带上次 Mid，每次仍重新取号、回执与记流水。 */
+    fun repeatOpen() {
+        val s = _state.value
+        val last = s.lastOpened ?: return
+        if (s.busy) return
+        if (s.upgradeRequired) {
+            fail(MSG_UPGRADE)
+            return
+        }
+        if (!s.enabled) {
+            fail(MSG_DISABLED)
+            return
+        }
+        openJob?.cancel()
+        openJob = viewModelScope.launch(Dispatchers.IO) {
+            _state.update { it.copy(busy = true, step = LockerStep.None, statusText = "正在开门…", error = false) }
+            var id: String? = null
+            try {
+                id = try {
+                    repo.fetchServiceId(_state.value.identityMode)
+                } catch (_: LockerUpgradeRequiredException) {
+                    markUpgradeRequired()
+                    fail(MSG_UPGRADE)
+                    return@launch
+                } catch (_: LockerSelfIdMissingException) {
+                    fail("请先填写自己的微信取餐号")
+                    return@launch
+                } catch (_: LockerDisabledException) {
+                    fail(MSG_DISABLED)
+                    return@launch
+                } catch (_: Exception) {
+                    fail("服务暂不可用，请稍后重试")
+                    return@launch
+                }
+                doCodeTake(last.order, last.code, id, repeatOpen = true, mid = last.mid)
+            } finally {
+                id = null
+                _state.update { if (it.busy) it.copy(busy = false) else it }
+            }
         }
     }
 
