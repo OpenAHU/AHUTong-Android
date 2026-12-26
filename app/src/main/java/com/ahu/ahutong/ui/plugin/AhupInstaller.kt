@@ -1,33 +1,19 @@
 package com.ahu.ahutong.ui.plugin
 
+import com.ahu.ahutong.core.plugin.isPluginId
 import android.content.Context
 import android.net.Uri
-import android.util.Base64
+import java.util.Base64
 import android.util.Log
 import com.ahu.ahutong.core.plugin.PLUGIN_API_LEVEL
-import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.security.Signature
 import java.util.zip.ZipInputStream
 
-/**
- * .ahup v3 包的安装/校验/装载。
- *
- * 包格式（ZIP）：
- *   manifest.json
- *   plugin.apk        —— 插件的 unsigned release APK（自带 dex/resources/assets/native lib）
- *   icon.png
- *
- * 安全模型：
- * - 签名载荷 = SHA-256(plugin.apk 字节 + icon 字节 + "id\nversion\nentryClass")
- *   —— manifest 参与绑定，堵住"改 id 覆盖他人插件、读对方存储"。
- * - 验签需要公钥，因此 manifest 必须携带 `signerCert`（Base64 X.509）；
- *   `signerFingerprint` 是证书的 SHA-256，用于 TOFU 展示与"同一作者"判定。
- * - 同 id 覆盖安装时指纹必须一致，否则拒绝（防冒名）。
- *
- * v1/v2 包（裸 plugin.dex）不再支持：旧契约是 `@Composable Entry`，新加载模型下无法渲染。
- */
+/** v3 兼容可信原生包。v4 签名还绑定声明权限、网络域和页面类型。 */
 object AhupInstaller {
 
     private const val APK_FILE = "plugin.apk"
@@ -37,14 +23,28 @@ object AhupInstaller {
     private const val MAX_APK_BYTES = 32 * 1024 * 1024
 
     private fun pluginDir(context: Context, id: String): File =
-        File(context.filesDir, "ahup/$id")
+        File(context.filesDir, "ahup/$id").also { require(isPluginId(id)) }
 
     /** 方案 A 的载荷：插件自带的 unsigned release APK。 */
     fun apkFile(context: Context, id: String): File = File(pluginDir(context, id), APK_FILE)
 
+    /** Only called under the registry lock. Restore a package after an interrupted directory swap. */
+    internal fun recover(context: Context) {
+        val root = File(context.filesDir, "ahup_backup")
+        root.listFiles()?.filter { it.isDirectory && isPluginId(it.name) }?.forEach { backup ->
+            val target = pluginDir(context, backup.name)
+            if (target.exists()) backup.deleteRecursively()
+            else {
+                target.parentFile?.mkdirs()
+                if (!backup.renameTo(target)) Log.w(TAG, "无法恢复插件 ${backup.name}")
+            }
+        }
+        File(context.filesDir, "ahup_stage").deleteRecursively()
+    }
+
     fun installedIds(context: Context): List<String> =
         File(context.filesDir, "ahup").listFiles()?.filter {
-            File(it, MANIFEST_FILE).exists()
+            isPluginId(it.name) && File(it, MANIFEST_FILE).isFile
         }?.map { it.name }.orEmpty()
 
     fun manifestOf(context: Context, id: String): AhupManifest? = runCatching {
@@ -70,14 +70,16 @@ object AhupInstaller {
         return null
     }
 
-    /** 解析候选包（不落盘）：供安装确认弹窗展示元数据与签名状态。 */
+    /** 确认之前只解析和验签，不运行插件代码。 */
     fun inspect(context: Context, uri: Uri): AhupCandidate {
-        val entries = readZip(context, uri)
+        val input = context.contentResolver.openInputStream(uri) ?: throw AhupException("无法读取所选文件")
+        val entries = input.use(::readZip)
+        require(entries.size == 3) { "插件包文件数量不正确" }
         val manifestRaw = entries[MANIFEST_FILE]
             ?: throw AhupException("E_FORMAT：包内缺少 manifest.json")
         val manifest = AhupManifest.parse(manifestRaw.decodeToString())
 
-        if (manifest.format != AhupManifest.CURRENT_FORMAT) {
+        if (manifest.format !in 3..AhupManifest.CURRENT_FORMAT) {
             throw AhupException(
                 "E_FORMAT：该插件是旧格式（v${manifest.format}），当前版本不再支持，请用新版 SDK 重新打包"
             )
@@ -88,11 +90,14 @@ object AhupInstaller {
             )
         }
 
-        val apk = entries[APK_FILE] ?: throw AhupException("E_FORMAT：包内缺少 plugin.apk")
+        manifest.validate()
+        PluginRegistry.checkBuiltInEntry(manifest)
+        val apk = entries[manifest.contentFile] ?: throw AhupException("包内缺少 ${manifest.contentFile}")
         if (apk.size > MAX_APK_BYTES) throw AhupException("E_FORMAT：plugin.apk 过大")
         val icon = entries[manifest.iconFile]
             ?: throw AhupException("E_FORMAT：包内缺少 ${manifest.iconFile}")
 
+        if (manifest.declarative) parsePluginPage(apk, manifest)
         val existing = installedFingerprint(context, manifest.id)
         val incoming = manifest.signerFingerprint.takeIf { it.isNotBlank() }
         val signerChanged = existing != null && incoming != null &&
@@ -101,37 +106,107 @@ object AhupInstaller {
         return AhupCandidate(manifest, manifestRaw, apk, icon, status, signerChanged)
     }
 
-    /** 落盘安装（先 inspect 再装）。同 id 旧版本覆盖。 */
-    fun install(context: Context, candidate: AhupCandidate) {
+    /** 本地导入必须经过用户开启的开关，不能携带在线来源标记。 */
+    fun install(context: Context, candidate: AhupCandidate) = install(context, candidate, null, null)
+
+    internal fun install(context: Context, candidate: AhupCandidate, source: Component?, entries: List<Component>?) {
         val manifest = candidate.manifest
+        manifest.validate()
+        PluginRegistry.checkBuiltInEntry(manifest)
+        fun stillAllowed(): Boolean = if (source == null) AhupGate.isDevMode(context)
+            else entries != null && ComponentCatalog.isCurrent(entries) && source in entries &&
+                com.ahu.ahutong.data.dao.AHUCache.isPrivacyAccepted()
+        check(stillAllowed()) { "本地导入已关闭或在线清单已变化" }
+        check(AhupManifest.parse(candidate.manifestRaw.decodeToString()) == manifest)
         val existing = installedFingerprint(context, manifest.id)
-        val incoming = manifest.signerFingerprint.takeIf { it.isNotBlank() }
-        if (existing != null && incoming != null && !existing.equals(incoming, ignoreCase = true)) {
-            throw AhupException("E_SIGNER_CHANGED：该插件签名指纹已变化，请先卸载旧版本")
+        val status = verifySignature(manifest, candidate.apk, candidate.icon, existing)
+        check(installAllowed(manifest, status, existing)) { "插件签名或来源不受信任" }
+        if (source != null) {
+            check(source.accepts(manifest, status) && action(context, source) == ComponentAction.DOWNLOAD) {
+                "在线插件来源、版本或签名不符"
+            }
         }
 
         val dir = pluginDir(context, manifest.id)
-        dir.deleteRecursively()
-        dir.mkdirs()
-        File(dir, MANIFEST_FILE).writeBytes(candidate.manifestRaw)
-        File(dir, manifest.iconFile).writeBytes(candidate.icon)
-        val apk = File(dir, APK_FILE).apply { writeBytes(candidate.apk) }
+        val staging = File(context.filesDir, "ahup_stage/${manifest.id}")
+        val backup = File(context.filesDir, "ahup_backup/${manifest.id}")
+        dir.parentFile?.mkdirs()
+        backup.parentFile?.mkdirs()
+        check(!backup.exists() || dir.exists()) { "请先恢复上次安装" }
+        check(staging.deleteRecursively() && staging.mkdirs())
+        try {
+            File(staging, MANIFEST_FILE).writeBytes(candidate.manifestRaw)
+            File(staging, manifest.iconFile).writeBytes(candidate.icon)
+            val file = File(staging, manifest.contentFile)
+            file.outputStream().use { stream ->
+                check(file.setReadOnly())
+                stream.write(candidate.apk)
+            }
+            if (!manifest.declarative) extractNativeLibs(candidate.apk, staging)
+            File(staging, SIGNER_FILE).writeText(manifest.signerFingerprint)
+            if (source != null) {
+                File(staging, "distribution").writeText(source.sha256)
+                File(staging, "versionCode").writeText(source.code.toString())
+            }
+            File(staging, "installation").writeText(java.util.UUID.randomUUID().toString())
+            check(backup.deleteRecursively())
+            check(stillAllowed()) { "本地导入已关闭或在线清单已变化" }
+            if (dir.exists()) check(dir.renameTo(backup))
+            if (!staging.renameTo(dir)) {
+                if (backup.exists()) check(backup.renameTo(dir))
+                throw AhupException("插件更新失败")
+            }
+            backup.deleteRecursively()
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
 
-        // DexClassLoader 不会自动解 APK 内的 .so，必须自己落到 lib/<abi>/
-        extractNativeLibs(candidate.apk, dir)
+    fun distribution(context: Context, id: String): String? =
+        File(pluginDir(context, id), "distribution").takeIf { it.isFile }?.readText()
 
-        // Android 14+：动态加载的代码必须只读
-        apk.setReadOnly()
-        incoming?.let { File(dir, SIGNER_FILE).writeText(it) }
+    internal fun componentCode(context: Context, id: String): Long? =
+        File(pluginDir(context, id), "versionCode").takeIf { it.isFile }?.readText()?.toLongOrNull()?.takeIf { it > 0 }
 
-        Log.i(
-            TAG,
-            "插件已安装：${manifest.id} v${manifest.version}（format 3，API ${manifest.apiLevel}）"
-        )
+    internal fun action(context: Context, item: Component): ComponentAction = item.action(
+        PluginRegistry.hasBuiltIn(item.id), pluginDir(context, item.id).exists(),
+        distribution(context, item.id), componentCode(context, item.id)
+    )
+
+    /** 同一份包只更新目录版本，不重新下载，不重置实例授权。 */
+    internal fun reuse(context: Context, item: Component, entries: List<Component>) {
+        check(action(context, item) == ComponentAction.REUSE)
+        val manifest = checkNotNull(manifestOf(context, item.id))
+        check(manifest.id == item.id && manifest.version == item.version)
+        verifiedContent(context, manifest)
+        check(ComponentCatalog.isCurrent(entries) && item in entries)
+        val directory = pluginDir(context, item.id)
+        val tmp = File(directory, "versionCode.tmp")
+        tmp.writeText(item.code.toString())
+        check(tmp.renameTo(File(directory, "versionCode")))
+    }
+
+    fun installation(context: Context, id: String): String =
+        File(pluginDir(context, id), "installation").takeIf { it.isFile }?.readText() ?: "legacy"
+
+    fun verifiedContent(context: Context, manifest: AhupManifest): ByteArray {
+        manifest.validate()
+        val id = manifest.id
+        val dir = pluginDir(context, id)
+        val content = File(dir, manifest.contentFile).inputStream().use { it.readLimited(MAX_APK_BYTES) }
+        val icon = File(dir, manifest.iconFile).inputStream().use { it.readLimited(1024 * 1024) }
+        val existing = installedFingerprint(context, id)
+        val status = verifySignature(manifest, content, icon, existing)
+        check(existing != null && installAllowed(manifest, status, existing)) { "插件签名不受信任" }
+        if (distribution(context, id) != null) check(status == SignatureStatus.TRUSTED) { "在线插件需要受信任的签名" }
+        return content
     }
 
     fun uninstall(context: Context, id: String) {
-        pluginDir(context, id).deleteRecursively()
+        val dir = pluginDir(context, id)
+        check(File(context.filesDir, "ahup_backup/$id").deleteRecursively() && dir.deleteRecursively()) {
+            "插件卸载失败"
+        }
     }
 
     /* ---------------- 签名 ---------------- */
@@ -153,14 +228,14 @@ object AhupInstaller {
         }
         return try {
             val cert = java.security.cert.CertificateFactory.getInstance("X.509")
-                .generateCertificate(Base64.decode(manifest.signerCert, Base64.DEFAULT).inputStream())
+                .generateCertificate(Base64.getDecoder().decode(manifest.signerCert).inputStream())
             val actualFingerprint = sha256Hex(cert.encoded)
             if (!actualFingerprint.equals(manifest.signerFingerprint, ignoreCase = true)) {
                 return SignatureStatus.INVALID
             }
 
             val digest = MessageDigest.getInstance("SHA-256").digest(
-                signaturePayloadV3(
+                if (manifest.format == 4) signaturePayloadV4(manifest, apk, icon) else signaturePayloadV3(
                     apk = apk,
                     icon = icon,
                     id = manifest.id,
@@ -171,12 +246,13 @@ object AhupInstaller {
             val sig = Signature.getInstance("SHA256withRSA")
             sig.initVerify(cert.publicKey)
             sig.update(digest)
-            if (!sig.verify(Base64.decode(manifest.signature, Base64.DEFAULT))) {
+            if (!sig.verify(Base64.getDecoder().decode(manifest.signature))) {
                 return SignatureStatus.INVALID
             }
 
             when {
-                actualFingerprint.equals(trustedFingerprint(), ignoreCase = true) -> SignatureStatus.TRUSTED
+                actualFingerprint.equals(trustedFingerprint(), ignoreCase = true) ||
+                    isHostSigner(actualFingerprint) -> SignatureStatus.TRUSTED
                 knownFingerprint != null && actualFingerprint.equals(knownFingerprint, ignoreCase = true) ->
                     SignatureStatus.KNOWN
                 else -> SignatureStatus.UNKNOWN
@@ -193,6 +269,13 @@ object AhupInstaller {
             .open("ahup_trusted_fingerprint.txt").bufferedReader().readText().trim()
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    @Suppress("DEPRECATION")
+    private fun isHostSigner(fingerprint: String): Boolean = runCatching {
+        val context = com.ahu.ahutong.core.common.AppEnvironmentHolder.context()
+        val info = context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+        info.signatures?.any { sha256Hex(it.toByteArray()) == fingerprint } == true
+    }.getOrDefault(false)
+
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
@@ -200,16 +283,20 @@ object AhupInstaller {
     /* ---------------- 工具 ---------------- */
 
     private fun extractNativeLibs(apkBytes: ByteArray, dir: File) {
-        ZipInputStream(ByteArrayInputStream(apkBytes)).use { zip ->
+        var remaining = 64 * 1024 * 1024
+        ZipInputStream(apkBytes.inputStream()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory &&
                     entry.name.startsWith(LIB_PREFIX) &&
                     entry.name.endsWith(".so")
                 ) {
+                    require(entry.name.matches(Regex("lib/[A-Za-z0-9_-]+/[A-Za-z0-9_.+-]+[.]so")))
                     val out = File(dir, entry.name)
                     out.parentFile?.mkdirs()
-                    out.writeBytes(zip.readBytes())
+                    val bytes = zip.readLimited(remaining)
+                    remaining -= bytes.size
+                    out.writeBytes(bytes)
                     out.setReadOnly()
                 }
                 zip.closeEntry()
@@ -217,10 +304,8 @@ object AhupInstaller {
         }
     }
 
-    private fun readZip(context: Context, uri: Uri): Map<String, ByteArray> {
+    internal fun readZip(raw: java.io.InputStream): Map<String, ByteArray> {
         val out = mutableMapOf<String, ByteArray>()
-        val raw = context.contentResolver.openInputStream(uri)
-            ?: throw AhupException("无法读取所选文件")
         raw.use { input ->
             // 魔数校验：非 ZIP 直接拒（连解析都不进）
             val magic = ByteArray(4)
@@ -231,11 +316,19 @@ object AhupInstaller {
             ZipInputStream(java.io.SequenceInputStream(magic.inputStream(), input)).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    if (!entry.isDirectory) out[entry.name] = zip.readBytes()
+                    val max = when (entry.name) {
+                        MANIFEST_FILE -> 64 * 1024
+                        "icon.png" -> 1024 * 1024
+                        APK_FILE -> MAX_APK_BYTES
+                        "page.json" -> 128 * 1024
+                        else -> throw AhupException("插件包包含未知文件")
+                    }
+                    require(!entry.isDirectory && entry.name !in out)
+                    out[entry.name] = zip.readLimited(max)
                     zip.closeEntry()
                 }
             }
-        } ?: throw AhupException("无法读取所选文件")
+        }
         return out
     }
 
@@ -251,7 +344,9 @@ class AhupCandidate(
     val signatureStatus: AhupInstaller.SignatureStatus,
     /** 同 id 已安装版本的指纹与包内不一致 → 安装按钮必须禁用，先卸载。 */
     val signerChanged: Boolean
-)
+) {
+    val blocked: Boolean get() = signerChanged || !installAllowed(manifest, signatureStatus, null)
+}
 
 class AhupException(message: String) : Exception(message)
 
@@ -266,3 +361,33 @@ internal fun signaturePayloadV3(
     version: String,
     entryClass: String
 ): ByteArray = apk + icon + "$id\n$version\n$entryClass".toByteArray(Charsets.UTF_8)
+
+internal fun installAllowed(
+    manifest: AhupManifest, status: AhupInstaller.SignatureStatus, previous: String?
+): Boolean {
+    if (previous != null && !previous.equals(manifest.signerFingerprint, true)) return false
+    return when (status) {
+        AhupInstaller.SignatureStatus.TRUSTED -> true
+        AhupInstaller.SignatureStatus.KNOWN, AhupInstaller.SignatureStatus.UNKNOWN -> manifest.declarative
+        else -> false
+    }
+}
+
+internal fun signaturePayloadV4(manifest: AhupManifest, content: ByteArray, icon: ByteArray): ByteArray {
+    val bytes = ByteArrayOutputStream()
+    DataOutputStream(bytes).use { out ->
+        fun field(data: ByteArray) {
+            out.writeInt(data.size)
+            out.write(data)
+        }
+        with(manifest) {
+            listOf("AHUP4", id, title, summary, tint.toString(), version, author, entryClass,
+                iconFile, apiLevel.toString(), sdkVersion, signerFingerprint, signerCert,
+                capabilities.sorted().joinToString(","), domains.sorted().joinToString(",")
+            ).forEach { field(it.encodeToByteArray()) }
+        }
+        field(content)
+        field(icon)
+    }
+    return bytes.toByteArray()
+}

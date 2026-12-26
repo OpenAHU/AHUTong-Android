@@ -29,6 +29,7 @@ import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.notice.CampusNoticeRepository
 import com.ahu.ahutong.ext.launchSafe
 import com.ahu.ahutong.sdk.LocalServiceClient
+import com.ahu.ahutong.sdk.RustCampusBridge
 import com.ahu.ahutong.sdk.RustSDK
 import com.ahu.ahutong.ui.component.ApkUpdateDialog
 import com.ahu.ahutong.ui.screen.settings.AnnouncementDialog
@@ -113,7 +114,7 @@ class MainActivity : ComponentActivity() {
                 SessionStore.currentUser()?.xh?.let { behaviorRuntime.startProfile(it) }
                 if (AHUCache.canUseUndergraduateAcademics()) {
                     scheduleViewModel.loadConfig()
-                    scheduleViewModel.refreshSchedule()
+                    scheduleViewModel.onScheduleEntered()
                 }
             }
         }
@@ -252,9 +253,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun init() {
-        if (AHUCache.isPrivacyAccepted() && SessionStore.isLoggedIn()) {
-            discoveryViewModel.preparePaymentQr()
-        }
         lifecycleScope.launchSafe {
             // Let Compose draw the cached first screen before starting native services,
             // widget scheduling and network refreshes.
@@ -285,7 +283,6 @@ class MainActivity : ComponentActivity() {
                 restoreRustCookies()
             }
 
-            discoveryViewModel.awaitPaymentQrPreparation()
             nativeStartupReady = true
             onSessionStorageReady()
 
@@ -307,16 +304,24 @@ class MainActivity : ComponentActivity() {
         val startupAccount = accountId ?: if (AHUCache.getMockData()) "mock" else return
         if (startupDataAccount == startupAccount) return
         startupDataAccount = startupAccount
-        discoveryViewModel.loadActivityBean()
+        if (accountId != null && !AHUCache.getMockData()) {
+            com.ahu.ahutong.appwidget.ScheduleSyncWorker.schedule(applicationContext)
+        }
+        discoveryViewModel.restoreBalance()
         if (AHUCache.canUseUndergraduateAcademics()) {
             scheduleViewModel.loadConfig()
-            scheduleViewModel.refreshSchedule()
+            scheduleViewModel.onScheduleEntered()
         }
     }
 
     override fun onStart() {
         super.onStart()
         mainViewModel.onAppForeground()
+        if (nativeStartupReady && AHUCache.isPrivacyAccepted() && AHUCache.canUseUndergraduateAcademics() &&
+            canUseAuthenticatedPages(SessionStore.isLoggedIn(), session.state.value, LoginNavigationGate.authenticationRequired.value)
+        ) {
+            scheduleViewModel.onScheduleEntered()
+        }
         behaviorRuntime.setForeground(true, true)
         if (AHUCache.isPrivacyAccepted() && SessionStore.isLoggedIn()) {
             SessionStore.currentUser()?.xh?.takeIf { it.isNotBlank() }?.let {
@@ -561,40 +566,10 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun startLocalService(): Boolean {
-        if (!RustSDK.isNativeLoaded()) {
-            Log.w("MainActivity", "Native library not loaded, skipping local service start")
-            return false
-        }
-
-        try {
-            val storagePath = File(filesDir, "rust-sdk").absolutePath
-            val seedCookies = SessionStore.rustCookies()
-            var usedStorageStartup = true
-            val result = try {
-                RustSDK.startServerWithStorage(0, storagePath, seedCookies)
-            } catch (e: UnsatisfiedLinkError) {
-                Log.w("MainActivity", "startServerWithStorage missing, fallback to startServer", e)
-                usedStorageStartup = false
-                RustSDK.startServer(0)
-            }
-            Log.i("MainActivity", "Local service startup completed (credentials suppressed)")
-
-            if (result.contains("\"error\"")) {
-                Log.e("MainActivity", "Failed to start local server (response body suppressed)")
-                return false
-            }
-
-            val json = org.json.JSONObject(result)
-            val port = json.getInt("port")
-            val token = json.getString("token")
-
-            LocalServiceClient.initialize(port, token)
-            Log.i("MainActivity", "Local service started on port: $port")
-            return usedStorageStartup
-        } catch (e: Exception) {
-            Log.e("MainActivity", "Failed to start local service", e)
-            return false
-        }
+        return RustCampusBridge.ensureLocalServerReady(
+            context = applicationContext,
+            includePersistentStorage = true
+        )
     }
 
     private suspend fun restoreRustCookies() {

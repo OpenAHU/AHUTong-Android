@@ -11,8 +11,7 @@ import shutil
 ANDROID_MAX_VERSION_CODE = 2_100_000_000
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:(?:release-)?beta|debug)([1-9]\d*))?")
 PREVIEW_CHANGELOG_NOTICE = (
-    "注意：您当前的更新通道为beta通道，可能存在更新频率较快、部分功能不稳定的问题，"
-    "如果您希望更稳定的使用体验，请您在设置-抢先体验中退出抢先体验"
+    "内测版本更新较频繁，部分功能可能不稳定。更新后将自动退出内测，可在「关于安大通」中管理。"
 )
 _STABLE_HEADER = re.compile(r"^(major|minor|patch)\b", re.IGNORECASE)
 
@@ -50,7 +49,7 @@ def _changelog(text):
 def format_changelog(text, change, version_name, prev_stable=None):
     body = _changelog(text)
     if change == "test":
-        if body.startswith("注意：您当前的更新通道为beta通道"):
+        if body.startswith((PREVIEW_CHANGELOG_NOTICE, "注意：您当前的更新通道为beta通道")):
             return body
         return f"{PREVIEW_CHANGELOG_NOTICE}\n\n{body}"
     first_line = body.split("\n", 1)[0].strip()

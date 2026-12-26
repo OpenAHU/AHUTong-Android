@@ -4,8 +4,8 @@ import android.content.Context
 import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.data.dao.AHUCache
 
-/** 隐私政策内容变更时递增（4：新增快递取件码的短信本地识别说明与 RECEIVE_SMS 权限；新增课表共享分享码说明）。 */
-internal const val CURRENT_PRIVACY_POLICY_VERSION = 4
+/** 隐私政策内容变更时递增（5：内测诊断与按版本授权）。 */
+internal const val CURRENT_PRIVACY_POLICY_VERSION = 5
 
 /**
  * 首次启动引导的完成标记。

@@ -6,6 +6,7 @@ import com.google.gson.Gson
 
 /** Account scoping is enforced by the backing store, including after process restart. */
 internal interface GmisScheduleCache {
+    fun fetchedAt(accountId: String, termCode: String): Long? = null
     fun terms(accountId: String): List<GmisTerm>?
     fun timetable(accountId: String, termCode: String): GmisTimetable?
     fun saveTerms(accountId: String, terms: List<GmisTerm>)
@@ -16,7 +17,7 @@ internal object GmisCacheCodec {
     private const val VERSION = 1
     private val gson = Gson()
     private data class TermRecord(val version: Int, val terms: List<GmisTerm>)
-    private data class TimetableRecord(val version: Int, val timetable: GmisTimetable)
+    private data class TimetableRecord(val version: Int, val timetable: GmisTimetable, val fetchedAt: Long)
 
     fun encodeTerms(terms: List<GmisTerm>): String = gson.toJson(TermRecord(VERSION, terms))
 
@@ -31,7 +32,12 @@ internal object GmisCacheCodec {
     }.getOrNull()
 
     fun encodeTimetable(timetable: GmisTimetable): String =
-        gson.toJson(TimetableRecord(VERSION, timetable))
+        gson.toJson(TimetableRecord(VERSION, timetable, System.currentTimeMillis()))
+
+    fun fetchedAt(raw: String?): Long? = runCatching {
+        if (raw.isNullOrBlank() || raw.length > 1_000_000) null
+        else gson.fromJson(raw, TimetableRecord::class.java)?.fetchedAt
+    }.getOrNull()
 
     fun decodeTimetable(raw: String?): GmisTimetable? = runCatching {
         if (raw.isNullOrBlank() || raw.length > 1_000_000) return@runCatching null

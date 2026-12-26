@@ -6,7 +6,7 @@ import android.util.Log
 import com.ahu.ahutong.core.plugin.AhuPlugin
 import com.ahu.ahutong.core.plugin.PluginIcon
 import com.ahu.ahutong.core.plugin.PluginMeta
-import java.util.concurrent.ConcurrentHashMap
+import com.ahu.ahutong.core.plugin.PluginCapability
 
 /**
  * 运行期插件装载（方案 A）。
@@ -23,14 +23,26 @@ object RuntimePluginLoader {
     var lastErrors: List<String> = emptyList()
         private set
 
-    /** 已装载插件的上下文（路由渲染时要传给 createContentView）。 */
-    private val pluginContexts = ConcurrentHashMap<String, PluginContextWrapper>()
-
     fun loadAll(context: Context): List<AhuPlugin> {
         val errors = mutableListOf<String>()
-        pluginContexts.clear()
+        val localEnabled = AhupGate.isDevMode(context)
         val plugins = AhupInstaller.installedIds(context).mapNotNull { id ->
-            runCatching { load(context, id) }
+            runCatching {
+                val manifest = requireNotNull(AhupInstaller.manifestOf(context, id))
+                manifest.validate()
+                require(manifest.id == id)
+                val distribution = AhupInstaller.distribution(context, id)
+                val code = AhupInstaller.componentCode(context, id)
+                if (distribution == null) {
+                    if (!localEnabled) return@mapNotNull null
+                } else if (!ComponentCatalog.includes(id, distribution, manifest.version, code)) {
+                    return@mapNotNull null
+                }
+                val icon = AhupInstaller.iconFile(context, id, manifest.iconFile).inputStream().use {
+                    it.readLimited(1024 * 1024)
+                }
+                PluginDescriptor(manifest, manifest.toMeta(icon), AhupInstaller.installation(context, id), distribution, code)
+            }
                 .onFailure {
                     // 反射包装的异常剥到根因（InvocationTargetException 的 message 恒为 null）
                     val root = generateSequence(it) { e -> e.cause }.last()
@@ -43,12 +55,21 @@ object RuntimePluginLoader {
         return plugins
     }
 
-    /** 插件专属 Context；内置插件（无插件包）返回 null，由调用方回退到宿主 Context。 */
-    fun contextFor(id: String): Context? = pluginContexts[id]
-
-    private fun load(context: Context, id: String): AhuPlugin {
-        val manifest = AhupInstaller.manifestOf(context, id)
-            ?: throw AhupException("插件 $id 缺少 manifest")
+    internal fun open(context: Context, plugin: AhuPlugin, subject: String): Pair<AhuPlugin, Context> {
+        if (plugin !is PluginDescriptor) {
+            // ServiceLoader 返回的是注册表原型，不能给两个路由共用页面字段、View 或账号状态。
+            return newPluginInstance(plugin.javaClass, plugin) to PluginContextWrapper(
+                context, plugin.meta.id, subject, context.resources, context.classLoader
+            )
+        }
+        val manifest = plugin.manifest
+        val id = manifest.id
+        check(plugin.available() && (plugin.distribution != null || AhupGate.isDevMode(context)))
+        check(AhupInstaller.installation(context, id) == plugin.installation)
+        val content = AhupInstaller.verifiedContent(context, manifest)
+        if (manifest.declarative) {
+            return PagePlugin(plugin, parsePluginPage(content, manifest)) to context
+        }
         val apk = AhupInstaller.apkFile(context, id)
         if (!apk.isFile) {
             throw AhupException("插件 $id 是旧格式（v1/v2），当前版本不再支持，请用新版 SDK 重新打包")
@@ -61,31 +82,27 @@ object RuntimePluginLoader {
             nativeLibDir = libDir?.absolutePath,
             parent = context.classLoader
         )
-        val resources = PluginResources.create(
-            apkPath = apk.absolutePath,
-            metrics = context.resources.displayMetrics,
-            config = context.resources.configuration
-        )
+        val archive = PluginResources.load(context, apk.absolutePath)
         val pluginContext = PluginContextWrapper(
             base = context.applicationContext,
             pluginId = id,
-            pluginResources = resources,
-            pluginClassLoader = classLoader
+            subject = subject,
+            pluginResources = archive.resources,
+            pluginClassLoader = classLoader,
+            pluginTheme = archive.theme
         )
-        pluginContexts[id] = pluginContext
 
-        val clazz = classLoader.loadClass(manifest.entryClass)
-        val instance = clazz.getDeclaredConstructor().newInstance()
-        if (instance !is AhuPlugin) {
-            throw AhupException("${manifest.entryClass} 未实现 AhuPlugin")
+        val entry = classLoader.loadClass(manifest.entryClass)
+        check(entry.classLoader === classLoader) { "插件包缺少入口类" }
+        return newPluginInstance(entry, plugin) to pluginContext
+    }
+
+    internal fun newPluginInstance(entry: Class<*>, plugin: AhuPlugin): AhuPlugin {
+        val instance = entry.asSubclass(AhuPlugin::class.java).getConstructor().newInstance()
+        check(instance.meta.id == plugin.meta.id && instance.capabilities == plugin.capabilities) {
+            "插件声明与实际能力不一致"
         }
-
-        val iconBytes = AhupInstaller.iconFile(context, id, manifest.iconFile).readBytes()
-        // 用包内图标与清单元数据覆写插件自述（图标在运行期包里没有 R 资源可用）
-        return RuntimePluginWrapper(
-            delegate = instance,
-            metaOverride = manifest.toMeta(iconBytes)
-        )
+        return instance
     }
 
     private fun AhupManifest.toMeta(iconBytes: ByteArray) = PluginMeta(
@@ -101,10 +118,18 @@ object RuntimePluginLoader {
     private const val TAG = "RuntimePluginLoader"
 }
 
-/** 运行期插件包装：代码用插件 APK 里的，入口元数据以包内 manifest 为准（图标走字节流）。 */
-private class RuntimePluginWrapper(
-    private val delegate: AhuPlugin,
-    private val metaOverride: PluginMeta
-) : AhuPlugin by delegate {
-    override val meta: PluginMeta get() = metaOverride
+/** Discovery never loads classes or executes the plugin constructor. */
+internal class PluginDescriptor(
+    val manifest: AhupManifest,
+    override val meta: PluginMeta,
+    val installation: String,
+    val distribution: String?,
+    val code: Long? = null
+) : AhuPlugin {
+    override val capabilities = manifest.capabilities.mapTo(mutableSetOf(), PluginCapability::valueOf)
+    fun available(): Boolean = distribution == null || ComponentCatalog.includes(meta.id, distribution, meta.version, code)
+
+    override fun createContentView(context: Context, host: com.ahu.ahutong.core.plugin.PluginHostServices): android.view.View =
+        error("插件尚未授权")
+    override fun onDestroy() = Unit
 }

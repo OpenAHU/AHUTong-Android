@@ -30,6 +30,7 @@ import com.ahu.ahutong.data.model.Exam
 import com.ahu.ahutong.data.model.Grade
 import com.ahu.ahutong.data.model.GradeStudentProfile
 import com.ahu.ahutong.sdk.LocalServiceClient
+import com.ahu.ahutong.sdk.RustCampusBridge
 import com.ahu.ahutong.sdk.RustSDK
 import com.google.gson.Gson
 import okhttp3.FormBody
@@ -59,9 +60,13 @@ class SdkDataSource : BaseDataSource {
     private val crawlerFallback by lazy { CrawlerDataSource() }
 
     /**
-     * 获取 HTTP 客户端，如果不可用则返回 null（fallback 到 JNI）
+     * 获取 HTTP 客户端，如果尚未启动则按需拉起 Rust 本地服务（失败时降级到 JNI）。
      */
-    private fun getHttpClient(): LocalServiceClient? = LocalServiceClient.getInstance()
+    private fun getHttpClient(): LocalServiceClient? {
+        LocalServiceClient.getInstance()?.let { return it }
+        RustCampusBridge.ensureLocalServerReady()
+        return LocalServiceClient.getInstance()
+    }
 
     override suspend fun getSchedule(
         schoolYear: String,
@@ -102,15 +107,32 @@ class SdkDataSource : BaseDataSource {
     }
 
     override suspend fun getNextSchedule(): AhuResult<List<Course>> {
-        return CrawlerDataSource().getNextSchedule()
+        return crawlerFallback.getNextSchedule()
     }
 
-    // SDK 暂无真实学期目录和按 ID 课表端口，沿用 Android 教务协议客户端。
-    override suspend fun getScheduleSemesters(): AhuResult<List<ScheduleSemester>> =
-        crawlerFallback.getScheduleSemesters()
+    override suspend fun getScheduleSemesters(): AhuResult<List<ScheduleSemester>> {
+        getHttpClient()?.let { httpClient ->
+            val result = httpClient.getScheduleSemesters()
+            if (result.isSuccess) {
+                val semesters = result.getOrNull().orEmpty()
+                if (semesters.isNotEmpty()) return AhuResult.Success(semesters)
+            }
+            Log.w("LocalServiceClient", "[getScheduleSemesters] Rust HTTP failed, retrying via campus transport")
+        }
+        return crawlerFallback.getScheduleSemesters()
+    }
 
-    override suspend fun getSemesterSchedule(semesterId: Int): AhuResult<List<Course>> =
-        crawlerFallback.getSemesterSchedule(semesterId)
+    override suspend fun getSemesterSchedule(semesterId: Int): AhuResult<List<Course>> {
+        getHttpClient()?.let { httpClient ->
+            val result = httpClient.getScheduleBySemester(semesterId)
+            if (result.isSuccess) {
+                val courses = result.getOrNull()
+                if (courses != null) return AhuResult.Success(courses)
+            }
+            Log.w("LocalServiceClient", "[getSemesterSchedule] Rust HTTP failed, retrying via campus transport")
+        }
+        return crawlerFallback.getSemesterSchedule(semesterId)
+    }
 
     override suspend fun getGrade(): AhuResult<Grade> {
         val profiles = resolveGradeProfiles()
@@ -179,8 +201,22 @@ class SdkDataSource : BaseDataSource {
         }
     }
 
-    suspend fun getGradeStudentProfiles(): List<GradeStudentProfile> =
-        crawlerFallback.getGradeStudentProfiles()
+    suspend fun getGradeStudentProfiles(): List<GradeStudentProfile> {
+        val cached = AHUCache.getGradeStudentProfiles()
+        if (cached.isNotEmpty()) return cached
+        getHttpClient()?.let { httpClient ->
+            val result = httpClient.getGradeProfiles()
+            if (result.isSuccess) {
+                val profiles = result.getOrNull().orEmpty()
+                if (profiles.isNotEmpty()) {
+                    AHUCache.setGradeStudentProfiles(profiles)
+                    AHUCache.setJwxtStudentId(profiles.first().id)
+                    return profiles
+                }
+            }
+        }
+        return crawlerFallback.getGradeStudentProfiles()
+    }
 
     private suspend fun resolveGradeProfiles(): List<GradeStudentProfile> {
         return runCatching { getGradeStudentProfiles() }
@@ -376,9 +412,23 @@ class SdkDataSource : BaseDataSource {
         return crawlerFallback.getBathRooms()
     }
 
-    // Legacy native recovery may silently return only the primary profile or an empty list.
-    override suspend fun getExamInfo(studentID: String, studentName: String): AhuResult<List<Exam>> =
-        crawlerFallback.getExamInfo(studentID, studentName)
+    override suspend fun getExamInfo(studentID: String, studentName: String): AhuResult<List<Exam>> {
+        getHttpClient()?.let { httpClient ->
+            val result = httpClient.getExamInfo()
+            if (result.isSuccess) {
+                val exams = result.getOrNull()
+                if (exams != null) {
+                    val profiles = exams.mapNotNull { it.studentProfile }.distinctBy { it.id }
+                    if (profiles.isNotEmpty()) {
+                        AHUCache.setExamStudentProfiles(profiles)
+                    }
+                    return AhuResult.Success(exams)
+                }
+            }
+            Log.w("LocalServiceClient", "[getExamInfo] Rust HTTP failed, retrying via campus transport")
+        }
+        return crawlerFallback.getExamInfo(studentID, studentName)
+    }
 
     override suspend fun getBathroomTelInfo(
         bathroom: String,

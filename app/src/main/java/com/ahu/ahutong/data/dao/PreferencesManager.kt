@@ -172,6 +172,40 @@ class PreferencesManager @Inject constructor(@param:ApplicationContext private v
         }
     }
 
+    internal val pluginAccess = preferencesFailingClosed(emptySet<String>()) { prefs ->
+        prefs[pluginAccessKey].orEmpty()
+    }
+
+    internal val pluginUsage = preferencesFailingClosed(emptySet<String>()) { prefs ->
+        prefs[pluginUsageKey].orEmpty()
+    }
+
+    internal suspend fun recordPluginUse(key: String, now: Long) {
+        editPreferences { prefs ->
+            val current = prefs[pluginUsageKey].orEmpty()
+            val old = current.firstOrNull { it.startsWith(key) }
+            val count = old?.substringAfterLast(':')?.toLongOrNull() ?: 0L
+            prefs[pluginUsageKey] = (current - listOfNotNull(old).toSet()) + "$key$now:${count + 1}"
+        }
+    }
+
+    internal suspend fun togglePluginAccess(entry: String) {
+        editPreferences { prefs ->
+            val current = prefs[pluginAccessKey].orEmpty()
+            prefs[pluginAccessKey] = if (entry in current) current - entry else current + entry
+        }
+    }
+
+    internal suspend fun updatePluginAccess(prefix: String, entries: Set<String>) {
+        editPreferences { prefs ->
+            prefs[pluginAccessKey] = prefs[pluginAccessKey].orEmpty().filterNot { it.startsWith(prefix) }.toSet() +
+                entries.map { prefix + it }
+            if (entries.isEmpty()) {
+                prefs[pluginUsageKey] = prefs[pluginUsageKey].orEmpty().filterNot { it.startsWith(prefix) }.toSet()
+            }
+        }
+    }
+
     override suspend fun clearAll() {
         editPreferences { preferences -> preferences.clear() }
         updateStartupThemeMirror { clear() }
@@ -322,6 +356,8 @@ class PreferencesManager @Inject constructor(@param:ApplicationContext private v
 
     companion object {
         private const val TAG = "Settings"
+        private val pluginUsageKey = stringSetPreferencesKey("plugin_usage_v1")
+        private val pluginAccessKey = stringSetPreferencesKey("plugin_access_v1")
 
         const val MODEL_QUALITY_TELEMETRY_CONSENT_SCHEMA_VERSION = 3
         const val BOOTSTRAP_TRAINING_CONSENT_SCHEMA_VERSION = 1

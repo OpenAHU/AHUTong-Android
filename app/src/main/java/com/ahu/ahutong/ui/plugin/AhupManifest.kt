@@ -1,8 +1,9 @@
 package com.ahu.ahutong.ui.plugin
 
-import org.json.JSONObject
+import com.ahu.ahutong.core.plugin.isPluginId
+import com.google.gson.JsonParser
 
-/** .ahup 包内 manifest.json 的解析结果（format 3）。 */
+/** .ahup 包内 manifest.json 的解析结果（v3/v4）。 */
 data class AhupManifest(
     val id: String,
     val title: String,
@@ -13,7 +14,7 @@ data class AhupManifest(
     val entryClass: String,
     val iconFile: String,
     val capabilities: Set<String>,
-    /** Base64 RSA/SHA256 签名（对 v3 载荷摘要签名）。空 = 未签名。 */
+    /** Base64 RSA/SHA256 签名（对相应版本的载荷摘要签名）。空 = 未签名。 */
     val signature: String,
     /** 包格式版本；3 = plugin.apk 载荷。旧包缺省为 1。 */
     val format: Int,
@@ -21,38 +22,56 @@ data class AhupManifest(
     val apiLevel: Int,
     /** SDK 版本，仅展示与排障。 */
     val sdkVersion: String,
-    /** 签名证书公钥的 SHA-256（hex）。用于 TOFU 与展示。 */
+    /** 签名证书的 SHA-256（hex）。用于 TOFU 与展示。 */
     val signerFingerprint: String,
     /** Base64 X.509 证书。没有它无法验证 RSA 签名。 */
-    val signerCert: String
+    val signerCert: String,
+    val domains: Set<String> = emptySet()
 ) {
+    val declarative: Boolean get() = format == 4 && entryClass == "declarative"
+    val contentFile: String get() = if (declarative) "page.json" else "plugin.apk"
+
+    fun validate() {
+        require(isPluginId(id) && iconFile == "icon.png") { "插件标识或图标路径无效" }
+        require(format in 3..CURRENT_FORMAT && apiLevel in 1..com.ahu.ahutong.core.plugin.PLUGIN_API_LEVEL)
+        require(if (format == 3) apiLevel == 1 && domains.isEmpty() else apiLevel == 2)
+        require(capabilities.all { name -> com.ahu.ahutong.core.plugin.PluginCapability.entries.any { it.name == name } })
+        require(domains.all { it.matches(Regex("[a-z0-9][a-z0-9.-]{0,251}[.][a-z]{2,63}")) })
+        require(format != 4 || ("NETWORK" in capabilities) == domains.isNotEmpty())
+        require(!declarative || capabilities.all { it == "SCHEDULE_READ" })
+        require(format != 3 || capabilities.all { it in setOf("NETWORK", "PLUGIN_STORAGE", "CAMERA") })
+        require(title.isNotBlank() && version.isNotBlank() && entryClass.isNotBlank())
+    }
+
     companion object {
-        const val CURRENT_FORMAT = 3
+        const val CURRENT_FORMAT = 4
 
         fun parse(raw: String): AhupManifest {
-            val obj = JSONObject(raw)
-            val caps = buildSet {
-                obj.optJSONArray("capabilities")?.let { arr ->
-                    for (i in 0 until arr.length()) add(arr.getString(i))
-                }
-            }
+            val obj = JsonParser.parseString(raw).asJsonObject
+            fun text(key: String, fallback: String? = null): String =
+                obj.get(key)?.let { require(it.isJsonPrimitive && it.asJsonPrimitive.isString); it.asString }
+                    ?: fallback ?: throw AhupException("插件清单缺少 $key")
+            fun strings(key: String): Set<String> = obj.get(key)?.asJsonArray?.map {
+                require(it.isJsonPrimitive && it.asJsonPrimitive.isString)
+                it.asString
+            }?.toSet().orEmpty()
             return AhupManifest(
-                id = obj.getString("id"),
-                title = obj.getString("title"),
-                summary = obj.optString("summary", ""),
-                tint = obj.optString("tint", "0xFF607D8B")
-                    .removePrefix("0x").toLong(16),
-                version = obj.optString("version", "0.0.0"),
-                author = obj.optString("author", "未知作者"),
-                entryClass = obj.getString("entryClass"),
-                iconFile = obj.optString("icon", "icon.png"),
-                capabilities = caps,
-                signature = obj.optString("signature", ""),
-                format = obj.optInt("format", 1),
-                apiLevel = obj.optInt("apiLevel", 0),
-                sdkVersion = obj.optString("sdkVersion", ""),
-                signerFingerprint = obj.optString("signerFingerprint", ""),
-                signerCert = obj.optString("signerCert", "")
+                id = text("id"),
+                title = text("title"),
+                summary = text("summary", ""),
+                tint = text("tint", "0xFF607D8B").removePrefix("0x").toLong(16),
+                version = text("version", "0.0.0"),
+                author = text("author", "未知作者"),
+                entryClass = text("entryClass"),
+                iconFile = text("icon", "icon.png"),
+                capabilities = strings("capabilities"),
+                signature = text("signature", ""),
+                format = obj.get("format")?.asString?.toInt() ?: 1,
+                apiLevel = obj.get("apiLevel")?.asString?.toInt() ?: 0,
+                sdkVersion = text("sdkVersion", ""),
+                signerFingerprint = text("signerFingerprint", ""),
+                signerCert = text("signerCert", ""),
+                domains = strings("domains")
             )
         }
     }

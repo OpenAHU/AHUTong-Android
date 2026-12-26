@@ -25,6 +25,8 @@ class GmisScheduleRepositoryTest {
     }
 
     private class MemoryCache : GmisScheduleCache {
+        var timestamp: Long? = null
+        override fun fetchedAt(accountId: String, termCode: String) = timestamp
         val termValues = mutableMapOf<String, List<GmisTerm>>()
         val tableValues = mutableMapOf<Pair<String, String>, GmisTimetable>()
         override fun terms(accountId: String) = termValues[accountId]
@@ -50,6 +52,31 @@ class GmisScheduleRepositoryTest {
             onRead(url, fields)
             PortalPage(url, 200, if (fields == null) termJson else tableJson)
         }
+
+    @Test fun periodicRefreshUsesOnlyProvidedSessionAndHonorsFreshCache() = runTest {
+        val cache = MemoryCache()
+        var requests = 0
+        val repository = GmisScheduleRepository(cache, { error("No password login") }, { "graduate-A" })
+        val readOnly = client { _, _ -> requests++ }
+        repository.syncIfDue("graduate-A", readOnly)
+        assertEquals(2, requests)
+        cache.timestamp = System.currentTimeMillis()
+        repository.syncIfDue("graduate-A", readOnly)
+        assertEquals(2, requests)
+        cache.timestamp = 1L
+        repository.syncIfDue("graduate-A", readOnly)
+        assertEquals(4, requests)
+    }
+
+    @Test fun staleScheduleSurvivesFailedRefreshWithoutAdvancingTimestamp() = runTest {
+        val cache = MemoryCache()
+        val account = "graduate-A"
+        val repository = GmisScheduleRepository(cache, { throw java.io.IOException("offline") }, { account })
+        val stored = repository.syncIfDue(account, client { _, _ -> })
+        cache.timestamp = 1L
+        assertEquals(stored, repository.syncIfDue(account))
+        assertEquals(1L, cache.timestamp)
+    }
 
     @Test fun reopeningCurrentTermUsesPerAccountCacheWithoutNetwork() = runTest {
         val cache = MemoryCache()

@@ -255,14 +255,13 @@ internal fun Home(
             graduateAccountId?.let(graduateRepository::cachedCurrent)
         }
     }
-    val graduateCacheReady = loadedGraduateCache != null && loadedGraduateCache?.first == graduateAccountId
     val graduateSnapshot = loadedGraduateCache?.takeIf { it.first == graduateAccountId }?.second
-    LaunchedEffect(graduateAccountId, today, graduateCacheReady, graduateSnapshot == null) {
+    LaunchedEffect(graduateAccountId, today, isActive, lifecycleOwner) {
         val account = graduateAccountId ?: return@LaunchedEffect
-        if (!graduateCacheReady) return@LaunchedEffect
-        if (graduateSnapshot == null) {
+        if (!isActive) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
-                withContext(Dispatchers.IO) { graduateRepository.current(account) }
+                withContext(Dispatchers.IO) { graduateRepository.syncIfDue(account) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -476,8 +475,6 @@ internal fun Home(
           while (true) {
             val now = withContext(Dispatchers.IO) { DebugClock.nowZonedDateTime() }
             currentTime = now.withSecond(0).withNano(0)
-            // 进入/回到主页先立即对一次余额，别把首次刷新拖到 30 秒后。
-            discoveryViewModel.refreshCardBalance()
             delay(DebugClock.nextCalendarRefreshDelayMillis(now, HOME_REFRESH_INTERVAL_MS))
           }
         }

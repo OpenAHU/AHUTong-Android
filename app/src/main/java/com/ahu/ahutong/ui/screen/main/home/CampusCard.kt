@@ -54,13 +54,14 @@ import androidx.compose.ui.unit.dp
 import com.ahu.ahutong.ui.haptics.HapticDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import dagger.hilt.android.EntryPointAccessors
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ahu.ahutong.R
-import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.dao.PreferencesManager
 import com.ahu.ahutong.ui.shape.SmoothRoundedCornerShape
 import com.ahu.ahutong.ui.state.DiscoveryViewModel
@@ -72,7 +73,6 @@ import com.ahu.ahutong.ui.components.LocalLiquidGlassAmbientBackdrop
 import com.ahu.ahutong.ui.components.LocalIsLiquidGlassEnabled
 import com.ahu.ahutong.ui.components.LocalGlassEffectsReduced
 import com.ahu.ahutong.ui.components.appLiquidGlassSurface
-import com.ahu.ahutong.ui.components.isRadiantUi
 import com.ahu.ahutong.ui.components.liquidGlassSurface
 import com.ahu.ahutong.ui.components.liquidGlassTint
 import com.ahu.ahutong.ui.components.tourTarget
@@ -83,6 +83,17 @@ import java.util.Locale
 import com.ahu.ahutong.data.session.SessionStore
 import com.ahu.ahutong.ui.haptics.AppHapticEvent
 import com.ahu.ahutong.ui.haptics.rememberAppHapticFeedback
+
+@Composable
+internal fun CardBalanceEffect(active: Boolean, onRefreshBalance: () -> Unit) {
+    val owner = LocalLifecycleOwner.current
+    val refreshBalance by androidx.compose.runtime.rememberUpdatedState(onRefreshBalance)
+    LaunchedEffect(owner, active) {
+        if (active) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            refreshBalance()
+        }
+    }
+}
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
@@ -110,6 +121,7 @@ fun CampusCard(
             BehaviorRuntimeEntryPoint::class.java
         ).behaviorPredictionRuntime()
     }
+    CardBalanceEffect(enabled && isHomeActive, onRefreshBalance)
     val pref by preferencesManager.showQRCode.collectAsState(initial = false)
 
     var isQrcode by remember { mutableStateOf(false) }
@@ -330,7 +342,9 @@ private fun formatCampusCardBalance(balance: Double): String {
 @Composable
 private fun QRcodeView(balance: Double, onBack: () -> Unit) {
     val feedback = rememberAppHapticFeedback()
-    val discoveryViewModel: DiscoveryViewModel = hiltViewModel()
+    val activity = androidx.activity.compose.LocalActivity.current
+    // The card renders the Activity-owned balance, not a second copy scoped to the home route.
+    val discoveryViewModel: DiscoveryViewModel = hiltViewModel(checkNotNull(activity as? ViewModelStoreOwner))
     val qrcodeBitmap by discoveryViewModel.qrcode.collectAsState()
     val finished by discoveryViewModel.state.collectAsState()
     val qrStatusText by discoveryViewModel.qrStatusText.collectAsState()
@@ -339,7 +353,6 @@ private fun QRcodeView(balance: Double, onBack: () -> Unit) {
         mutableStateOf(false)
     }
 
-    val activity = androidx.activity.compose.LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val behaviorRuntime = remember {

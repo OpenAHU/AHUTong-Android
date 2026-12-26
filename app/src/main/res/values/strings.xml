@@ -3,6 +3,7 @@
     <string name="contributors">贡献名单</string>
     <string name="ok">确定</string>
     <string name="license">开源许可</string>
+    <string name="asset_statements" translatable="false">[{\"include\":\"https://one.ahu.edu.cn/.well-known/assetlinks.json\"}]</string>
     <string name="hint_userid">请输入您的学号</string>
     <string name="hint_wisdom_password">请输入您的智慧安大密码</string>
     <string name="phone_book">电话本</string>

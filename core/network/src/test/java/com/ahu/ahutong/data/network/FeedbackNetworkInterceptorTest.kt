@@ -35,10 +35,23 @@ import okio.buffer
 
 class FeedbackNetworkInterceptorTest {
     @BeforeTest fun reset() = FeedbackDiagnostics.clear()
-    @AfterTest fun clear() = FeedbackDiagnostics.clear()
+    @AfterTest fun clear() {
+        NetworkSummary.listener = null
+        FeedbackDiagnostics.clear()
+    }
+
+    @Test fun automaticSummaryNeverEchoesCustomMethodsOrHosts() {
+        val summary = NetworkSummary.create("secret-method", "alice.example.org", null, -1)
+        assertEquals("OTHER", summary.method)
+        assertEquals("External", summary.service)
+        assertEquals(0L, summary.elapsedMs)
+        assertEquals("Campus", NetworkSummary.create("GET", "jwxt.ahu.edu.cn", 200, 30).service)
+    }
 
     @Test fun redirectsCaptureCookieJarHeadersAndDoNotReplayOneShotBodies() {
         val server = MockWebServer()
+        val summaries = mutableListOf<NetworkSummary>()
+        NetworkSummary.listener = { summaries.add(it) }
         val writes = AtomicInteger()
         val cookies = mutableListOf<Cookie>()
         val client = OkHttpClient.Builder().cookieJar(object : CookieJar {
@@ -66,6 +79,9 @@ class FeedbackNetworkInterceptorTest {
             assertEquals(payload, server.takeRequest().body.readUtf8())
             assertEquals("session=synthetic-session", server.takeRequest().getHeader("Cookie"))
             assertEquals(1, writes.get())
+            assertEquals(listOf(302, 200), summaries.map { it.status })
+            assertEquals(listOf("POST", "GET"), summaries.map { it.method })
+            assertTrue(summaries.all { it.service == "Local" })
             val details = FeedbackDiagnostics.snapshot(DiagnosticCategory.NETWORK)
             assertTrue(details.contains("synthetic-session"))
             assertTrue(details.contains("synthetic-bearer"))

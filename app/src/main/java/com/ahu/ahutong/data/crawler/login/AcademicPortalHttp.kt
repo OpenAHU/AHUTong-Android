@@ -3,6 +3,7 @@ package com.ahu.ahutong.data.crawler.login
 import com.ahu.ahutong.data.crawler.api.jwxt.JwxtApi
 import com.ahu.ahutong.data.crawler.manager.CookieManager
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.buildCampus
 import java.io.IOException
 import kotlinx.coroutines.ensureActive
 import okhttp3.FormBody
@@ -20,7 +21,7 @@ internal object AcademicPortalHttp {
             followSslRedirects = false
         )
             .cookieJar(CookieManager.cookieJar)
-            .build()
+            .buildCampus()
     }
 
     suspend fun request(address: String, fields: Map<String, String>?): PortalPage {

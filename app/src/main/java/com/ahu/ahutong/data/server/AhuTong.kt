@@ -35,7 +35,10 @@ interface AhuTong {
     suspend fun getCaptchaResult(@Part data: MultipartBody.Part): Captcha
 
     @GET("/api/check_apk_update")
-    suspend fun getApkUpdateInfo(@Query("subject") subject: String? = null): ApkUpdateInfo
+    suspend fun getApkUpdateInfo(
+        @Query("subject") subject: String? = null,
+        @Query("version") version: Int = BuildConfig.VERSION_CODE
+    ): ApkUpdateInfo
 
     @GET("/api/announcements")
     suspend fun getAnnouncements(

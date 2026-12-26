@@ -191,6 +191,13 @@ class CrawlerDataSource(
         return AhuResult.Success(courseTable.toCourseList())
     }
 
+    internal suspend fun readTimetable(): Pair<String, List<Course>> {
+        val semester = fetchCurrentSemester(jwxt)
+        val table = jwxt.getCourse(semester.id, semester.id)
+        check(semester.name.isNotBlank() && table.studentTableVms.isNotEmpty())
+        return semester.name to table.toCourseList()
+    }
+
     override suspend fun getNextSchedule(): AhuResult<List<Course>> {
         val currentSemesterJson = fetchCurrentSemester(jwxt)
         val nextCourseTable = jwxt.getCourse(currentSemesterJson.id + 20, currentSemesterJson.id)

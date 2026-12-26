@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.crawler.gmis
 
+import com.ahu.ahutong.data.crawler.login.AcademicPortalCookies
 import com.ahu.ahutong.data.crawler.login.AcademicPortalHttp
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.model.AcademicAccountType
@@ -12,21 +13,29 @@ internal object PostgraduateGradeSource {
         ensureAccount(accountId)
         if (!refresh) AHUCache.getPostgraduateGrade(accountId)?.let { return it }
 
-        val page = GmisScheduleClient.studentPage(GmisStudentSession.open(accountId), "pygl/xscjcx")
-        val url = page.resolve("xscjcx_list") ?: throw GmisProtocolException("研究生成绩地址无效")
-        ensureAccount(accountId)
-        val response = AcademicPortalHttp.readGmis(url.toString(), null, page.toString())
-        val finalUrl = response.url.toHttpUrlOrNull()
-        if (response.status in setOf(401, 403, 412) || finalUrl?.host != url.host ||
-            finalUrl.encodedPath.contains("login", ignoreCase = true)
-        ) throw GmisSessionExpiredException()
-        if (response.status !in 200..299) {
-            throw GmisProtocolException("研究生成绩查询失败（HTTP ${response.status}）")
+        repeat(2) { attempt ->
+            try {
+                val page = GmisScheduleClient.studentPage(GmisStudentSession.open(accountId), "pygl/xscjcx")
+                val url = page.resolve("xscjcx_list") ?: throw GmisProtocolException("研究生成绩地址无效")
+                ensureAccount(accountId)
+                val response = AcademicPortalHttp.readGmis(url.toString(), null, page.toString())
+                val finalUrl = response.url.toHttpUrlOrNull()
+                if (response.status in setOf(401, 403, 412) || finalUrl?.host != url.host ||
+                    finalUrl.encodedPath.contains("login", ignoreCase = true)
+                ) throw GmisSessionExpiredException()
+                if (response.status !in 200..299) {
+                    throw GmisProtocolException("研究生成绩查询失败（HTTP ${response.status}）")
+                }
+                val grade = GmisGradeParser.parse(GmisResponseCodec.decode(response.html))
+                ensureAccount(accountId)
+                AHUCache.savePostgraduateGrade(accountId, grade)
+                return grade
+            } catch (expired: GmisSessionExpiredException) {
+                if (attempt == 1) throw expired
+                AcademicPortalCookies.clear(AcademicPortalCookies.GMIS_HOST)
+            }
         }
-        val grade = GmisGradeParser.parse(GmisResponseCodec.decode(response.html))
-        ensureAccount(accountId)
-        AHUCache.savePostgraduateGrade(accountId, grade)
-        return grade
+        throw GmisSessionExpiredException()
     }
 
     private fun ensureAccount(accountId: String) {

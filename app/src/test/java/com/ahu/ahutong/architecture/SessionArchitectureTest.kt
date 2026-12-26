@@ -12,6 +12,14 @@ class SessionArchitectureTest {
         assertFalse(mailbox.contains("AhuSessionState.mark"))
     }
 
+    @Test
+    fun `foreground verifier and one-portal dormitory renewal never publish global session status directly`() {
+        val verifier = source("app/src/main/java/com/ahu/ahutong/data/session/ForegroundSessionVerifier.kt")
+        val qinshi = source("app/src/main/java/com/ahu/ahutong/data/crawler/api/one/QinshiInfoApi.kt")
+        assertFalse(verifier.contains("AhuSessionState.mark"))
+        assertFalse(qinshi.contains("AhuSessionState.mark"))
+    }
+
     private fun source(relativePath: String): String = File(repositoryRoot(), relativePath).readText()
 
     private fun repositoryRoot(): File {

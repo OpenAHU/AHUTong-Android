@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,13 +48,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.toArgb
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.compose.runtime.livedata.observeAsState
 import com.ahu.ahutong.ui.state.ExamViewModel
 import com.ahu.ahutong.ui.tour.HomeTourHost
@@ -111,7 +109,11 @@ import com.ahu.ahutong.ui.screen.xuexiaotong.XuexiaotongSubTab
 import com.ahu.ahutong.ui.screen.profile.ProfileScreen
 import com.ahu.ahutong.ui.screen.settings.Contributors
 import com.ahu.ahutong.ui.screen.settings.EarlyAccessScreen
-import com.ahu.ahutong.ui.screen.settings.EarlyAccessInvitationHost
+import com.ahu.ahutong.ui.screen.settings.BetaDiagnosticsScreen
+import com.ahu.ahutong.ui.screen.settings.BetaMembershipEffects
+import com.ahu.ahutong.ui.screen.settings.earlyAccessSummary
+import com.ahu.ahutong.data.preview.BetaDiagnostics
+import com.ahu.ahutong.data.preview.isBetaBuild
 import com.ahu.ahutong.data.preview.EarlyAccessManager
 import com.ahu.ahutong.ui.screen.settings.Debug
 import com.ahu.ahutong.ui.screen.settings.PrivacyPolicyHubScreen
@@ -291,7 +293,7 @@ fun Main(
     val suggestionOverlayBlocked by behaviorRuntime.suggestionOverlayBlocked.collectAsState()
     val imeVisible = WindowInsets.isImeVisible
     val diagnosticsRouteVisible = diagnosticsContribution.isDiagnosticsRoute(currentRoute) ||
-        currentRoute == "debug"
+        currentRoute == "debug" || currentRoute == "settings__beta_diagnostics"
     val appUiTheme = LocalAppUiTheme.current
     val effectiveRoute = currentRoute
     // 合并注：IA 已收敛为 Radiant 单形态（无主屏 pager），isHomeActive 简化为路由判断
@@ -383,6 +385,10 @@ fun Main(
         com.ahu.ahutong.core.common.diagnostics.FeedbackDiagnostics.recordRuntime(
             "切换页面 ${observation.route.substringBefore('?')}"
         )
+        if (!observation.synchronizeOnly) {
+            com.ahu.ahutong.personalization.action.AppActionCatalog.actionForRoute(observation.route)
+                ?.let(BetaDiagnostics::recordAction)
+        }
         if (observation.synchronizeOnly) {
             // A theme may change the visible page in the same entry. Keep prediction context
             // accurate without inventing a navigation action for the theme preference itself.
@@ -460,6 +466,9 @@ fun Main(
         // 插件注册表初始化 + 列表状态（装/卸插件自动重组路由与小工具页）
         val plugins by com.ahu.ahutong.ui.plugin.PluginRegistry.plugins.collectAsState()
         LaunchedEffect(Unit) { com.ahu.ahutong.ui.plugin.PluginRegistry.init(context) }
+        LaunchedEffect(earlyAccessState.subject, earlyAccessState.joined, sessionStatus, sessionCheckRevision) {
+            com.ahu.ahutong.ui.plugin.PluginRegistry.syncCatalog(context)
+        }
         // 自定义背景在 ambient 层、页面内容在 content 层（两层分离）——
         // 导航栏模糊源只给 content 层会漏掉背景图，胶囊在图上几乎透明（P2 回归）。
         // 有背景时给导航栏「ambient + content」组合采样层，恢复对背景的模糊。
@@ -560,7 +569,7 @@ fun Main(
                     aboutViewModel = aboutViewModel,
                     onSetup = {
                         navController.popBackStack()
-                        discoveryViewModel.loadActivityBean()
+                        discoveryViewModel.restoreBalance()
                         if (undergraduateEnabled) {
                             scheduleViewModel.loadConfig()
                             scheduleViewModel.refreshSchedule()
@@ -851,71 +860,9 @@ fun Main(
                 val pluginId = backStackEntry.arguments?.getString("pluginId").orEmpty()
                 val plugin = plugins.firstOrNull { it.meta.id == pluginId }
                 if (plugin != null) {
-                    // 契约 v3：UI 边界是 View（插件自带 Compose 时 Composable 跨不了类加载器）
-                    val scheme = MaterialTheme.colorScheme
-                    val dark = androidx.compose.foundation.isSystemInDarkTheme()
-                    val tokens = remember(scheme, dark) {
-                        com.ahu.ahutong.core.plugin.PluginThemeTokens(
-                            isDark = dark,
-                            primary = scheme.primary.toArgb().toLong() and 0xFFFFFFFFL,
-                            onPrimary = scheme.onPrimary.toArgb().toLong() and 0xFFFFFFFFL,
-                            background = scheme.background.toArgb().toLong() and 0xFFFFFFFFL,
-                            surface = scheme.surface.toArgb().toLong() and 0xFFFFFFFFL,
-                            onSurface = scheme.onSurface.toArgb().toLong() and 0xFFFFFFFFL,
-                            onSurfaceVariant = scheme.onSurfaceVariant.toArgb().toLong() and 0xFFFFFFFFL,
-                            cornerRadiusDp = 28f,
-                            bodyFontSizeSp = 14f
-                        )
-                    }
-                    val pluginContext = remember(pluginId) {
-                        com.ahu.ahutong.ui.plugin.RuntimePluginLoader.contextFor(pluginId) ?: context
-                    }
-                    val host = remember(pluginId, pluginContext) {
-                        com.ahu.ahutong.ui.plugin.PluginHostServicesImpl(
-                            pluginContext = pluginContext,
-                            plugin = plugin,
-                            onClose = { navController.popBackStack() },
-                            themeTokensProvider = { tokens }
-                        )
-                    }
-                    val onPluginBack: () -> Unit = {
-                        if (!host.dispatchBack()) navController.popBackStack()
-                    }
-                    val pluginContent: @Composable () -> Unit = {
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { viewContext ->
-                                runCatching {
-                                    plugin.createContentView(pluginContext, host)
-                                }.onFailure {
-                                    android.util.Log.e("PluginRoute", "创建插件视图失败：$pluginId", it)
-                                }.getOrElse {
-                                    android.widget.TextView(viewContext).apply {
-                                        text = "插件渲染失败：$pluginId"
-                                        setPadding(72, 72, 72, 72)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                            onRelease = { plugin.onDestroy() }
-                        )
-                    }
-                    if (appUiTheme.usesLiquidGlass) {
-                        pluginContent()
-                    } else {
-                        Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                            AppPageHeader(title = plugin.meta.title, onBack = onPluginBack)
-                            Box(Modifier.weight(1f).fillMaxWidth()) { pluginContent() }
-                        }
-                    }
-                    BackHandler(enabled = true, onBack = onPluginBack)
-                    androidx.compose.runtime.DisposableEffect(pluginId) {
-                        host.dispatchStart()
-                        host.dispatchResume()
-                        onDispose {
-                            host.dispatchPause()
-                            host.dispatchStop()
-                        }
-                    }
+                    com.ahu.ahutong.ui.plugin.PluginScreen(
+                        plugin, appUiTheme.usesLiquidGlass, onBack = { navController.popBackStack() }
+                    )
                 } else {
                     val missingPlugin: @Composable () -> Unit = {
                         Text(
@@ -984,7 +931,10 @@ fun Main(
                 )
             }
             animatedComposable("settings__plugins") {
-                PluginSettingsScreen(onBack = { navController.popBackStack() })
+                PluginSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpen = { navController.navigate("plugin/$it") }
+                )
             }
             animatedComposable("settings__about") {
                 AboutScreen(
@@ -992,6 +942,11 @@ fun Main(
                     appIcon = painterResource(R.mipmap.ic_launcher_foreground),
                     onBack = { navController.popBackStack() },
                     onOpenServiceStatus = { navController.navigate("settings__service_status") },
+                    onOpenBeta = { navController.navigate("settings__early_access") },
+                    betaSummary = earlyAccessSummary(earlyAccessState),
+                    onOpenDiagnostics = if (isBetaBuild) {
+                        { navController.navigate("settings__beta_diagnostics") }
+                    } else null,
                     onOpenAnnouncements = { navController.navigate("settings__announcements") },
                     onOpenContributors = { navController.navigate("settings__contributors") },
                     onOpenLicense = { navController.navigate("settings__license") },
@@ -1016,6 +971,11 @@ fun Main(
             }
             animatedComposable("settings__early_access") {
                 EarlyAccessScreen(onBack = { navController.popBackStack() })
+            }
+            if (isBetaBuild) {
+                animatedComposable("settings__beta_diagnostics") {
+                    BetaDiagnosticsScreen(onBack = { navController.popBackStack() })
+                }
             }
             feedbackDestinations(navController, onExit = { navController.popBackStack() })
             animatedComposable("settings__privacy_policy") {
@@ -1326,12 +1286,7 @@ fun Main(
                 "electricity_usage_details"
             ) ||
             suggestionOverlayBlocked || imeVisible
-        EarlyAccessInvitationHost(
-            eligible = canUseBusinessPages && currentRoute == "home" &&
-                !productUiBlocked &&
-                !mainViewModel.showApkUpdateDialog.value,
-            accountRevision = sessionCheckRevision
-        )
+        BetaMembershipEffects(canUseBusinessPages, sessionCheckRevision)
         SmartSuggestionHost(
             runtime = behaviorRuntime,
             backdrop = backdrop,

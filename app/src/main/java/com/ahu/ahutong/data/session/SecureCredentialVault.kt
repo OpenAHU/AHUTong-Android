@@ -41,6 +41,18 @@ object SecureCredentialVault : CredentialVault {
     private fun readPassword(): SecureReadResult =
         SecureBoxStore.readOrMigrate(KEY) { SecureBoxStore.legacyString(KEY) }
 
+    internal fun credentialStatus(): String = readPassword().status()
+
+    internal fun campusNetStatus(): String = SecureBoxStore.readOrMigrate(KEY_CAMPUS_NET) {
+        SecureBoxStore.legacyString(KEY_CAMPUS_NET)
+    }.status()
+
+    private fun SecureReadResult.status(): String = when (this) {
+        is SecureReadResult.Value -> if (value.isBlank()) "Missing" else "Stored"
+        SecureReadResult.Missing -> "Missing"
+        is SecureReadResult.Unavailable -> "Unavailable"
+    }
+
     override fun clearWisdomPassword() = SecureBoxStore.remove(KEY)
 
     override fun saveCampusNetPassword(password: String) {

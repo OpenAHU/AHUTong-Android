@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,28 +45,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** manifest 能力字符串 → 中文标签（与 PluginCapability 枚举名一一对应）。 */
-private fun capabilityLabel(raw: String): String = when (raw.trim().uppercase()) {
-    "NETWORK" -> "网络"
-    "PLUGIN_STORAGE" -> "插件存储"
-    "CAMERA" -> "相机"
-    else -> raw
-}
 
-/**
- * 小工具页尾部的插件管理区。
- *
- * 门禁链：开发者开关（关 = 全部卸载 + 存储清场）→ 开启时强制阅读免责（10 秒倒计时，只此一次）
- * → 之后安装只弹插件自己的说明 + 顶部一句红色风险提醒。
- */
+/** 在线包由目录自动同步，本地开关只控制用户导入的文件。 */
 @Composable
-fun PluginManagerSection(backdrop: Backdrop) {
+fun PluginManagerSection(backdrop: Backdrop, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     var devMode by remember { mutableStateOf(AhupGate.isDevMode(context)) }
     var showEnableDisclaimer by remember { mutableStateOf(false) }
     var showDisableConfirm by remember { mutableStateOf(false) }
     var candidate by remember { mutableStateOf<AhupCandidate?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val registered by PluginRegistry.plugins.collectAsState()
+    val catalogRevision by ComponentCatalog.changes.collectAsState()
+    val catalog = remember(catalogRevision, registered, devMode) { ComponentCatalog.current() }
+    var removing by remember { mutableStateOf<String?>(null) }
     var listTick by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -89,7 +82,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
 
     val runtimePlugins by produceState<List<Pair<String, AhupManifest?>>>(emptyList(), devMode, listTick) {
         value = withContext(Dispatchers.IO) {
-            if (devMode) AhupInstaller.installedIds(context).map { it to AhupInstaller.manifestOf(context, it) }
+            if (devMode) AhupGate.localPluginIds(context).map { it to AhupInstaller.manifestOf(context, it) }
             else emptyList()
         }
     }
@@ -102,8 +95,35 @@ fun PluginManagerSection(backdrop: Backdrop) {
         }
     }
 
+    SettingsSection(title = "在线插件", backdrop = backdrop) {
+        SettingsActionRow(
+            title = "自动安装与更新",
+            value = if (busy) "处理中…" else "检查更新",
+            subtitle = "自动安装兼容且签名可信的插件，使用权限单独授权。",
+            onClick = {
+                runPluginOperation {
+                    if (!PluginRegistry.syncCatalog(context, force = true)) error = "部分插件未能同步"
+                }
+            }
+        )
+        catalog?.forEach { item ->
+            val installed = registered.find { it.meta.id == item.id }
+            SettingsActionRow(
+                title = item.title,
+                subtitle = "${if (item.preview) "预览版" else "正式版"} · ${item.version} · ${(item.size + 1023) / 1024} KiB",
+                value = when {
+                    installed == null -> "未安装"
+                    installed !is PluginDescriptor -> "使用内置版"
+                    installed.distribution == null -> "使用本地版"
+                    else -> "已安装"
+                },
+                showChevron = false,
+                onClick = {}
+            )
+        }
+    }
     SettingsSection(
-        title = "插件",
+        title = "本地插件",
         backdrop = backdrop
     ) {
         // 开关本体只展示状态：点击整行先走确认流程，devMode 只在确认后改变。
@@ -129,7 +149,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = "允许安装插件",
+                        text = "允许本地导入",
                         style = settingsPrimaryTextStyle(),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -144,7 +164,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
                 AppToggle(
                     checked = devMode,
                     onCheckedChange = null,
-                    contentDescription = "允许安装插件"
+                    contentDescription = "允许本地导入"
                 )
             }
             if (devMode) {
@@ -162,15 +182,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
                     subtitle = "v${manifest?.version ?: "?"} · ${manifest?.author ?: "未知"}",
                     value = "卸载",
                     showChevron = false,
-                    onClick = {
-                        runPluginOperation {
-                            PluginRegistry.update(context) {
-                                AhupInstaller.uninstall(context, id)
-                                cleanupPluginData(context, id)
-                            }
-                            listTick++
-                        }
-                    }
+                    onClick = { removing = id }
                 )
             }
             RuntimePluginLoader.lastErrors.forEach { err ->
@@ -196,17 +208,47 @@ fun PluginManagerSection(backdrop: Backdrop) {
                 showDivider = error == null,
                 onClick = { picker.launch(arrayOf("*/*")) }
             )
-            error?.let {
-                SettingsActionRow(
-                    title = "操作失败",
-                    subtitle = it,
-                    destructive = true,
-                    showChevron = false,
-                    showDivider = false,
-                    onClick = {}
-                )
-            }
         }
+    }
+    error?.let { message ->
+        LaunchedEffect(message) {
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            error = null
+        }
+    }
+
+    removing?.let { id ->
+        AppDialog(
+            title = "卸载插件",
+            onDismiss = { removing = null },
+            actions = listOf(
+                AppDialogAction(label = "取消", onClick = { removing = null }, style = AppDialogActionStyle.Neutral),
+                AppDialogAction(label = "卸载", style = AppDialogActionStyle.Danger, enabled = !busy, onClick = {
+                    runPluginOperation {
+                        PluginRegistry.update(context) {
+                            check(AhupInstaller.distribution(context, id) == null) { "插件来源已变化" }
+                            AhupInstaller.uninstall(context, id)
+                            cleanupPluginData(context, id)
+                        }
+                        removing = null
+                        listTick++
+                        com.ahu.ahutong.data.dao.PreferencesManager(context.applicationContext)
+                            .updatePluginAccess("$id:", emptySet())
+                    }
+                })
+            )
+        ) {
+            Text("将删除 $id 的本地数据及全部账号授权。")
+        }
+    }
+
+    registered.forEach { plugin ->
+        val source = when {
+            plugin !is PluginDescriptor -> "内置"
+            plugin.distribution == null -> "本地"
+            else -> "在线"
+        }
+        SettingsSection(title = "插件权限 · $source", backdrop = backdrop) { PluginPermissionRows(plugin) { onOpen(plugin.meta.id) } }
     }
 
     // 开启开发者模式：强制阅读免责（10 秒倒计时，只此一次）
@@ -235,6 +277,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
                             AhupGate.setDevMode(context, true)
                             devMode = true
                             showEnableDisclaimer = false
+                            PluginRegistry.syncCatalog(context)
                         }
                     },
                     style = AppDialogActionStyle.Primary
@@ -242,17 +285,17 @@ fun PluginManagerSection(backdrop: Backdrop) {
             )
         ) {
             Text(
-                "插件与安大通主程序同进程运行，可信插件可能触及 App 数据。",
+                "声明式插件由安大通渲染。原生插件在主进程运行，可接触应用数据。",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 "· 只安装你信任来源的 .ahup 包\n" +
-                    "· 优先安装带「官方开发」签名的插件\n" +
-                    "· 未签名/签名无效的插件风险自负\n" +
+                    "· 原生插件仅接受受信任的签名\n" +
+                    "· 未签名或签名无效的插件无法安装\n" +
                     "· 插件内容由插件作者负责，与安大通无关\n" +
-                    "· 关闭此开关将卸载全部插件并清空其数据",
+                    "· 关闭开关会卸载本地导入的插件并清空其数据，不影响在线插件",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -262,7 +305,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
     // 关闭确认：明确后果
     if (showDisableConfirm) {
         AppDialog(
-            title = "关闭插件功能？",
+            title = "关闭本地导入？",
             onDismiss = { showDisableConfirm = false },
             actions = listOf(
                 AppDialogAction(
@@ -271,7 +314,7 @@ fun PluginManagerSection(backdrop: Backdrop) {
                     style = AppDialogActionStyle.Neutral
                 ),
                 AppDialogAction(
-                    label = "关闭并卸载全部",
+                    label = "关闭并卸载本地插件",
                     onClick = {
                         runPluginOperation {
                             AhupGate.setDevMode(context, false)
@@ -284,87 +327,19 @@ fun PluginManagerSection(backdrop: Backdrop) {
             )
         ) {
             Text(
-                "关闭后将卸载所有已安装插件，并清空它们的存储数据。此操作不可撤销。",
+                "将卸载本地导入的插件并清空其数据和授权。在线及内置插件不受影响。",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
     }
 
-    // 安装确认（开发者模式已开，只弹插件自己的说明 + 顶部红色提醒）
-    candidate?.let { c ->
-        val signatureText = when (c.signatureStatus) {
-            AhupInstaller.SignatureStatus.TRUSTED -> "✅ 该插件由官方开发"
-            AhupInstaller.SignatureStatus.KNOWN ->
-                "✅ 同一作者（已信任）· 指纹 ${c.manifest.signerFingerprint.take(16)}"
-            AhupInstaller.SignatureStatus.UNKNOWN ->
-                "⚠️ 新作者 · 指纹 ${c.manifest.signerFingerprint.take(16)}"
-            AhupInstaller.SignatureStatus.UNSIGNED -> "⚠️ 未签名——仅安装你信任来源的插件包"
-            AhupInstaller.SignatureStatus.INVALID -> "🚫 签名无效——包可能被篡改"
-        }
-        val installBlocked = c.signerChanged
-        AppDialog(
-            title = "安装插件",
-            onDismiss = { candidate = null },
-            subtitle = "${c.manifest.title} v${c.manifest.version}",
-            actions = listOf(
-                AppDialogAction(
-                    label = "取消",
-                    onClick = { candidate = null },
-                    style = AppDialogActionStyle.Neutral
-                ),
-                AppDialogAction(
-                    label = if (installBlocked) "请先卸载旧版本" else "安装",
-                    enabled = !installBlocked,
-                    onClick = {
-                        runPluginOperation {
-                            PluginRegistry.update(context) { AhupInstaller.install(context, c) }
-                            candidate = null
-                            listTick++
-                        }
-                    },
-                    style = if (c.signatureStatus == AhupInstaller.SignatureStatus.INVALID ||
-                        installBlocked
-                    ) {
-                        AppDialogActionStyle.Danger
-                    } else {
-                        AppDialogActionStyle.Primary
-                    }
-                )
-            )
-        ) {
-            Text(
-                "再次提醒：插件与主程序同进程运行，请只安装可信来源的插件，内容风险由插件作者承担。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("作者：${c.manifest.author}", style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "API ${c.manifest.apiLevel} · SDK ${c.manifest.sdkVersion.ifBlank { "未标注" }}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (installBlocked) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "该插件已安装，但签名指纹与当前包不一致。为防冒名，请先卸载旧版本。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
+    candidate?.let { item ->
+        PluginInstallDialog(item, busy, { candidate = null }) {
+            runPluginOperation {
+                PluginRegistry.update(context) { AhupInstaller.install(context, item) }
+                candidate = null
+                listTick++
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "声明能力：${c.manifest.capabilities.ifEmpty { setOf("无") }.joinToString("、") { capabilityLabel(it) }}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                signatureText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     }
 }

@@ -43,8 +43,8 @@ afterEvaluate {
             create<MavenPublication>("release") {
                 groupId = "com.ahu.ahutong"
                 artifactId = "plugin-api"
-                // 与 PLUGIN_API_LEVEL 同步维护：minor 对应 apiLevel
-                version = "1.0.0"
+                // 与 PLUGIN_API_LEVEL 同步维护：major 对应 apiLevel
+                version = "2.0.0"
                 from(components["release"])
             }
         }

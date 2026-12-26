@@ -13,6 +13,7 @@ import com.ahu.ahutong.data.schedule.ConfigSource
 import com.ahu.ahutong.data.schedule.CustomCourse
 import com.ahu.ahutong.data.schedule.CustomCourseStore
 import com.ahu.ahutong.data.schedule.ScheduleCalendarSync
+import com.ahu.ahutong.data.schedule.ScheduleSyncPolicy
 import com.ahu.ahutong.data.schedule.ScheduleSource
 import com.ahu.ahutong.data.schedule.ScheduleSemester
 import com.ahu.ahutong.data.schedule.ScheduleHoliday
@@ -176,7 +177,7 @@ class ScheduleViewModel @Inject constructor(
             val dates = start?.let { scheduleWeekDates(it, holidayWeekCount).flatten().toSet() }.orEmpty() +
                 setOf(today, today.plusDays(1))
             loadHolidaysForDates(dates, refresh = true)
-            refreshLatestSchedule()
+            refreshLatestSchedule(force = true)
             return
         }
         val identity = previewIdentity()
@@ -243,7 +244,7 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
-    private fun refreshLatestSchedule() {
+    private fun refreshLatestSchedule(force: Boolean = false) {
         val identity = previewIdentity()
         if (backgroundRefreshJob?.isActive == true && backgroundRefreshIdentity == identity) return
         backgroundRefreshJob?.cancel()
@@ -255,6 +256,9 @@ class ScheduleViewModel @Inject constructor(
                 cacheLoadJob?.join()
                 if (revision != backgroundRefreshRevision || scheduleRevision != scheduleRequestRevision ||
                     identity != previewIdentity()
+                ) return@launchSafe
+                if (!force && schedule.value?.valueOrNull() != null &&
+                    !ScheduleSyncPolicy.isDue(scheduleFetchedAt.value)
                 ) return@launchSafe
                 isScheduleRefreshing.value = true
                 scheduleRefreshError.value = null

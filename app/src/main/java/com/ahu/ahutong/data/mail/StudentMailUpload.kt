@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.mail
 
+import com.ahu.ahutong.data.network.buildCampus
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.File
@@ -40,7 +41,7 @@ internal class StudentMailUploader(
         .readTimeout(3, TimeUnit.MINUTES)
         .writeTimeout(3, TimeUnit.MINUTES)
         .callTimeout(3, TimeUnit.MINUTES)
-        .build()
+        .buildCampus()
 
     suspend fun upload(
         composeId: String,

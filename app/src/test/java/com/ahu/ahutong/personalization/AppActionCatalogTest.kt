@@ -97,6 +97,7 @@ class AppActionCatalogTest {
             "program_completion" to AppActionId.VIEW_PROGRAM_COMPLETION,
             "plugin/{pluginId}" to AppActionId.OPEN_PLUGIN,
             "settings__early_access" to AppActionId.OPEN_EARLY_ACCESS,
+            "settings__beta_diagnostics" to AppActionId.OPEN_EARLY_ACCESS,
             "settings__privacy_policy" to AppActionId.OPEN_PRIVACY_POLICY,
             "settings__theme_lab" to AppActionId.OPEN_THEME_LAB,
             "settings__theme_color" to AppActionId.OPEN_THEME_COLORS,
@@ -149,7 +150,7 @@ class AppActionCatalogTest {
 
     @Test
     fun pluginRoutesUseOneTechnicalActionWithoutPredictingOrSuggestingPluginExecution() {
-        listOf("plugin/{pluginId}", "plugin/campus_circle", "plugin/docscan").forEach {
+        listOf("plugin/{pluginId}", "plugin/campus_circle", "plugin/docscan", "plugin/org.example.Course-Viewer").forEach {
             assertEquals(AppActionId.OPEN_PLUGIN, AppActionCatalog.actionForRoute(it))
         }
         assertEquals(null, AppActionCatalog.actionForRoute("plugin/"))

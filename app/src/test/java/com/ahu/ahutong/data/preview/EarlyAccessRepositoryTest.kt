@@ -29,69 +29,46 @@ class EarlyAccessRepositoryTest {
     }
 
     @Test
-    fun `unknown prompts locally while a saved no stays quiet without sending a hash`() = runTest {
-        val fixture = Fixture()
-        fixture.repository.synchronizeIdentity()
-        assertTrue(fixture.repository.state.value.shouldPrompt)
-        fixture.repository.refresh().getOrThrow()
-        assertTrue(fixture.repository.state.value.shouldPrompt)
-        fixture.repository.decline()
-        fixture.repository.refresh().getOrThrow()
-        assertEquals(EarlyAccessChoice.No, fixture.repository.state.value.choice)
-        assertFalse(fixture.repository.state.value.shouldPrompt)
-        assertEquals(EarlyAccessChoice.No, fixture.choices.read("alice"))
-        fixture.identities.value = EarlyAccessIdentity(null, 2)
-        fixture.repository.synchronizeIdentity()
-        fixture.identities.value = EarlyAccessIdentity("alice", 3)
-        val restarted = EarlyAccessRepository(fixture.api, fixture.identities, fixture.choices)
-        restarted.refresh().getOrThrow()
-        assertEquals(EarlyAccessChoice.No, restarted.state.value.choice)
-        assertFalse(restarted.state.value.shouldPrompt)
-        assertTrue(fixture.api.calls.isEmpty())
+    fun `legacy consent and different version cannot reactivate preview`() = runTest {
+        val saved = EarlyAccessChoice.Yes.encode(42)
+        assertEquals(EarlyAccessChoice.Yes, EarlyAccessChoice.fromStorage(saved, 42))
+        assertEquals(EarlyAccessChoice.No, EarlyAccessChoice.fromStorage("deferred", 42))
+        for (old in listOf("yes", saved, "leaving")) {
+            val fixture = Fixture()
+            fixture.choices.write("alice", EarlyAccessChoice.fromStorage(old, 43))
+            fixture.api.onLeave = { error("offline") }
+            assertFalse(fixture.repository.synchronizeIdentity().joined == true)
+            assertTrue(fixture.repository.refresh().isFailure)
+            assertNull(fixture.repository.eligibleUpdateSubject())
+            val restarted = EarlyAccessRepository(fixture.api, fixture.identities, fixture.choices)
+            fixture.api.onLeave = { EarlyAccessMembership(it, false) }
+            restarted.refresh().getOrThrow()
+            restarted.refresh().getOrThrow()
+            assertEquals(listOf("leave", "leave"), fixture.api.calls)
+            assertEquals(EarlyAccessChoice.No, fixture.choices.read("alice"))
+        }
     }
 
     @Test
-    fun `deferred stays quiet across refresh and identity recreation until next process`() = runTest {
-        val fixture = Fixture()
-        fixture.repository.refresh().getOrThrow()
-        fixture.repository.defer()
-        fixture.repository.refresh().getOrThrow()
-        fixture.identities.value = EarlyAccessIdentity("bob", 2)
-        fixture.repository.synchronizeIdentity()
-        fixture.identities.value = EarlyAccessIdentity("alice", 3)
-        fixture.repository.refresh().getOrThrow()
-        assertEquals(EarlyAccessChoice.Deferred, fixture.repository.state.value.choice)
-        assertFalse(fixture.repository.state.value.shouldPrompt)
-
-        val restarted = EarlyAccessRepository(fixture.api, fixture.identities, fixture.choices)
-        restarted.refresh().getOrThrow()
-        assertTrue(restarted.state.value.shouldPrompt)
-        assertTrue(fixture.api.calls.isEmpty())
-    }
-
-    @Test
-    fun `saved consent fetches server membership and suppresses the invitation`() = runTest {
+    fun `only confirmed current consent enables preview`() = runTest {
         val fixture = Fixture()
         fixture.choices.write("alice", EarlyAccessChoice.Yes)
         fixture.api.onMembership = { EarlyAccessMembership(it, true) }
         fixture.repository.refresh().getOrThrow()
         assertEquals(EarlyAccessChoice.Yes, fixture.choices.read("alice"))
         assertEquals(true, fixture.repository.state.value.joined)
-        assertFalse(fixture.repository.state.value.shouldPrompt)
         assertEquals(earlyAccessSubject("alice"), fixture.repository.eligibleUpdateSubject())
         assertEquals(listOf("membership"), fixture.api.calls)
     }
 
     @Test
-    fun `join and leave only save choices after server confirmation and failures retain state`() = runTest {
+    fun `failed join stays private and offline leave revokes access immediately`() = runTest {
         val fixture = Fixture()
         fixture.repository.refresh().getOrThrow()
-        fixture.repository.defer()
         fixture.api.onJoin = { throw IllegalStateException("offline") }
         assertTrue(fixture.repository.join().isFailure)
-        assertEquals(EarlyAccessChoice.Deferred, fixture.choices.read("alice"))
+        assertEquals(EarlyAccessChoice.Unknown, fixture.choices.read("alice"))
         assertEquals(false, fixture.repository.state.value.joined)
-        assertFalse(fixture.repository.state.value.shouldPrompt)
 
         fixture.api.onJoin = { EarlyAccessMembership(it, true) }
         fixture.repository.join().getOrThrow()
@@ -99,15 +76,15 @@ class EarlyAccessRepositoryTest {
         assertEquals(true, fixture.repository.state.value.joined)
         fixture.api.onLeave = { throw IllegalStateException("offline") }
         assertTrue(fixture.repository.leave().isFailure)
-        assertEquals(EarlyAccessChoice.Yes, fixture.choices.read("alice"))
-        assertEquals(true, fixture.repository.state.value.joined)
+        assertEquals(EarlyAccessChoice.PendingLeave, fixture.choices.read("alice"))
+        assertEquals(false, fixture.repository.state.value.joined)
+        assertNull(fixture.repository.eligibleUpdateSubject())
 
         fixture.api.onLeave = { EarlyAccessMembership(it, false) }
         fixture.repository.leave().getOrThrow()
         assertEquals(EarlyAccessChoice.No, fixture.choices.read("alice"))
         assertEquals(false, fixture.repository.state.value.joined)
         assertNull(fixture.repository.eligibleUpdateSubject())
-        assertFalse(fixture.repository.state.value.shouldPrompt)
     }
 
     @Test
@@ -159,7 +136,6 @@ class EarlyAccessRepositoryTest {
     fun `a cancelled join propagates cancellation without saving a choice`() = runTest {
         val fixture = Fixture()
         fixture.repository.refresh().getOrThrow()
-        fixture.repository.defer()
         val response = CompletableDeferred<EarlyAccessMembership>()
         fixture.api.onJoin = { response.await() }
         val pending = async { fixture.repository.join() }
@@ -167,24 +143,24 @@ class EarlyAccessRepositoryTest {
         assertTrue(fixture.repository.state.value.isLoading)
         pending.cancel()
         assertFailsWith<CancellationException> { pending.await() }
-        assertEquals(EarlyAccessChoice.Deferred, fixture.choices.read("alice"))
+        assertEquals(EarlyAccessChoice.Unknown, fixture.choices.read("alice"))
         assertEquals(false, fixture.repository.state.value.joined)
         assertFalse(fixture.repository.state.value.isLoading)
-        assertFalse(fixture.repository.state.value.shouldPrompt)
     }
 
     @Test
-    fun `wrong subject missing joined and unconfirmed writes preserve membership`() = runTest {
+    fun `invalid responses cannot restore revoked consent`() = runTest {
         val fixture = Fixture()
         fixture.repository.join().getOrThrow()
         fixture.api.onMembership = { EarlyAccessMembership(earlyAccessSubject("bob"), false) }
         assertTrue(fixture.repository.refresh().isFailure)
         fixture.api.onMembership = { EarlyAccessMembership(it, null) }
         assertTrue(fixture.repository.refresh().isFailure)
+        assertEquals(true, fixture.repository.state.value.joined)
         fixture.api.onLeave = { EarlyAccessMembership(it, true) }
         assertTrue(fixture.repository.leave().isFailure)
-        assertEquals(true, fixture.repository.state.value.joined)
-        assertEquals(EarlyAccessChoice.Yes, fixture.choices.read("alice"))
+        assertEquals(false, fixture.repository.state.value.joined)
+        assertEquals(EarlyAccessChoice.PendingLeave, fixture.choices.read("alice"))
     }
 
     @Test
@@ -195,9 +171,8 @@ class EarlyAccessRepositoryTest {
         assertNull(fixture.repository.eligibleUpdateSubject())
         fixture.repository.refresh().getOrThrow()
         assertNull(fixture.repository.eligibleUpdateSubject())
-        assertEquals(EarlyAccessChoice.Yes, fixture.repository.state.value.choice)
+        assertEquals(EarlyAccessChoice.No, fixture.repository.state.value.choice)
         assertEquals(false, fixture.repository.state.value.joined)
-        assertFalse(fixture.repository.state.value.shouldPrompt)
     }
 
     @Test
@@ -291,7 +266,7 @@ class EarlyAccessRepositoryTest {
 
     @Test
     fun `unconsented choices never fetch membership even if another device joined`() = runTest {
-        for (choice in listOf(EarlyAccessChoice.Unknown, EarlyAccessChoice.No, EarlyAccessChoice.Deferred)) {
+        for (choice in listOf(EarlyAccessChoice.Unknown, EarlyAccessChoice.No)) {
             val fixture = Fixture()
             fixture.choices.write("alice", choice)
             fixture.api.onMembership = { throw AssertionError("Hash sent without local consent") }
@@ -299,7 +274,6 @@ class EarlyAccessRepositoryTest {
             assertEquals(false, fixture.repository.state.value.joined)
             assertEquals(choice, fixture.repository.state.value.choice)
             assertTrue(fixture.api.calls.isEmpty())
-            assertEquals(choice != EarlyAccessChoice.No, fixture.repository.state.value.shouldPrompt)
             assertNull(fixture.repository.eligibleUpdateSubject())
         }
     }
