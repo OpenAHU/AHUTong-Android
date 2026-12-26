@@ -6,8 +6,10 @@ import com.ahu.ahutong.data.crawler.PayState
 import com.ahu.ahutong.data.model.CampusDataItem
 import com.ahu.ahutong.data.model.ElectricityController
 import com.ahu.ahutong.data.model.RoomSelectionInfo
+import com.ahu.ahutong.data.recharge.ElectricityDailyUsage
 import com.ahu.ahutong.data.recharge.ElectricityRoom
 import com.ahu.ahutong.data.recharge.ElectricityRoomDetails
+import com.ahu.ahutong.data.recharge.ElectricityUsageHistory
 import com.ahu.ahutong.data.recharge.RechargeReceipt
 import com.ahu.ahutong.personalization.preset.AppliedPreset
 import com.ahu.ahutong.personalization.preset.PresetCandidate
@@ -18,12 +20,14 @@ import com.ahu.ahutong.personalization.semantic.SemanticDomain
 import com.ahu.ahutong.testing.FakeBehaviorRecorder
 import com.ahu.ahutong.testing.FakeElectricityDepositSource
 import com.ahu.ahutong.testing.FakeElectricityAlertSettings
+import com.ahu.ahutong.testing.FakeElectricityUsageSource
 import com.ahu.ahutong.testing.FakePaymentKeyboardSetting
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -237,11 +241,88 @@ class ElectricityDepositViewModelTest {
         assertNull(subject.errorMessage.value)
     }
 
+    @Test
+    fun `usage details fill missing days and merge duplicate records`() = runTest(dispatcher) {
+        val usage = FakeElectricityUsageSource().apply {
+            historyResult = AhuResult.Success(ElectricityUsageHistory(
+                dailyUsage = listOf(
+                    ElectricityDailyUsage(LocalDate.of(2026, 9, 12), 0.5),
+                    ElectricityDailyUsage(LocalDate.of(2026, 9, 12), 0.25),
+                    ElectricityDailyUsage(LocalDate.of(2026, 9, 10), 9.0)
+                ),
+                periodStart = LocalDate.of(2026, 9, 11),
+                periodEnd = LocalDate.of(2026, 9, 13)
+            ))
+        }
+        val subject = viewModel(source(selection()), usage = usage)
+        advanceUntilIdle()
+
+        val selectedStart = LocalDate.of(2026, 9, 11)
+        val selectedEnd = LocalDate.of(2026, 9, 13)
+        subject.loadUsageDetails(selectedStart, selectedEnd)
+        advanceUntilIdle()
+
+        val state = subject.usageDetails.value
+        assertTrue(state.loaded)
+        assertFalse(state.isLoading)
+        assertNull(state.errorMessage)
+        assertEquals(listOf(0.0, 0.75, 0.0), state.days.map { it.kwh })
+        assertEquals(ElectricityController.C, usage.historyCalls.single().first)
+        assertEquals(selectedStart to selectedEnd, usage.historyRanges.single())
+    }
+
+    @Test
+    fun `usage details reject range longer than 180 days`() = runTest(dispatcher) {
+        val usage = FakeElectricityUsageSource()
+        val subject = viewModel(source(selection()), usage = usage)
+        advanceUntilIdle()
+
+        subject.loadUsageDetails(
+            LocalDate.of(2026, 1, 1),
+            LocalDate.of(2026, 6, 30)
+        )
+        advanceUntilIdle()
+
+        assertTrue(usage.historyRanges.isEmpty())
+        assertEquals(null, subject.usageDetails.value.periodStart)
+        assertEquals(null, subject.usageDetails.value.periodEnd)
+        assertFalse(subject.usageDetails.value.isLoading)
+    }
+
+    @Test
+    fun `usage details expose failure and clear when room changes`() = runTest(dispatcher) {
+        val usage = FakeElectricityUsageSource().apply {
+            historyResult = AhuResult.Failure(AhuError.Unknown("offline"))
+        }
+        val subject = viewModel(source(selection()), usage = usage)
+        advanceUntilIdle()
+
+        subject.loadUsageDetails()
+        advanceUntilIdle()
+        assertFalse(subject.usageDetails.value.loaded)
+        assertEquals("offline", subject.usageDetails.value.errorMessage)
+
+        usage.historyResult = AhuResult.Success(ElectricityUsageHistory(
+            dailyUsage = listOf(ElectricityDailyUsage(LocalDate.of(2026, 9, 12), 1.0)),
+            periodStart = LocalDate.of(2026, 9, 11),
+            periodEnd = LocalDate.of(2026, 9, 13)
+        ))
+        subject.loadUsageDetails()
+        advanceUntilIdle()
+        assertTrue(subject.usageDetails.value.loaded)
+
+        subject.restoreRoom(selection("102"))
+        advanceUntilIdle()
+        assertFalse(subject.usageDetails.value.loaded)
+        assertTrue(subject.usageDetails.value.days.isEmpty())
+    }
+
     private fun viewModel(
         source: FakeElectricityDepositSource,
-        settings: FakeElectricityAlertSettings = FakeElectricityAlertSettings()
+        settings: FakeElectricityAlertSettings = FakeElectricityAlertSettings(),
+        usage: FakeElectricityUsageSource = FakeElectricityUsageSource()
     ) = ElectricityDepositViewModel(
-        source, FakeBehaviorRecorder(), EmptyPresetSuggestions, FakePaymentKeyboardSetting(), settings
+        source, FakeBehaviorRecorder(), EmptyPresetSuggestions, FakePaymentKeyboardSetting(), settings, usage
     )
 
     private fun source(selection: RoomSelectionInfo) = FakeElectricityDepositSource(

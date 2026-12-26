@@ -19,10 +19,10 @@ import com.ahu.ahutong.ui.components.SettingsPageLayout
 import com.ahu.ahutong.ui.haptics.hapticClickable as clickable
 import com.ahu.ahutong.ui.plugin.PluginManagerSection
 
-private const val PLUGIN_TEMPLATE_URL = "https://github.com/inchange-jiang/ahutong-plugin"
+private const val PLUGIN_TEMPLATE_URL = "https://github.com/OpenAHU/AHUTong-Android/blob/master/docs/plugins.md"
 
 @Composable
-fun PluginSettingsScreen(onBack: () -> Unit) {
+fun PluginSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     SettingsBackdropContainer(modifier = Modifier.fillMaxSize()) { backdrop ->
         SettingsPageLayout(
@@ -31,9 +31,9 @@ fun PluginSettingsScreen(onBack: () -> Unit) {
             backdrop = backdrop
         ) {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                PluginManagerSection(backdrop = backdrop)
+                PluginManagerSection(backdrop = backdrop, onOpen = onOpen)
                 Text(
-                    text = "想自己开发插件？",
+                    text = "插件开发指南",
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp, bottom = 24.dp)

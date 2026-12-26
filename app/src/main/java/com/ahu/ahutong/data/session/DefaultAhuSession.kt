@@ -12,9 +12,16 @@ import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
  * 装配收在一处，是为了让"换实现"只发生一次；将来 `:core:auth` 真的抽成模块时，
  * 这里就是它的边界——届时四个适配器由 `:app` 注入。
  */
-object DefaultAhuSession : AhuSession by createSession(wisdomOnly = false)
+private val academicSession = createSession(wisdomOnly = false)
+private val wisdomSession = createSession(wisdomOnly = true)
 
-internal object DefaultWisdomSession : AhuSession by createSession(wisdomOnly = true)
+object DefaultAhuSession : AhuSession by academicSession {
+    internal suspend fun confirmAuthenticated(observedGeneration: Long) {
+        academicSession.confirmAuthenticated(observedGeneration)
+    }
+}
+
+internal object DefaultWisdomSession : AhuSession by wisdomSession
 
 private fun createSession(wisdomOnly: Boolean) = RepositoryAhuSession(
     login = SessionSignIn { username, password, preferNative ->
@@ -32,6 +39,7 @@ private fun createSession(wisdomOnly: Boolean) = RepositoryAhuSession(
 
         override fun clearRetainedServiceSessions() {
             com.ahu.ahutong.data.mail.StudentMailSession.clear()
+            com.ahu.ahutong.data.attendance.KqcardAttendanceRepository.clear()
         }
 
         override fun clearDerivedToken() {
@@ -47,6 +55,7 @@ private fun createSession(wisdomOnly: Boolean) = RepositoryAhuSession(
                 android.util.Log.w("AhuSession", "Unable to clear retained payment QR")
             }
             com.ahu.ahutong.data.mail.StudentMailSession.clear()
+            com.ahu.ahutong.data.attendance.KqcardAttendanceRepository.clear()
             EvaluationRepository.clearSession()
             TokenManager.clear()
             CookieManager.cookieJar.clear()

@@ -39,6 +39,7 @@ import com.ahu.ahutong.data.mail.StudentMailWebLease
 import com.ahu.ahutong.data.model.AppThemeMode
 import com.ahu.ahutong.data.model.AppUiTheme
 import com.ahu.ahutong.data.network.AhuHttp
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.ui.components.AppButton
 import com.ahu.ahutong.ui.UnexpectedErrorDialogHost
 import com.ahu.ahutong.ToastUserNotice
@@ -68,7 +69,7 @@ class StudentMailWebActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val downloadClient by lazy {
         AhuHttp.plain(readTimeoutSeconds = 60, callTimeoutSeconds = 300,
-            retryOnConnectionFailure = false, followRedirects = false, followSslRedirects = false).build()
+            retryOnConnectionFailure = false, followRedirects = false, followSslRedirects = false).buildCampus()
     }
     private val chooseFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         upload?.onReceiveValue(if (validLease()) WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data) else null)

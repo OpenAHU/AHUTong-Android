@@ -151,7 +151,7 @@ object AppActionCatalog {
         spec(AppActionId.OPEN_IDENTITY_CODE, ActionFamily.CAMPUS_SERVICE, "identity_code", "淘身份码", sensitivity = Sensitivity.AUTHENTICATION, suggestible = false),
         spec(AppActionId.OPEN_PDD_IDENTITY_CODE, ActionFamily.CAMPUS_SERVICE, "pdd_identity_code", "多身份码", sensitivity = Sensitivity.AUTHENTICATION, suggestible = false),
         spec(AppActionId.OPEN_PLUGIN, ActionFamily.TECHNICAL, "plugin/{pluginId}", "打开插件", labelEligible = false, predictable = false, suggestible = false),
-        spec(AppActionId.OPEN_EARLY_ACCESS, ActionFamily.SETTINGS, "settings__early_access", "抢先体验", labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.OPEN_EARLY_ACCESS, ActionFamily.SETTINGS, "settings__early_access", "参与内测", labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.OPEN_PRIVACY_POLICY, ActionFamily.SETTINGS, "settings__privacy_policy", "隐私政策", labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.OPEN_PREFERENCES_SECTION, ActionFamily.SETTINGS, "preferences/{section}", "偏好设置详情", labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.OPEN_AI_PRIVACY_POLICY, ActionFamily.SETTINGS, "settings__ai_privacy", "AI 服务隐私政策", labelEligible = false, predictable = false, suggestible = false),
@@ -170,7 +170,8 @@ object AppActionCatalog {
         spec(AppActionId.SYNC_YUKETANG_HOMEWORK, ActionFamily.DATA_OPERATION, null, "同步雨课堂作业", sideEffect = SideEffect.READ_ONLY, sensitivity = Sensitivity.ACADEMIC, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.VIEW_SCHOOL_BUS, ActionFamily.CAMPUS_SERVICE, "school_bus", "校车时刻表", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
         spec(AppActionId.OPEN_PHYSICAL_TEST_CALCULATOR, ActionFamily.CAMPUS_SERVICE, "guoce", "体测计算器", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
-        spec(AppActionId.OPEN_LOCKER_PICKUP, ActionFamily.CAMPUS_SERVICE, "locker_pickup", "外卖取餐", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
+        spec(AppActionId.OPEN_LOCKER_PICKUP, ActionFamily.CAMPUS_SERVICE, "locker_pickup", "外卖取餐", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false),
+        spec(AppActionId.OPEN_CAMPUS_NET_AUTH, ActionFamily.CAMPUS_SERVICE, "campus_net_auth", "校园网认证", sideEffect = SideEffect.READ_ONLY, labelEligible = false, predictable = false, suggestible = false)
     )
 
     private val specById = specs.associateBy(AppActionSpec::id)
@@ -178,6 +179,7 @@ object AppActionCatalog {
     private val routeAliases = mapOf(
         "info" to AppActionId.OPEN_INFO,
         "electricity_recent_rooms" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
+        "electricity_usage_details" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
         "electricity_alert_settings" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
         "settings__electricity_alert" to AppActionId.OPEN_ELECTRICITY_PAYMENT,
         "widgets" to AppActionId.OPEN_TOOLS,
@@ -188,6 +190,7 @@ object AppActionCatalog {
         "settings__announcements" to AppActionId.OPEN_PREFERENCES,
         "settings__service_status" to AppActionId.OPEN_PREFERENCES,
         "settings__plugins" to AppActionId.OPEN_PREFERENCES,
+        "settings__beta_diagnostics" to AppActionId.OPEN_EARLY_ACCESS,
         "settings__privacy_general" to AppActionId.OPEN_PRIVACY_POLICY,
         "settings__ai_official_trial" to AppActionId.OPEN_AI_SETTINGS,
         "locker_pickup/select" to AppActionId.OPEN_LOCKER_PICKUP
@@ -277,11 +280,11 @@ object AppActionCatalog {
         "repository", "repository/{path}", "repository_downloads", "repository_settings", "settings",
         "settings__license", "settings__contributors", "settings__about", "settings__announcements", "settings__service_status", "settings__plugins", "settings__electricity_alert", "preferences", "preferences/{section}", "electricity_pay",
         "card_balance_deposit", "bathroom_deposit", "cmb_card_recharge", "network_recharge",
-        "electricity_recent_rooms", "electricity_alert_settings", "xuexiaotong", "widgets",
+        "electricity_recent_rooms", "electricity_usage_details", "electricity_alert_settings", "xuexiaotong", "widgets",
         "splash", "onboarding", "campus_notices", "student_mail", "program_completion", "identity_code", "pdd_identity_code",
         "canteen_ranking", "canteen_footprint", "attendance_records", "laundry",
-        "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce", "locker_pickup", "locker_pickup/select",
-        "plugin/{pluginId}", "settings__early_access", "settings__privacy_policy", "settings__privacy_general", "settings__ai_privacy",
+        "campus_circle", "campus_circle/{id}", "campus_circle/hot", "express_pickup", "schedule_share", "school_bus", "guoce", "locker_pickup", "locker_pickup/select", "campus_net_auth",
+        "plugin/{pluginId}", "settings__early_access", "settings__beta_diagnostics", "settings__privacy_policy", "settings__privacy_general", "settings__ai_privacy",
         "settings__theme_lab", "settings__theme_color", "settings__ai", "settings__ai_official_trial",
         "scan", "camera", "billing", "billing_stats", "annual_report"
     )
@@ -308,7 +311,7 @@ object AppActionCatalog {
         if (route.startsWith("campus_circle/")) return AppActionId.VIEW_CAMPUS_WALL_TOPIC
         if (route.startsWith("repository/")) return AppActionId.OPEN_REPOSITORY_DIRECTORY
         if (route.startsWith("preferences/")) return AppActionId.OPEN_PREFERENCES_SECTION
-        if (route.startsWith("plugin/") && route.removePrefix("plugin/").matches(Regex("[a-z0-9_]+"))) {
+        if (route.startsWith("plugin/") && com.ahu.ahutong.core.plugin.isPluginId(route.removePrefix("plugin/"))) {
             return AppActionId.OPEN_PLUGIN
         }
         return null

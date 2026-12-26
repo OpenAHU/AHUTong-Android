@@ -63,12 +63,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ahu.ahutong.R
 import com.ahu.ahutong.assistant.AssistantAccessState
 import com.ahu.ahutong.assistant.AssistantPreferences
-import com.ahu.ahutong.data.preview.EarlyAccessChoice
-import com.ahu.ahutong.data.preview.EarlyAccessManager
 import com.ahu.ahutong.data.session.SessionStore
 import com.ahu.ahutong.ui.components.AppButton
 import com.ahu.ahutong.ui.components.AppButtonVariant
@@ -87,7 +85,7 @@ import com.kyant.monet.withNight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private const val STEP_COUNT = 5
+private const val STEP_COUNT = 4
 
 internal val OnboardingActionHeight = 48.dp
 
@@ -155,17 +153,11 @@ internal fun OnboardingScreen(
                     onNext = { step = 4 },
                     onOpenOfficialTrial = onOpenOfficialTrial,
                 )
-                4 -> AdvancedPage(
+                else -> AdvancedPage(
                     step = activeStep,
                     viewModel = viewModel,
                     onBack = { step = 3 },
-                    onNext = { step = 5 },
-                )
-                else -> EarlyAccessPage(
-                    step = activeStep,
-                    viewModel = viewModel,
-                    onBack = { step = 4 },
-                    onFinish = { viewModel.finish(onFinished) },
+                    onNext = { viewModel.finish(onFinished) },
                 )
             }
         }
@@ -590,76 +582,9 @@ private fun AdvancedPage(
         }
         Spacer(Modifier.height(16.dp))
         BottomActions(
-            nextLabel = "下一步",
-            onBack = onBack,
-            onNext = onNext,
-        )
-    }
-}
-
-@Composable
-private fun EarlyAccessPage(
-    step: Int,
-    viewModel: OnboardingViewModel,
-    onBack: () -> Unit,
-    onFinish: () -> Unit,
-) {
-    val earlyAccess by EarlyAccessManager.state.collectAsState()
-    val earlyAccessBusy by viewModel.earlyAccessBusy.collectAsState()
-    val earlyAccessError by viewModel.earlyAccessError.collectAsState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 14.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            OnboardingStepDots(step)
-            Spacer(Modifier.height(22.dp))
-            PageTitle(
-                title = "抢先体验计划",
-                subtitle = "提前收到新功能，可能包含未完成的内容",
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "加入抢先体验计划后，你可以提前收到新功能版本。抢先版本仍在测试，" +
-                    "可能出现功能异常、性能或兼容性问题。\n\n" +
-                    "你可以随时在 设置 → 应用 → 抢先体验 中退出。退出后只检查正式版本，" +
-                    "已安装的抢先版本不会自动降级。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(22.dp))
-            OnboardingCard {
-                ToggleRow(
-                    title = "加入抢先体验计划",
-                    subtitle = "加入后可以提前收到测试版本与新功能",
-                    checked = earlyAccess.joined == true || earlyAccess.choice == EarlyAccessChoice.Yes,
-                    enabled = !earlyAccessBusy,
-                    onCheckedChange = viewModel::setEarlyAccess,
-                )
-            }
-            earlyAccessError?.let { message ->
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-        BottomActions(
             nextLabel = "完成",
             onBack = onBack,
-            onNext = onFinish,
+            onNext = onNext,
         )
     }
 }

@@ -374,9 +374,12 @@
   }
 
 -keep class com.ahu.ahutong.sdk.RustSDK { *; }
+-keep class com.ahu.ahutong.sdk.RustCampusBridge { *; }
 -keep class com.ahu.ahutong.sdk.UpdateConfig { *; }
 -keep class com.ahu.ahutong.sdk.ProgressCallback { *; }
 -keep class com.ahu.ahutong.sdk.LocalServiceClient { *; }
+-keep class com.ahu.ahutong.data.schedule.ScheduleSemester { *; }
+-keep class com.ahu.ahutong.data.crawler.model.jwxt.CurrentTeachWeek { *; }
 -keep class com.ahu.ahutong.data.server.model.** { *; }
 
 # On-device prediction snapshots use a stable explicit codec. Keep the runtime snapshot model and

@@ -12,7 +12,21 @@ interface ElectricityUsageSource {
         selection: RoomSelectionInfo,
         asOf: LocalDate
     ): AhuResult<ElectricityUsageSnapshot>
+
+    /** 指定日期区间内的每日用电记录，不依赖当前余额。 */
+    suspend fun history(
+        controller: ElectricityController,
+        selection: RoomSelectionInfo,
+        startDate: LocalDate,
+        endDate: LocalDate
+    ): AhuResult<ElectricityUsageHistory>
 }
+
+data class ElectricityUsageHistory(
+    val dailyUsage: List<ElectricityDailyUsage>,
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate
+)
 
 data class ElectricityDailyUsage(val date: LocalDate, val kwh: Double)
 

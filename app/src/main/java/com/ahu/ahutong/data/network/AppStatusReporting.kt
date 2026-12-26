@@ -5,6 +5,7 @@ import com.ahu.ahutong.core.common.AhuResult
 import com.ahu.ahutong.data.crawler.gmis.GmisSessionExpiredException
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.data.model.LoginOutcome
+import com.ahu.ahutong.data.preview.BetaDiagnostics
 import com.ahu.ahutong.data.session.AhuSessionState
 import com.ahu.ahutong.data.session.SessionStore
 import com.ahu.ahutong.data.toAhuError
@@ -68,6 +69,7 @@ object AppStatusReporting {
         latencyMs: Long? = null
     ): AhuResult<T> {
         if (isMock()) return result
+        BetaDiagnostics.operation(endpoint, result.errorOrNull(), latencyMs)
         when (result) {
             is AhuResult.Success -> StatusReporter.reportOk(endpoint, action, latencyMs)
             is AhuResult.Failure -> {
@@ -90,6 +92,7 @@ object AppStatusReporting {
         latencyMs: Long? = null
     ) {
         if (!isMock()) {
+            BetaDiagnostics.operation(endpoint, null, latencyMs)
             StatusReporter.reportOk(endpoint, action, latencyMs)
         }
     }
@@ -102,6 +105,7 @@ object AppStatusReporting {
     ) {
         if (throwable is CancellationException || isMock()) return
         val error = throwable.toAhuError()
+        BetaDiagnostics.operation(endpoint, error, latencyMs)
         if (StatusReportingPolicy.shouldReportCampusFailure(
                 isMockMode = false,
                 isSessionAuthenticated = isSessionValid(),

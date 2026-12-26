@@ -33,7 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.ahu.ahutong.ui.components.AppDialog
 import com.ahu.ahutong.ui.components.AppDialogAction
 import com.ahu.ahutong.ui.components.AppDialogActionStyle
@@ -54,6 +54,9 @@ fun AboutScreen(
     appIcon: Painter,
     onBack: () -> Unit,
     onOpenServiceStatus: () -> Unit,
+    onOpenBeta: () -> Unit,
+    betaSummary: String,
+    onOpenDiagnostics: (() -> Unit)?,
     onOpenAnnouncements: () -> Unit,
     onOpenContributors: () -> Unit,
     onOpenLicense: () -> Unit,
@@ -125,6 +128,19 @@ fun AboutScreen(
                     leadingPainter = painterResource(R.drawable.ic_log),
                     onClick = { showUpdateLog = true }
                 )
+                SettingsActionRow(
+                    title = "参与内测",
+                    value = betaSummary,
+                    leadingPainter = painterResource(R.drawable.ic_experiment),
+                    onClick = onOpenBeta
+                )
+                onOpenDiagnostics?.let { open ->
+                    SettingsActionRow(
+                        title = "Diagnostics",
+                        leadingPainter = painterResource(R.drawable.ic_log),
+                        onClick = open
+                    )
+                }
                 SettingsActionRow(
                     title = "公告",
                     leadingPainter = painterResource(R.drawable.ic_announcement),

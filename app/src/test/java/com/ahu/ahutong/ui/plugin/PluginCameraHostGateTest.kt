@@ -82,6 +82,57 @@ class PluginCameraHostGateTest {
     }
 
     @Test
+    fun revocationAlsoInvalidatesRetainedServicesAndAuditIsPerOpen() {
+        val cap = PluginCapability.SCHEDULE_READ
+        var allowed = true
+        val used = mutableListOf<PluginCapability>()
+        val host = PluginHostServicesImpl(
+            fakeContext, FakePlugin(setOf(cap), fakeMeta("reader")), {}, { error("unused") },
+            authorized = setOf(cap, PluginCapability.CAMERA), valid = { allowed }, onUse = { used.add(it) }
+        )
+        assertTrue(!host.granted(PluginCapability.CAMERA))
+        val type = com.ahu.ahutong.core.plugin.PluginScheduleService::class.java
+        val service = requireNotNull(host.service(type))
+        allowed = false
+        assertEquals(null, host.service(type))
+        assertFailsWith<PluginCapabilityDeniedException> { service.read {} }
+        assertTrue(used.isEmpty())
+        host.release()
+        allowed = true
+        assertTrue(!host.granted(cap))
+        val network = PluginCapability.NETWORK
+        val second = PluginHostServicesImpl(
+            fakeContext, FakePlugin(setOf(network), fakeMeta("web")), {}, { error("unused") },
+            authorized = setOf(network), valid = { true }, onUse = { used.add(it) }
+        )
+        repeat(2) { second.http() }
+        assertEquals(listOf(network), used)
+        second.release()
+    }
+
+    @Test
+    fun academicServicesRequireSeparateGrantsAndRecheckOnRead() {
+        val exam = PluginCapability.EXAM_READ
+        val grade = PluginCapability.GRADE_READ
+        val examType = com.ahu.ahutong.core.plugin.PluginExamService::class.java
+        val gradeType = com.ahu.ahutong.core.plugin.PluginGradeService::class.java
+        val plugin = FakePlugin(setOf(exam, grade), fakeMeta("academic"))
+        for (cap in listOf(exam, grade)) {
+            var allowed = true
+            val host = PluginHostServicesImpl(fakeContext, plugin, {}, { error("unused") },
+                authorized = setOf(cap), valid = { allowed })
+            val exams = host.service(examType)
+            val grades = host.service(gradeType)
+            assertEquals(cap == exam, exams != null)
+            assertEquals(cap == grade, grades != null)
+            allowed = false
+            exams?.let { assertFailsWith<PluginCapabilityDeniedException> { it.read {} } }
+            grades?.let { assertFailsWith<PluginCapabilityDeniedException> { it.read {} } }
+            host.release()
+        }
+    }
+
+    @Test
     fun signaturePayloadV3BindsContentAndIdentity() {
         val apk = ByteArray(16) { 1 }
         val icon = ByteArray(8) { 2 }

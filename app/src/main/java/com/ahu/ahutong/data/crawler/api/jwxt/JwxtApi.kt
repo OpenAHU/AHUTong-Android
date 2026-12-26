@@ -9,6 +9,7 @@ import com.ahu.ahutong.data.crawler.model.jwxt.GetFreeRoomsRequest
 import com.ahu.ahutong.data.crawler.model.jwxt.GetFreeRoomsResponse
 import com.ahu.ahutong.data.crawler.model.jwxt.GetRoomsResponse
 import com.ahu.ahutong.data.crawler.model.jwxt.GradeResponse
+import com.ahu.ahutong.data.network.buildCampus
 import com.ahu.ahutong.data.network.campusAutoLogin
 import com.ahu.ahutong.data.network.campusCookies
 import com.ahu.ahutong.data.network.campusSessionRefresh
@@ -166,11 +167,11 @@ interface JwxtApi {
             .apply {
                 loggingInterceptor?.let { addNetworkInterceptor(it) }
             }
-            .build() }
+            .buildCampus() }
 
         private val loginOkHttpClient by lazy { okHttpClient.newBuilder()
             .withoutCampusSessionRefresh()
-            .build() }
+            .buildCampus() }
 
 
         val API by lazy { createJwxtApi(okHttpClient, BASE_URL) }

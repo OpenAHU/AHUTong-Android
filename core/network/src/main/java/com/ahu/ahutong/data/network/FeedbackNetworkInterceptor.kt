@@ -30,6 +30,12 @@ internal class FeedbackNetworkInterceptor : Interceptor {
         val generation = FeedbackDiagnostics.currentGeneration()
         val id = nextId.incrementAndGet()
         val started = System.nanoTime()
+        val listener = NetworkSummary.listener
+        fun report(code: Int?) {
+            if (listener != null && listener === NetworkSummary.listener && generation == FeedbackDiagnostics.currentGeneration()) {
+                listener(NetworkSummary.create(original.method, original.url.host, code, (System.nanoTime() - started) / 1_000_000))
+            }
+        }
         val requestCapture = BodyCapture(original.body?.contentType(), original.header("Content-Encoding"))
         val body = original.body
         val request = if (body != null && !body.isDuplex() && requestCapture.isText) {
@@ -39,6 +45,7 @@ internal class FeedbackNetworkInterceptor : Interceptor {
         val response = try {
             chain.proceed(request)
         } catch (error: Exception) {
+            capture { report(null) }
             capture {
                 FeedbackDiagnostics.recordNetwork(
                     "${original.method} ${original.url} 失败 (${error.javaClass.simpleName})",
@@ -50,6 +57,7 @@ internal class FeedbackNetworkInterceptor : Interceptor {
             throw error
         }
         val elapsed = (System.nanoTime() - started) / 1_000_000
+        capture { report(response.code) }
         capture {
             FeedbackDiagnostics.recordNetwork(
                 "${original.method} ${original.url} → ${response.code} (${elapsed}ms)",

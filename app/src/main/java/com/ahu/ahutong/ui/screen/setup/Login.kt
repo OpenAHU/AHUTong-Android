@@ -51,21 +51,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.AutofillNode
-import androidx.compose.ui.autofill.AutofillType
-import androidx.compose.ui.composed
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalAutofill
-import androidx.compose.ui.platform.LocalAutofillTree
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,7 +92,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Login(
     loginViewModel: LoginViewModel = viewModel(),
@@ -129,7 +124,9 @@ fun Login(
         }
     }
     val activity = LocalActivity.current
+    val autofill = LocalAutofillManager.current
     var initialLoginStarted by rememberSaveable { mutableStateOf(false) }
+    var manualLogin by rememberSaveable { mutableStateOf(false) }
     var loginAttempted by rememberSaveable { mutableStateOf(false) }
     val sessionStatus by AhuSessionState.status.collectAsState()
     // 只有引导流程里「回访登录页」才锁定为已登录态；重新登录/切换账号必须可输入。
@@ -162,6 +159,7 @@ fun Login(
             delay(1000)
             loginViewModel.state = LoginState.Idle
         } else if (loginViewModel.state == LoginState.Succeeded) {
+            if (manualLogin) autofill?.commit()
             delay(1_500)
             loginViewModel.state = LoginState.Idle
             LoginNavigationGate.completeAuthentication()
@@ -177,10 +175,9 @@ fun Login(
         ) {
             // 认证与身份落盘完成前，不能返回旧账号的页面。
             Unit
-        } else if (onBack != null) {
-            onBack(loginAttempted)
         } else {
-            activity?.finish()
+            autofill?.cancel()
+            if (onBack != null) onBack(loginAttempted) else activity?.finish()
         }
     }
     BackHandler(onBack = handleBack)
@@ -191,7 +188,10 @@ fun Login(
         } else {
             consentHint = false
             if (consentRequired) onConsentAccepted()
-            logIn(loginViewModel, userID.text, password.text) { loginAttempted = true }
+            logIn(loginViewModel, userID.text, password.text) {
+                loginAttempted = true
+                manualLogin = true
+            }
         }
     }
 
@@ -271,7 +271,7 @@ fun Login(
                             level = LiquidGlassSurfaceLevel.Control
                         )
                         .onFocusChanged { if (it.isFocused) focusIndex = 0 }
-                        .autofill(AutofillType.Username) { userID = userID.copy(text = it) },
+                        .semantics { if (!alreadyLoggedIn) contentType = ContentType.Username },
                     textStyle = LocalTextStyle.current.copy(
                         color = LocalContentColor.current,
                         fontFamily = FontFamily.Monospace
@@ -313,7 +313,7 @@ fun Login(
                             level = LiquidGlassSurfaceLevel.Control
                         )
                         .onFocusChanged { if (it.isFocused) focusIndex = 1 }
-                        .autofill(AutofillType.Password) { password = password.copy(text = it) },
+                        .semantics { if (!alreadyLoggedIn) contentType = ContentType.Password },
                     textStyle = LocalTextStyle.current.copy(
                         color = LocalContentColor.current,
                         fontFamily = FontFamily.Monospace
@@ -609,31 +609,4 @@ private fun logIn(
         LoginNavigationGate.beginAuthentication()
         loginViewModel.loginWithCrawler(userID = userID, password = password)
     }
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.autofill(
-    autofillTypes: AutofillType,
-    onFill: ((String) -> Unit)
-) = composed {
-    val autofill = LocalAutofill.current
-    val autofillNode = AutofillNode(
-        onFill = onFill,
-        autofillTypes = listOf(autofillTypes)
-    )
-    LocalAutofillTree.current += autofillNode
-
-    this
-        .onGloballyPositioned {
-            autofillNode.boundingBox = it.boundsInWindow()
-        }
-        .onFocusChanged { focusState ->
-            autofill?.run {
-                if (focusState.isFocused) {
-                    requestAutofillForNode(autofillNode)
-                } else {
-                    cancelAutofillForNode(autofillNode)
-                }
-            }
-        }
 }

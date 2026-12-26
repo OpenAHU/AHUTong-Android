@@ -8,6 +8,7 @@ import com.ahu.ahutong.data.crawler.model.ycard.ElectricityUsageProtocol
 import com.ahu.ahutong.data.model.ElectricityController
 import com.ahu.ahutong.data.model.RoomSelectionInfo
 import com.ahu.ahutong.data.recharge.ElectricityDailyUsage
+import com.ahu.ahutong.data.recharge.ElectricityUsageHistory
 import com.ahu.ahutong.data.recharge.ElectricityUsageSnapshot
 import com.ahu.ahutong.data.recharge.ElectricityUsageSource
 import java.io.IOException
@@ -28,7 +29,88 @@ class RepositoryElectricityUsageSource @Inject constructor() : ElectricityUsageS
         controller: ElectricityController,
         selection: RoomSelectionInfo,
         asOf: LocalDate
-    ): AhuResult<ElectricityUsageSnapshot> = withContext(Dispatchers.IO) {
+    ): AhuResult<ElectricityUsageSnapshot> = withRoomParams(controller, selection) { params ->
+        val form = FormBody.Builder()
+            .add("feeitemid", controller.feeItemId)
+            .add("type", "IEC")
+            .add("level", controller.roomInfoLevel)
+            .add("building", params.building)
+            .add("floor", params.floor)
+            .add("room", params.room)
+            .apply { params.campus?.let { add("campus", it) } }
+            .build()
+        val balanceBody = when (val result = request { getFeeItemThirdData(form) }) {
+            is AhuResult.Failure -> return@withRoomParams result
+            is AhuResult.Success -> result.value
+        }
+        val balance = when (val result = ElectricityUsageProtocol.balance(balanceBody)) {
+            is AhuResult.Failure -> return@withRoomParams result
+            is AhuResult.Success -> result.value
+        }
+        val periodStart = asOf.minusDays(30)
+        loadElectricityUsageSnapshot(asOf, balance) {
+            collectElectricityUsagePages { page ->
+                fetchHistoryPage(controller, params, periodStart, asOf, page)
+            }
+        }
+    }
+
+    override suspend fun history(
+        controller: ElectricityController,
+        selection: RoomSelectionInfo,
+        startDate: LocalDate,
+        endDate: LocalDate
+    ): AhuResult<ElectricityUsageHistory> {
+        if (endDate.isBefore(startDate)) return protocolFailure("用电日期区间无效")
+        return withRoomParams(controller, selection) { params ->
+            when (val result = collectElectricityUsagePages { page ->
+                fetchHistoryPage(controller, params, startDate, endDate, page)
+            }) {
+                is AhuResult.Failure -> result
+                is AhuResult.Success -> AhuResult.Success(
+                    ElectricityUsageHistory(
+                        dailyUsage = result.value.filter {
+                            !it.date.isBefore(startDate) && !it.date.isAfter(endDate)
+                        },
+                        periodStart = startDate,
+                        periodEnd = endDate
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchHistoryPage(
+        controller: ElectricityController,
+        params: RoomParams,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        page: Int
+    ): AhuResult<ElectricityUsageHistoryPage> {
+        val body = when (val result = request {
+            getElectricityUsageHistory(
+                feeItemId = controller.feeItemId,
+                building = params.building,
+                floor = params.floor,
+                room = params.room,
+                campus = params.campus,
+                startDate = startDate.toString(),
+                endDate = endDate.toString(),
+                page = page,
+                rows = PAGE_SIZE
+            )
+        }) {
+            is AhuResult.Failure -> return result
+            is AhuResult.Success -> result.value
+        }
+        return ElectricityUsageProtocol.history(body)
+    }
+
+    private suspend fun <T> withRoomParams(
+        controller: ElectricityController,
+        selection: RoomSelectionInfo,
+        block: suspend (RoomParams) -> AhuResult<T>
+    ): AhuResult<T> = withContext(Dispatchers.IO) {
         val building = selection.building?.value?.takeIf { it.isNotBlank() }
             ?: return@withContext protocolFailure("未选择楼栋")
         val floor = selection.floor?.value?.takeIf { it.isNotBlank() }
@@ -40,47 +122,7 @@ class RepositoryElectricityUsageSource @Inject constructor() : ElectricityUsageS
             return@withContext protocolFailure("未选择校区")
         }
         try {
-            val form = FormBody.Builder()
-                .add("feeitemid", controller.feeItemId)
-                .add("type", "IEC")
-                .add("level", controller.roomInfoLevel)
-                .add("building", building)
-                .add("floor", floor)
-                .add("room", room)
-                .apply { campus?.let { add("campus", it) } }
-                .build()
-            val balanceBody = when (val result = request { getFeeItemThirdData(form) }) {
-                is AhuResult.Failure -> return@withContext result
-                is AhuResult.Success -> result.value
-            }
-            val balance = when (val result = ElectricityUsageProtocol.balance(balanceBody)) {
-                is AhuResult.Failure -> return@withContext result
-                is AhuResult.Success -> result.value
-            }
-            val periodStart = asOf.minusDays(30)
-            loadElectricityUsageSnapshot(asOf, balance) {
-                collectElectricityUsagePages { page ->
-                    val body = when (val result = request {
-                        getElectricityUsageHistory(
-                            feeItemId = controller.feeItemId,
-                            building = building,
-                            floor = floor,
-                            room = room,
-                            campus = campus,
-                            startDate = periodStart.toString(),
-                            // Include the boundary in the wire query, then discard today's
-                            // partial readings for a consistent 30 complete day forecast.
-                            endDate = asOf.toString(),
-                            page = page,
-                            rows = PAGE_SIZE
-                        )
-                    }) {
-                        is AhuResult.Failure -> return@collectElectricityUsagePages result
-                        is AhuResult.Success -> result.value
-                    }
-                    ElectricityUsageProtocol.history(body)
-                }
-            }
+            block(RoomParams(building, floor, room, campus))
         } catch (error: CancellationException) {
             throw error
         } catch (_: SocketTimeoutException) {
@@ -110,6 +152,13 @@ class RepositoryElectricityUsageSource @Inject constructor() : ElectricityUsageS
     }
 
     private fun protocolFailure(detail: String) = AhuResult.Failure(AhuError.ProtocolChanged(detail))
+
+    private data class RoomParams(
+        val building: String,
+        val floor: String,
+        val room: String,
+        val campus: String?
+    )
 
     private companion object {
         const val PAGE_SIZE = 100

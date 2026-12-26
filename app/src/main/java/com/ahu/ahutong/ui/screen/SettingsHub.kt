@@ -1,9 +1,6 @@
 package com.ahu.ahutong.ui.screen
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import com.ahu.ahutong.data.preview.EarlyAccessManager
-import com.ahu.ahutong.ui.screen.settings.earlyAccessSummary
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +35,6 @@ fun SettingsHub(
     scheduleViewModel: ScheduleViewModel
 ) {
     val context = LocalContext.current
-    val earlyAccess by EarlyAccessManager.state.collectAsState()
     var showAccounts by remember { mutableStateOf(false) }
     var accounts by remember { mutableStateOf(SavedAccounts.accounts()) }
     fun openAccounts() {
@@ -61,8 +57,6 @@ fun SettingsHub(
         onOpenAppearance = { navController.navigate("preferences/appearance") },
         onOpenIntelligence = { navController.navigate("preferences/intelligence") },
         onOpenDataPrivacy = { navController.navigate("preferences/data") },
-        onNavigateToEarlyAccess = { navController.navigate("settings__early_access") },
-        earlyAccessSummary = earlyAccessSummary(earlyAccess),
         onNavigateToDebug = { navController.navigate("debug") },
         onNavigateToAbout = { navController.navigate("settings__about") },
         onOpenFeedback = { navController.navigate(FEEDBACK_ROUTE) },

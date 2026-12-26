@@ -30,12 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun capabilityLabel(raw: String): String = when (raw.trim().uppercase()) {
-    "NETWORK" -> "网络"
-    "PLUGIN_STORAGE" -> "插件存储"
-    "CAMERA" -> "相机"
-    else -> raw
-}
 
 /**
  * 「全部小工具」标题栏快捷安装入口的状态。
@@ -75,7 +69,7 @@ class PluginQuickInstallState internal constructor(
 
     internal fun install() {
         val c = candidate ?: return
-        if (busy || c.signerChanged) return
+        if (busy || c.blocked) return
         busy = true
         scope.launch {
             runCatching {
@@ -109,62 +103,50 @@ fun rememberPluginQuickInstallState(onInstalled: () -> Unit = {}): PluginQuickIn
 
 @Composable
 fun PluginQuickInstallDialogs(state: PluginQuickInstallState) {
-    state.candidate?.let { c ->
-        val busy = state.busy
-        val signatureText = when (c.signatureStatus) {
-            AhupInstaller.SignatureStatus.TRUSTED -> "✅ 该插件由官方开发"
-            AhupInstaller.SignatureStatus.KNOWN ->
-                "✅ 同一作者（已信任）· 指纹 ${c.manifest.signerFingerprint.take(16)}"
-            AhupInstaller.SignatureStatus.UNKNOWN ->
-                "⚠️ 新作者 · 指纹 ${c.manifest.signerFingerprint.take(16)}"
-            AhupInstaller.SignatureStatus.UNSIGNED -> "⚠️ 未签名——仅安装你信任来源的插件包"
-            AhupInstaller.SignatureStatus.INVALID -> "🚫 签名无效——包可能被篡改"
+    state.candidate?.let { PluginInstallDialog(it, state.busy, state::dismiss, state::install) }
+}
+
+@Composable
+internal fun PluginInstallDialog(
+    candidate: AhupCandidate, busy: Boolean, dismiss: () -> Unit, install: () -> Unit
+) {
+    val spec = candidate.manifest
+    val status = when {
+        candidate.signerChanged -> "签名与已安装版本不一致"
+        candidate.signatureStatus == AhupInstaller.SignatureStatus.INVALID -> "签名无效"
+        candidate.signatureStatus == AhupInstaller.SignatureStatus.UNSIGNED -> "插件未签名"
+        candidate.blocked -> "原生插件需要受信任的签名"
+        candidate.signatureStatus == AhupInstaller.SignatureStatus.TRUSTED -> "官方签名"
+        candidate.signatureStatus == AhupInstaller.SignatureStatus.KNOWN -> "签名与已安装版本一致"
+        else -> "新签名，请核对来源"
+    }
+    AppDialog(
+        title = "安装插件",
+        subtitle = "${spec.title} v${spec.version}",
+        onDismiss = { if (!busy) dismiss() },
+        actions = listOf(
+            AppDialogAction(label = "取消", onClick = dismiss, enabled = !busy, style = AppDialogActionStyle.Neutral),
+            AppDialogAction(
+                label = when {
+                    candidate.blocked -> "不可安装"
+                    busy -> "安装中…"
+                    else -> "安装"
+                },
+                enabled = !busy && !candidate.blocked, onClick = install, style = AppDialogActionStyle.Primary
+            )
+        )
+    ) {
+        Text(if (spec.declarative) "声明式页面，由安大通渲染" else "原生代码与安大通在同一进程运行")
+        Spacer(Modifier.height(8.dp))
+        Text("${spec.author} · API ${spec.apiLevel} · ${spec.id}", style = MaterialTheme.typography.bodySmall)
+        Text(status, fontWeight = FontWeight.SemiBold,
+            color = if (candidate.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        if (spec.signerFingerprint.isNotBlank()) {
+            Text(spec.signerFingerprint, style = MaterialTheme.typography.bodySmall)
         }
-        val installBlocked = c.signerChanged
-        AppDialog(
-            title = "安装插件",
-            onDismiss = state::dismiss,
-            subtitle = "${c.manifest.title} v${c.manifest.version}",
-            actions = listOf(
-                AppDialogAction(
-                    label = "取消",
-                    onClick = state::dismiss,
-                    style = AppDialogActionStyle.Neutral,
-                    enabled = !busy
-                ),
-                AppDialogAction(
-                    label = if (installBlocked) "请先卸载旧版本" else if (busy) "安装中…" else "安装",
-                    enabled = !installBlocked && !busy,
-                    onClick = state::install,
-                    style = if (c.signatureStatus == AhupInstaller.SignatureStatus.INVALID ||
-                        installBlocked
-                    ) {
-                        AppDialogActionStyle.Danger
-                    } else {
-                        AppDialogActionStyle.Primary
-                    }
-                )
-            )
-        ) {
-            Text(
-                "插件与主程序同进程运行，请只安装可信来源的插件，内容风险由插件作者承担。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("作者：${c.manifest.author}", style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "声明能力：${c.manifest.capabilities.ifEmpty { setOf("无") }.joinToString("、") { capabilityLabel(it) }}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                signatureText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        Spacer(Modifier.height(8.dp))
+        Text("所需权限  " + spec.capabilities.joinToString("、", transform = ::capabilityLabel).ifBlank { "无" })
+        if (spec.domains.isNotEmpty()) Text(spec.domains.joinToString("、"))
+        if (spec.format == 3 && "NETWORK" in spec.capabilities) Text("旧版网络权限不限域名")
     }
 }

@@ -24,6 +24,55 @@ class PluginDataCleanupTest {
         }
     }
 
+    @Test fun uninstallClearsEveryAccountWithoutTouchingDottedIds() {
+        val context = CleanupContext(temporaryFolder.newFolder("files"))
+        val prefs = temporaryFolder.newFolder("shared_prefs")
+        listOf("ahup.3.foo.a.storage", "ahup.3.foo.b.storage", "ahup.5.foo.a.b.storage").forEach {
+            File(prefs, "$it.xml").writeText("<map/>")
+        }
+        cleanupPluginData(context, "foo")
+        assertEquals(setOf("ahup.3.foo.a.storage", "ahup.3.foo.b.storage"), context.deletedPreferences.toSet())
+        assertTrue(File(prefs, "ahup.5.foo.a.b.storage.xml").isFile)
+    }
+
+    @Test fun localCleanupExcludesOnlineInstallationsEvenWhenTheyAreOffCatalog() {
+        val files = temporaryFolder.newFolder("files")
+        val context = CleanupContext(files)
+        for (id in listOf("manual", "online")) {
+            val directory = File(files, "ahup/$id").apply { mkdirs() }
+            File(directory, "manifest.json").writeText("{}")
+            if (id == "online") {
+                File(directory, "distribution").writeText("hash")
+                File(directory, "versionCode").writeText("42")
+            }
+        }
+        assertEquals(listOf("manual"), AhupGate.localPluginIds(context))
+        assertEquals(42L, AhupInstaller.componentCode(context, "online"))
+        assertEquals(null, AhupInstaller.componentCode(context, "manual"))
+    }
+
+    @Test fun interruptedUpdateRecoversOnlyWhenTargetIsMissing() {
+        val files = temporaryFolder.newFolder("files")
+        val context = CleanupContext(files)
+        fun packageFile(path: String, text: String) = File(files, "$path/manifest.json").apply {
+            parentFile.mkdirs()
+            writeText(text)
+        }
+        packageFile("ahup_backup/org.example-demo", "old")
+        packageFile("ahup_stage/org.example-demo", "incomplete")
+        AhupInstaller.recover(context)
+        val target = File(files, "ahup/org.example-demo/manifest.json")
+        assertEquals("old", target.readText())
+        assertFalse(File(files, "ahup_stage").exists())
+        target.writeText("new")
+        packageFile("ahup_backup/org.example-demo", "old")
+        AhupInstaller.recover(context)
+        assertEquals("new", target.readText())
+        AhupInstaller.uninstall(context, "org.example-demo")
+        AhupInstaller.recover(context)
+        assertTrue(AhupInstaller.installedIds(context).isEmpty())
+    }
+
     @Test fun uninstallKeepsOtherPluginsWithTheSameIdPrefix() {
         val files = temporaryFolder.newFolder("files")
         val preferences = temporaryFolder.newFolder("shared_prefs")

@@ -257,6 +257,14 @@ object HomeWidgetRegistry {
             category = WidgetCategory.ACADEMIC
         ),
         HomeWidgetSpec(
+            id = "campus_net_auth",
+            title = "校园网认证",
+            route = "campus_net_auth",
+            iconId = R.drawable.ic_campus_net,
+            tint = Color(0xFF0288D1),
+            category = WidgetCategory.CAMPUS
+        ),
+        HomeWidgetSpec(
             id = "guoce",
             title = "体测计算器",
             route = "guoce",

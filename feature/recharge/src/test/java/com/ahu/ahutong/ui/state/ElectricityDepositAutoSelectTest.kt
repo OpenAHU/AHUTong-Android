@@ -18,6 +18,7 @@ import com.ahu.ahutong.personalization.semantic.SemanticDomain
 import com.ahu.ahutong.testing.FakeBehaviorRecorder
 import com.ahu.ahutong.testing.FakeElectricityAlertSettings
 import com.ahu.ahutong.testing.FakeElectricityDepositSource
+import com.ahu.ahutong.testing.FakeElectricityUsageSource
 import com.ahu.ahutong.testing.FakePaymentKeyboardSetting
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -195,7 +196,8 @@ class ElectricityDepositAutoSelectTest {
         FakeBehaviorRecorder(),
         EmptyPresetSuggestions,
         FakePaymentKeyboardSetting(),
-        FakeElectricityAlertSettings()
+        FakeElectricityAlertSettings(),
+        FakeElectricityUsageSource()
     )
 
     private fun source(

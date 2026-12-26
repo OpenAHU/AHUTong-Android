@@ -114,8 +114,6 @@ fun Settings(
     onOpenAppearance: () -> Unit,
     onOpenIntelligence: () -> Unit,
     onOpenDataPrivacy: () -> Unit,
-    onNavigateToEarlyAccess: () -> Unit,
-    earlyAccessSummary: String,
     onNavigateToDebug: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onOpenFeedback: () -> Unit,
@@ -191,13 +189,6 @@ fun Settings(
         )
         add(
             SettingsSearchEntry(
-                title = "抢先体验",
-                keywords = listOf("抢先", "内测", "beta", "体验"),
-                open = onNavigateToEarlyAccess
-            )
-        )
-        add(
-            SettingsSearchEntry(
                 title = "问题反馈",
                 keywords = listOf("反馈", "意见", "建议", "问题", "bug", "报错"),
                 open = onOpenFeedback
@@ -206,7 +197,7 @@ fun Settings(
         add(
             SettingsSearchEntry(
                 title = "关于安大通",
-                keywords = listOf("关于", "版本", "官网", "贡献者", "贡献名单", "开源", "许可", "隐私政策"),
+                keywords = listOf("关于", "版本", "内测", "beta", "官网", "贡献者", "贡献名单", "开源", "许可", "隐私政策"),
                 open = onNavigateToAbout
             )
         )
@@ -403,12 +394,6 @@ fun Settings(
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     }
                 }
-            )
-            SettingsActionRow(
-                title = "抢先体验",
-                value = earlyAccessSummary,
-                leadingPainter = painterResource(R.drawable.ic_experiment),
-                onClick = onNavigateToEarlyAccess
             )
             SettingsActionRow(
                 title = "问题反馈",

@@ -46,7 +46,7 @@ class PostgraduateScheduleViewModel @Inject constructor(
         if (account == null) return
         val syncEnabled = calendarSync.isEnabled() && !AHUCache.getMockData()
         if (syncEnabled) {
-            if (job?.isActive != true) load(force = true, currentTerm = true)
+            if (job?.isActive != true) load(force = false, currentTerm = true)
         } else if (mutableState.value.timetable == null && !mutableState.value.loading) {
             // current() already prefers the account cache; its decoding belongs on IO too.
             load(force = false)
@@ -70,7 +70,7 @@ class PostgraduateScheduleViewModel @Inject constructor(
                 val today = DebugClock.nowLocalDate()
                 val calendar = CurrentWeekResolver.graduateCalendar(today, refresh = force)
                 val snapshot = withContext(Dispatchers.IO) {
-                    if (force) repository.refresh(account, previousCode) else repository.current(account)
+                    if (force) repository.refresh(account, previousCode) else repository.syncIfDue(account)
                 }
                 if (AHUCache.getCurrentUser()?.xh != account) return@launch
                 mutableState.value = PostgraduateScheduleState(
@@ -78,7 +78,7 @@ class PostgraduateScheduleViewModel @Inject constructor(
                     firstWeekMonday = calendar?.startTime?.toInstant()?.atZone(ZoneId.systemDefault())?.toLocalDate(),
                     today = today
                 )
-                if (force && snapshot.selectedTerm == GmisTermPolicy.current(snapshot.terms, mutableState.value.today)) {
+                if ((force || currentTerm) && snapshot.selectedTerm == GmisTermPolicy.current(snapshot.terms, mutableState.value.today)) {
                     refreshedTimetable = snapshot.timetable
                     syncCourses(account)
                 }
@@ -121,7 +121,7 @@ class PostgraduateScheduleViewModel @Inject constructor(
         if (mutableState.value.selectedTerm == null) return
         val today = DebugClock.nowLocalDate()
         if (GmisTermPolicy.season(today) != GmisTermPolicy.season(mutableState.value.today)) {
-            load(force = true, currentTerm = true)
+            load(force = false, currentTerm = true)
             return
         }
         if (mutableState.value.firstWeekMonday == null && job?.isActive != true) {

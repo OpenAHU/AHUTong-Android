@@ -51,47 +51,37 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-/** 列表/详情/热榜的内部页面态：插件自建导航，不占宿主路由。 */
-private sealed interface CirclePage {
-    data object Feed : CirclePage
-    data object Hot : CirclePage
-    data class Detail(val topic: CircleTopic, val from: DetailFrom) : CirclePage
-}
+/** 标题栏与系统返回共用同一栈；详情之下始终保留来源列表。 */
+internal class CircleNavigation(initialHot: Boolean = false) {
+    var hot by mutableStateOf(initialHot)
+    var topic by mutableStateOf<CircleTopic?>(null)
 
-private enum class DetailFrom { Feed, Hot }
+    fun back(): Boolean {
+        when {
+            topic != null -> topic = null
+            hot -> hot = false
+            else -> return false
+        }
+        return true
+    }
+}
 
 /** 热榜内存缓存（10 分钟 TTL，遵守「热榜口低频访问」纪律）。 */
 private var hotCache: Pair<Long, List<CircleTopic>>? = null
 private const val HOT_CACHE_TTL_MS = 10 * 60 * 1000L
 
 @Composable
-internal fun CircleRoot(host: com.ahu.ahutong.core.plugin.PluginHostServices) {
-    val api = remember { CircleApi(host.http()) }
-    var page by remember { mutableStateOf<CirclePage>(CirclePage.Feed) }
-
-    // 宿主把 Entry 全屏渲染（edge-to-edge、无脚手架），系统栏避让是插件自己的责任
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .systemBarsPadding()
-    ) {
-        when (val current = page) {
-            CirclePage.Feed -> CircleFeedPage(
+internal fun CircleRoot(api: CircleApi, navigation: CircleNavigation, onClose: () -> Unit) {
+    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+        val topic = navigation.topic
+        when {
+            topic != null -> CircleDetailPage(api, topic, onBack = { navigation.back() })
+            navigation.hot -> CircleHotPage(api, onOpen = { navigation.topic = it }, onBack = { navigation.back() })
+            else -> CircleFeedPage(
                 api = api,
-                onOpen = { page = CirclePage.Detail(it, DetailFrom.Feed) },
-                onOpenHot = { page = CirclePage.Hot }
-            )
-            CirclePage.Hot -> CircleHotPage(
-                api = api,
-                onOpen = { page = CirclePage.Detail(it, DetailFrom.Hot) },
-                onBack = { page = CirclePage.Feed }
-            )
-            is CirclePage.Detail -> CircleDetailPage(
-                api = api,
-                topic = current.topic,
-                onBack = {
-                    page = if (current.from == DetailFrom.Hot) CirclePage.Hot else CirclePage.Feed
-                }
+                onOpen = { navigation.topic = it },
+                onOpenHot = { navigation.hot = true },
+                onClose = onClose
             )
         }
     }
@@ -100,7 +90,7 @@ internal fun CircleRoot(host: com.ahu.ahutong.core.plugin.PluginHostServices) {
 /* ==================== 信息流页 ==================== */
 
 @Composable
-private fun CircleFeedPage(api: CircleApi, onOpen: (CircleTopic) -> Unit, onOpenHot: () -> Unit) {
+private fun CircleFeedPage(api: CircleApi, onOpen: (CircleTopic) -> Unit, onOpenHot: () -> Unit, onClose: () -> Unit) {
     var topics by remember { mutableStateOf<List<CircleTopic>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
@@ -164,7 +154,7 @@ private fun CircleFeedPage(api: CircleApi, onOpen: (CircleTopic) -> Unit, onOpen
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        CircleHeader(title = "校园圈子", onBack = null) {
+        CircleHeader(title = "校园圈子", onBack = onClose) {
             IconButton(onClick = onOpenHot) {
                 Icon(Icons.Outlined.LocalFireDepartment, contentDescription = "十大热帖")
             }
@@ -416,13 +406,21 @@ private fun CircleDetailPage(api: CircleApi, topic: CircleTopic, onBack: () -> U
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(detail.content, fontSize = 14.sp)
-                    detail.imageUrls.forEach { url ->
-                        Spacer(Modifier.height(8.dp))
-                        AsyncImage(
-                            model = url,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    detail.imageUrls.take(9).forEach { url ->
+                        var bytes by remember(url) { mutableStateOf<ByteArray?>(null) }
+                        LaunchedEffect(api, url) {
+                            bytes = try {
+                                api.image(url)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        bytes?.let {
+                            Spacer(Modifier.height(8.dp))
+                            AsyncImage(model = it, contentDescription = null, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
             }

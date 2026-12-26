@@ -80,6 +80,13 @@ class CircleApi(private val client: PluginHttpClient) {
             (0 until arr.length()).mapNotNull { parseComment(arr.optJSONObject(it)) }
         }
 
+    /** 图片也经插件 HTTP 服务，不能让图片库自行绕开域名、撤权和响应体限制。 */
+    suspend fun image(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (!url.startsWith("https://")) return@withContext null
+        val response = client.execute(PluginHttpRequest("GET", url, emptyMap(), null, 15_000, 30_000))
+        response.body.takeIf { response.code in 200..299 }
+    }
+
     /* ---------------- 传输与解析 ---------------- */
 
     private fun getJson(url: String): JSONObject {

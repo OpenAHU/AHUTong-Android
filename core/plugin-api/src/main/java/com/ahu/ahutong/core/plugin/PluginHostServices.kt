@@ -30,7 +30,7 @@ interface PluginHostServices {
     /** 相机服务。要求声明 [PluginCapability.CAMERA]。 */
     fun camera(): PluginCameraService
 
-    /** Photo Picker（无需权限）。 */
+    /** 系统图片选择器，需获得 [PluginCapability.PICK_IMAGE] 授权。 */
     fun pickImage(callback: PluginUriCallback)
 
     /** 插件请求关闭自己：宿主退出插件页。 */
@@ -43,9 +43,9 @@ interface PluginHostServices {
     fun themeTokens(): PluginThemeTokens
 }
 
-/** 能力未声明时宿主的统一拒绝。 */
+/** 未声明、未授权或授权失效时统一拒绝。 */
 class PluginCapabilityDeniedException(capability: PluginCapability, pluginId: String) :
-    IllegalStateException("插件 $pluginId 未声明能力 $capability")
+    IllegalStateException("插件 $pluginId 无权使用 $capability")
 
 /* ---------------- 回调：替代 lambda（FunctionN 跨不了类加载器） ---------------- */
 

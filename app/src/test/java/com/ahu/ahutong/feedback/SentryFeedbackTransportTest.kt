@@ -1,5 +1,8 @@
 package com.ahu.ahutong.feedback
 
+import com.ahu.ahutong.data.preview.BetaJournal
+import com.ahu.ahutong.data.preview.sendBetaBatch
+import com.ahu.ahutong.personalization.action.AppActionId
 import io.sentry.Attachment
 import io.sentry.Hint
 import io.sentry.Sentry
@@ -35,6 +38,43 @@ class SentryFeedbackTransportTest {
         })
     }
     @After fun close() { Sentry.close() }
+
+    @Test fun automaticServiceResultsNeverIncludeErrorDetails() {
+        val journal = BetaJournal(upload = true)
+        journal.operation(com.ahu.ahutong.data.network.StatusEndpoint.AHU_ADWMH,
+            com.ahu.ahutong.core.common.AhuError.ProtocolChanged("private-user-data"), 100)
+        val summary = checkNotNull(journal.drain())
+        assertTrue(summary.contains("AHU_ADWMH: Protocol changed (100 ms)"))
+        assertFalse(summary.contains("private-user-data"))
+        assertEquals(summary, journal.recent.value.operations.single())
+    }
+
+    @Test fun betaBatchesAreBoundedIsolatedAndNeverReplayLocalHistory() {
+        val local = BetaJournal(upload = false)
+        local.action(AppActionId.OPEN_SETTINGS)
+        assertNull(local.drain())
+        local.clear()
+        assertTrue(local.recent.value.actions.isEmpty())
+        val enrolled = BetaJournal(upload = true)
+        repeat(80) { enrolled.action(AppActionId.VIEW_SCHEDULE) }
+        assertEquals(24, enrolled.recent.value.actions.size)
+        val batch = checkNotNull(enrolled.drain())
+        assertEquals(64, batch.lines().size)
+        assertNull(enrolled.drain())
+        Sentry.configureScope {
+            it.addAttachment(Attachment("private body".toByteArray(), "network.txt"))
+            it.setTag("dau_id", "private-account")
+        }
+        Sentry.addBreadcrumb("private-url")
+        val id = sendBetaBatch(batch)
+        val event = envelopes.single { it.header.eventId == id }
+        val attachment = event.items.single { it.header.type == SentryItemType.Attachment }
+        assertEquals("beta-diagnostics.txt", attachment.header.fileName)
+        assertEquals(batch, attachment.data.toString(Charsets.UTF_8))
+        val serialized = event.items.joinToString { it.data.toString(Charsets.UTF_8) }
+        assertFalse(serialized.contains("private-"))
+        assertFalse(serialized.contains("OPEN_SETTINGS"))
+    }
 
     @Test fun feedbackAssociatesExactEventAndAttachmentsDoNotLeakToOtherEvents() {
         Sentry.configureScope { it.addAttachment(Attachment("global secret".toByteArray(), "global.txt")) }

@@ -16,5 +16,13 @@ interface CredentialVault {
     fun wisdomPasswordForRefresh(): String? = wisdomPassword()
 
     fun clearWisdomPassword()
+
+    /** 校园网认证页保存的宽带密码；null 表示没存过。 */
+    fun campusNetPassword(): String?
+
+    /** 传空串等价于清掉。 */
+    fun saveCampusNetPassword(password: String)
+
+    fun clearCampusNetPassword()
 }
 

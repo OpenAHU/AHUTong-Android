@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
  * 它们只依赖接口，因此不碰设备、不联网；`DataStore` 与 Keystore 之类的东西留在了端口后面。
  */
 
-/** [CredentialVault] 的 fake：内存里的一个密码槽（null 表示"没存过"）。 */
-class FakeCredentialVault(var password: String? = null) : CredentialVault {
+/** [CredentialVault] 的 fake：内存里的两个密码槽（null 表示"没存过"）。 */
+class FakeCredentialVault(var password: String? = null, var campusPassword: String? = null) : CredentialVault {
 
     override fun saveWisdomPassword(password: String) {
         this.password = password
@@ -31,6 +31,16 @@ class FakeCredentialVault(var password: String? = null) : CredentialVault {
 
     override fun clearWisdomPassword() {
         password = null
+    }
+
+    override fun saveCampusNetPassword(password: String) {
+        campusPassword = password
+    }
+
+    override fun campusNetPassword(): String? = campusPassword
+
+    override fun clearCampusNetPassword() {
+        campusPassword = null
     }
 }
 

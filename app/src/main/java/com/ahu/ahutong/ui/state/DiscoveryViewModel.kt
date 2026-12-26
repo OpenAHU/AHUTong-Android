@@ -24,9 +24,6 @@ import com.journeyapps.barcodescanner.BarcodeEncoder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -51,7 +48,7 @@ class DiscoveryViewModel @Inject constructor(
     val TAG = DiscoveryViewModel::class.java.simpleName
 
     val bathroom = mutableStateMapOf<String, String>()
-    var balance by mutableStateOf(0.0)
+    var balance by mutableStateOf(Double.NaN)
     var transitionBalance by mutableStateOf(0.0)
 
     val qrcode = MutableStateFlow<Bitmap?>(null)
@@ -61,28 +58,20 @@ class DiscoveryViewModel @Inject constructor(
     private val qrLoader = PaymentQrLoader(
         paymentQrRepository,
         viewModelScope,
+        onManualRefreshFinished = { refreshCardBalance(preferRealtime = true) },
         onFirstRefreshFinished = ::refreshCardBalance
     )
-    private var qrWarmJob: Job? = null
-    private var warmOwner: PaymentQrOwner? = null
     private var renderedQrKey: Pair<String, Long>? = null
     private var qrRenderFailed = false
 
-    private enum class BalanceSource { None, Fallback, Realtime }
-
-    /**
-     * 一旦手动刷新拿到实时余额，旧链路（本地服务 / ADWMH 快照）就不能再覆盖它；
-     * 旧链路只作为首屏和周期兜底。
-     */
-    private var balanceSource = BalanceSource.None
+    private val balanceRefresh = CardBalanceRefresh()
+    private var balanceOwner: PaymentQrOwner? = null
 
     init {
         viewModelScope.launch {
             session.state.collectLatest { status ->
                 if (status == AhuSessionState.Status.Anonymous && paymentQrRepository.currentOwner() == null) {
                     clearQrCode()
-                    qrWarmJob?.cancel()
-                    warmOwner = null
                 }
             }
         }
@@ -117,67 +106,51 @@ class DiscoveryViewModel @Inject constructor(
         }
     }
 
-    /** Start before profile/native initialization and let the ordinary balance work wait. */
-    fun preparePaymentQr() {
-        if (AHUCache.getMockData()) return
-        val owner = paymentQrRepository.currentOwner() ?: return
-        if (warmOwner == owner) return
-        warmOwner = owner
-        qrWarmJob = viewModelScope.launchSafe { paymentQrRepository.prepareForForeground() }
+    fun restoreBalance() {
+        val mock = AHUCache.getMockData()
+        val owner = if (mock) PaymentQrOwner("mock", -1) else paymentQrRepository.currentOwner()
+        if (owner != null && owner == balanceOwner) return
+        balanceOwner = owner
+        balanceRefresh.reset(owner)
+        balance = if (owner != null && !mock) AHUCache.getCardBalance() ?: Double.NaN else Double.NaN
+        transitionBalance = 0.0
     }
 
-    suspend fun awaitPaymentQrPreparation() { qrWarmJob?.join() }
-
     fun loadActivityBean() {
-        preparePaymentQr()
-        // 优先加载缓存
-        if (!AHUCache.getMockData()) {
-            AHUCache.getCardBalance()?.let {
-                balance = it
-            }
-        }
-
+        restoreBalance()
+        refreshCardBalance()
         viewModelScope.launchSafe {
-            qrWarmJob?.join()
-            val (cardResult, bathroomResult) = coroutineScope {
-                val card = async { AHURepository.getCardMoney() }
-                val bathrooms = async { AHURepository.getBathRooms() }
-                card.await() to bathrooms.await()
-            }
-            cardResult.onSuccess {
-                if (balanceSource != BalanceSource.Realtime) {
-                    balanceSource = BalanceSource.Fallback
-                    applyCardBalance(it.balance, it.transitionBalance)
-                }
-            }
-            bathroomResult.onSuccess {
+            AHURepository.getBathRooms().onSuccess { rooms ->
                 bathroom.clear()
-                it.forEach { room ->
-                    bathroom += room.bathroom to room.openStatus
-                }
+                rooms.forEach { room -> bathroom[room.bathroom] = room.openStatus }
             }
         }
     }
 
     fun refreshCardBalance(preferRealtime: Boolean = false) {
-        // Periodic/home fallback must never replace a value already read from queryCard.
-        if (!preferRealtime && balanceSource == BalanceSource.Realtime) return
+        val mock = AHUCache.getMockData()
+        if (!mock && (session.state.value == AhuSessionState.Status.Expired || !AHUCache.isPrivacyAccepted())) return
+        restoreBalance()
+        val owner = balanceOwner ?: return
+        val request = balanceRefresh.start(owner, preferRealtime, paymentQrRepository.elapsedNow()) ?: return
         viewModelScope.launchSafe {
-            AHURepository.getCardMoney(preferRealtime).onSuccess {
-                balanceSource = if (preferRealtime) {
-                    BalanceSource.Realtime
-                } else {
-                    BalanceSource.Fallback
+            try {
+                val card = AHURepository.getCardMoney(request.realtime).valueOrNull() ?: return@launchSafe
+                val value = card.balance ?: return@launchSafe
+                if (mock != AHUCache.getMockData() || (!mock && session.state.value == AhuSessionState.Status.Expired)) return@launchSafe
+                val current = if (mock) owner else paymentQrRepository.currentOwner()
+                if (balanceRefresh.finish(request, current, value, paymentQrRepository.elapsedNow())) {
+                    applyCardBalance(value, card.transitionBalance, mock)
                 }
-                applyCardBalance(it.balance, it.transitionBalance)
+            } finally {
+                balanceRefresh.cancel(request)
             }
         }
     }
 
-    private fun applyCardBalance(balanceValue: Double?, transitionBalanceValue: Double?) {
-        val newBalance = balanceValue ?: 0.0
+    private fun applyCardBalance(newBalance: Double, transitionBalanceValue: Double?, mock: Boolean) {
         balance = newBalance
-        AHUCache.saveCardBalance(newBalance)
+        if (!mock) AHUCache.saveCardBalance(newBalance)
         transitionBalance = transitionBalanceValue ?: transitionBalance
         behaviorRuntime.onBusinessContextChanged(
             newBalanceBucket = when {
@@ -192,8 +165,6 @@ class DiscoveryViewModel @Inject constructor(
     }
 
     fun loadQrCode(forceRefresh: Boolean = false) {
-        // 只有用户手动刷新才走官网 queryCard；周期/首屏走旧链路兜底。
-        if (forceRefresh) refreshCardBalance(preferRealtime = true)
         qrLoader.start(forceRefresh)
     }
 

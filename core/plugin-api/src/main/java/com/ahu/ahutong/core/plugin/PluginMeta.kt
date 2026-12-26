@@ -15,7 +15,7 @@ sealed interface PluginIcon {
 /**
  * 插件元数据：小工具页入口卡片的一切信息。
  *
- * @property id 插件唯一 id（路由用，`plugin/<id>`）；只允许小写字母、数字、下划线
+ * @property id 插件唯一 id（路由用，`plugin/<id>`）；与下发清单共用安全的单段路径
  * @property title 入口与页头标题
  * @property summary 一句话简介（小工具页副标题）
  * @property icon 入口图标（[PluginIcon.Resource] 或 [PluginIcon.Bytes]）
@@ -33,8 +33,13 @@ data class PluginMeta(
     val author: String
 ) {
     init {
-        require(id.matches(Regex("[a-z0-9_]+"))) {
-            "插件 id 只允许小写字母/数字/下划线：$id"
+        require(isPluginId(id)) {
+            "无效的插件 id：$id"
         }
     }
 }
+
+/** Dashboard identifiers plus legacy v3 IDs with a leading underscore. */
+fun isPluginId(id: String): Boolean = pluginIdPattern.matches(id)
+
+private val pluginIdPattern = Regex("[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")

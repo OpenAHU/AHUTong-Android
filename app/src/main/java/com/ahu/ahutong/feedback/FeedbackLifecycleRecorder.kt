@@ -10,6 +10,7 @@ import com.ahu.ahutong.core.common.diagnostics.FeedbackDiagnostics
 internal object FeedbackLifecycleRecorder : Application.ActivityLifecycleCallbacks {
     fun install(application: Application) {
         FeedbackDiagnostics.setOnClearListener {
+            com.ahu.ahutong.data.preview.BetaDiagnostics.clearForAccountChange()
             try { AppFeedbackDraft.clearIfCreated() }
             finally { com.ahu.ahutong.error.AppErrorHandler.clearBreadcrumbs() }
         }

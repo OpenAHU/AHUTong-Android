@@ -5,10 +5,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * 插件总开关（开发者选项）：关 = 全部门禁——卸载全部运行期插件并清空其存储。
- * 开关状态存独立 prefs，卸载连带 plugin_<id> 存储一起清，关闭即彻底退场。
- */
+/** 仅控制手动导入；内置及可信在线包不依赖本地安装开关。 */
 object AhupGate {
 
     private const val PREFS = "ahup_gate"
@@ -20,24 +17,31 @@ object AhupGate {
     suspend fun setDevMode(context: Context, enabled: Boolean) = withContext(Dispatchers.IO) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_DEV_MODE, enabled).apply()
-        if (!enabled) uninstallAll(context)
+        if (!enabled) {
+            val prefs = com.ahu.ahutong.data.dao.PreferencesManager(context.applicationContext)
+            val ids = mutableListOf<String>()
+            PluginRegistry.update(context) {
+                ids += localPluginIds(context)
+                ids.forEach { id ->
+                    AhupInstaller.uninstall(context, id)
+                    cleanupPluginData(context, id)
+                }
+            }
+            ids.forEach { prefs.updatePluginAccess("$it:", emptySet()) }
+        }
     }
 
-    /** 卸载全部运行期插件 + 清空每个插件的隔离存储（KV + 二进制目录）。 */
-    suspend fun uninstallAll(context: Context) = PluginRegistry.update(context) {
-        AhupInstaller.installedIds(context).forEach { id ->
-            AhupInstaller.uninstall(context, id)
-            cleanupPluginData(context, id)
-        }
+    internal fun localPluginIds(context: Context): List<String> = AhupInstaller.installedIds(context).filter {
+        AhupInstaller.distribution(context, it) == null
     }
 }
 
 /**
  * 卸载时插件的全部数据清场（KV 存储 + pluginFilesDir 二进制目录）。
- * 供 AhupGate.uninstallAll 与管理页单个卸载共用同一清理路径。
+ * 关闭本地导入与管理页单个卸载共用同一清理路径。
  */
 internal fun cleanupPluginData(context: Context, pluginId: String) {
-    // 插件通过 PluginContextWrapper 拿到的偏好文件名为 plugin_<id>__<name>，
+    // 新版按插件 ID 长度、ID、账号分箱，兼容旧版 plugin_<id>__<name>，
     // 旧版则是单个 plugin_<id>.xml。按命名分隔符匹配，避免卸载 foo 时删除 foobar。
     val prefsDir = File(context.filesDir.parentFile, "shared_prefs")
     prefsDir.listFiles()
@@ -45,7 +49,8 @@ internal fun cleanupPluginData(context: Context, pluginId: String) {
             val xmlName = file.name.removeSuffix(".bak")
             if (!xmlName.endsWith(".xml")) return@mapNotNull null
             xmlName.removeSuffix(".xml").takeIf { name ->
-                name == "plugin_$pluginId" || name.startsWith("plugin_${pluginId}__")
+                name.startsWith("ahup.${pluginId.length}.$pluginId.") ||
+                    name == "plugin_$pluginId" || name.startsWith("plugin_${pluginId}__")
             }
         }
         ?.distinct()

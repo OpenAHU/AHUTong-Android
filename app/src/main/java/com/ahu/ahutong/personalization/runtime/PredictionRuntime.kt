@@ -454,6 +454,7 @@ class BehaviorPredictionRuntime @Inject constructor(
     fun markNextNavigationSource(source: ActionSource) { nextNavigationSource = source }
 
     fun recordActionIntentAsync(action: AppActionId, source: ActionSource = ActionSource.ORGANIC) {
+        com.ahu.ahutong.data.preview.BetaDiagnostics.recordAction(action)
         scope.launch { recordActionIntent(action, source, AppActionCatalog.spec(action).route) }
     }
 

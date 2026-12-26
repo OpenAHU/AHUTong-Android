@@ -4,15 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.data.dao.AHUCache
-import com.ahu.ahutong.data.preview.EarlyAccessChoice
-import com.ahu.ahutong.data.preview.EarlyAccessManager
 import com.ahu.ahutong.personalization.runtime.BehaviorPredictionRuntime
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -31,11 +27,6 @@ class OnboardingViewModel @Inject constructor(
     val canteenConsent = settings.canteenUploadConsent
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _earlyAccessBusy = MutableStateFlow(false)
-    val earlyAccessBusy = _earlyAccessBusy.asStateFlow()
-    private val _earlyAccessError = MutableStateFlow<String?>(null)
-    val earlyAccessError = _earlyAccessError.asStateFlow()
-
     fun setPersonalizationEnabled(enabled: Boolean) {
         viewModelScope.launch { runCatching { settings.setPersonalizationEnabled(enabled) } }
     }
@@ -46,29 +37,6 @@ class OnboardingViewModel @Inject constructor(
 
     fun setCanteenConsent(enabled: Boolean) {
         viewModelScope.launch { runCatching { settings.setCanteenUploadConsent(enabled) } }
-    }
-
-    fun setEarlyAccess(enabled: Boolean) {
-        if (_earlyAccessBusy.value) return
-        _earlyAccessBusy.value = true
-        _earlyAccessError.value = null
-        viewModelScope.launch {
-            try {
-                if (enabled) {
-                    EarlyAccessManager.join().onFailure {
-                        _earlyAccessError.value = "加入失败，请检查网络后重试。"
-                    }
-                } else if (EarlyAccessManager.state.value.joined == true) {
-                    EarlyAccessManager.leave().onFailure {
-                        _earlyAccessError.value = "退出失败，请稍后重试。"
-                    }
-                } else {
-                    EarlyAccessManager.decline()
-                }
-            } finally {
-                _earlyAccessBusy.value = false
-            }
-        }
     }
 
     /** 勾选隐私政策后、真正提交登录前调用：补齐版本号与遥测/训练偏好。 */
@@ -97,10 +65,6 @@ class OnboardingViewModel @Inject constructor(
                 runCatching {
                     if (settings.canteenUploadConsent.first() == null) {
                         settings.setCanteenUploadConsent(false)
-                    }
-                    val state = EarlyAccessManager.state.value
-                    if (state.joined != true && state.choice == EarlyAccessChoice.Unknown) {
-                        EarlyAccessManager.decline()
                     }
                 }
                 OnboardingState.markCompleted()

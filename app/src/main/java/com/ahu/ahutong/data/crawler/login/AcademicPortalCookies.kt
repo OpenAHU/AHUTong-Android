@@ -2,6 +2,8 @@ package com.ahu.ahutong.data.crawler.login
 
 import com.ahu.ahutong.data.api.AHUCookieJar
 import com.ahu.ahutong.data.crawler.manager.CookieManager
+import com.ahu.ahutong.sdk.RustCampusBridge
+import com.ahu.ahutong.sdk.RustSDK
 
 /**
  * The three hosts a silent academic renewal has to reset.
@@ -20,5 +22,8 @@ internal object AcademicPortalCookies {
             .map { it.path }
             .distinct()
             .forEach { path -> jar.clearCookiesForUrl("https://$host$path") }
+        if (RustCampusBridge.isInstalled() && jar === CookieManager.cookieJar && RustSDK.isNativeLoaded()) {
+            RustSDK.clearCookiesForHostSafe(host)
+        }
     }
 }

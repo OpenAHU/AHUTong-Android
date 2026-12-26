@@ -36,17 +36,24 @@ import kotlin.math.roundToInt
  * - 生命周期：close() 解绑全部相机用例（相机指示灯随之熄灭）；重复 startSession 先解绑旧会话。
  */
 class PluginCameraServiceImpl(
-    private val context: Context
+    private val context: Context,
+    private val authorized: () -> Boolean
 ) : PluginCameraService {
+    internal fun release() {
+        activeSession?.close()
+        activeSession = null
+    }
+
 
     private var activeSession: CameraSessionImpl? = null
 
-    override fun hasPermission(): Boolean =
+    override fun hasPermission(): Boolean = authorized() &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
 
     override fun requestPermission(callback: com.ahu.ahutong.core.plugin.PluginBooleanCallback) {
-        PluginHostLauncherHub.requestCameraPermission { granted -> callback.onResult(granted) }
+        check(authorized())
+        PluginHostLauncherHub.requestCameraPermission { granted -> if (authorized()) callback.onResult(granted) }
     }
 
     override fun createPreviewView(): View = PreviewView(context).apply {
@@ -58,6 +65,7 @@ class PluginCameraServiceImpl(
         previewView: View,
         analyzer: com.ahu.ahutong.core.plugin.PluginBitmapConsumer?
     ): PluginCameraService.CameraSession {
+        check(hasPermission())
         val preview = Preview.Builder().build().apply {
             setSurfaceProvider((previewView as PreviewView).surfaceProvider)
         }
@@ -72,7 +80,7 @@ class PluginCameraServiceImpl(
                     setAnalyzer(cameraExecutor) { proxy ->
                         try {
                             val bitmap = proxy.toBitmap()?.downsample(ANALYSIS_SHORT_SIDE)
-                            if (bitmap != null) consumer.onBitmap(bitmap)
+                            if (bitmap != null && authorized()) consumer.onBitmap(bitmap)
                         } finally {
                             proxy.close()
                         }
@@ -83,7 +91,7 @@ class PluginCameraServiceImpl(
         activeSession?.close()
         val session = CameraSessionImpl(
             context, PluginHostLauncherHub.activity as LifecycleOwner,
-            preview, imageCapture, imageAnalysis, cameraExecutor
+            preview, imageCapture, imageAnalysis, cameraExecutor, authorized
         )
         activeSession = session
         val provider = ProcessCameraProvider.getInstance(context)
@@ -109,7 +117,8 @@ internal class CameraSessionImpl(
     private val preview: Preview,
     private val imageCapture: ImageCapture,
     private val imageAnalysis: ImageAnalysis?,
-    private val imageExecutor: ExecutorService
+    private val imageExecutor: ExecutorService,
+    private val authorized: () -> Boolean
 ) : PluginCameraService.CameraSession {
     private var camera: Camera? = null
     private var provider: ProcessCameraProvider? = null
@@ -118,7 +127,7 @@ internal class CameraSessionImpl(
     private var failure: Throwable? = null
 
     fun bind(provider: ProcessCameraProvider) {
-        if (closed) return
+        if (closed || !authorized()) return
         try {
             camera = provider.bindToLifecycle(
                 owner, CameraSelector.DEFAULT_BACK_CAMERA,
@@ -138,7 +147,7 @@ internal class CameraSessionImpl(
 
     override fun capture(callback: com.ahu.ahutong.core.plugin.PluginBitmapCallback) {
         val main = ContextCompat.getMainExecutor(context)
-        if (closed || camera == null) {
+        if (closed || !authorized() || camera == null) {
             val error = failure ?: IllegalStateException(if (closed) "相机会话已关闭" else "相机正在初始化，请稍后重试")
             main.execute { callback.onError(error.message ?: "相机不可用") }
             return
@@ -150,7 +159,7 @@ internal class CameraSessionImpl(
                     try {
                         val bitmap = image.toBitmap()?.rotate(image.imageInfo.rotationDegrees)
                         if (bitmap != null) {
-                            main.execute { callback.onSuccess(bitmap) }
+                            main.execute { if (!closed && authorized()) callback.onSuccess(bitmap) }
                         } else {
                             main.execute { callback.onError("拍照解码失败") }
                         }
@@ -170,6 +179,7 @@ internal class CameraSessionImpl(
     }
 
     override fun setTorch(on: Boolean) {
+        if (closed || !authorized()) return
         torch = on
         runCatching { camera?.cameraControl?.enableTorch(on) }
     }

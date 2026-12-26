@@ -38,8 +38,44 @@ internal class GmisScheduleRepository(
         return GmisScheduleSnapshot(terms, selected, table)
     }
 
+    fun currentFetchedAt(accountId: String): Long? = cachedCurrent(accountId)?.let {
+        cache.fetchedAt(accountId, it.selectedTerm.code)
+    }
+
     fun cachedForTerm(accountId: String, termCode: String): GmisTimetable? =
         if (currentAccount() == accountId) cache.timetable(accountId, termCode) else null
+
+    suspend fun syncIfDue(
+        accountId: String,
+        readOnly: GmisScheduleClient? = null
+    ): GmisScheduleSnapshot = mutex.withLock {
+        val snapshot = cachedCurrent(accountId)
+        if (snapshot != null && !com.ahu.ahutong.data.schedule.ScheduleSyncPolicy.isDue(
+                cache.fetchedAt(accountId, snapshot.selectedTerm.code)
+            )
+        ) return@withLock snapshot
+        if (readOnly != null) {
+            requireCurrentAccount(accountId)
+            val terms = readOnly.terms()
+            val selected = GmisTermPolicy.current(terms, today())
+            val table = readOnly.timetable(selected)
+            requireCurrentAccount(accountId)
+            cache.saveTimetable(accountId, selected.code, table)
+            cache.saveTerms(accountId, terms)
+            mutableRevision.value += 1
+            return@withLock GmisScheduleSnapshot(terms, selected, table)
+        }
+        try {
+            val terms = termsLocked(accountId, force = true)
+            val selected = GmisTermPolicy.current(terms, today())
+            GmisScheduleSnapshot(terms, selected, timetableLocked(accountId, selected, force = true))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            requireCurrentAccount(accountId)
+            snapshot ?: throw error
+        }
+    }
 
     suspend fun current(accountId: String): GmisScheduleSnapshot = mutex.withLock {
         val terms = termsLocked(accountId, force = false)
@@ -116,6 +152,11 @@ internal object PostgraduateScheduleRepository {
     private val store = object : GmisScheduleCache {
         override fun terms(accountId: String): List<GmisTerm>? =
             GmisCacheCodec.decodeTerms(AHUCache.getGmisScheduleCache(accountId, "terms"))
+
+        override fun fetchedAt(accountId: String, termCode: String): Long? =
+            GmisCacheCodec.fetchedAt(
+                AHUCache.getGmisScheduleCache(accountId, "term.${PostgraduateCacheKey.term(termCode)}")
+            )
 
         override fun timetable(accountId: String, termCode: String): GmisTimetable? =
             GmisCacheCodec.decodeTimetable(

@@ -10,15 +10,24 @@ fun earlyAccessSubject(userId: String?): String? = userId?.takeIf { it.isNotBlan
         .joinToString("") { byte -> "%02x".format(byte) }
 }
 
-enum class EarlyAccessChoice(val storageValue: String?) {
-    Unknown(null),
-    Yes("yes"),
-    No("no"),
-    Deferred("deferred");
+enum class EarlyAccessChoice {
+    Unknown, Yes, No, PendingLeave;
+
+    fun encode(version: Int): String? = when (this) {
+        Unknown -> null
+        Yes -> "yes:$version"
+        No -> "no"
+        PendingLeave -> "leaving"
+    }
 
     companion object {
-        fun fromStorage(value: String?): EarlyAccessChoice =
-            values().firstOrNull { it.storageValue == value } ?: Unknown
+        fun fromStorage(value: String?, version: Int): EarlyAccessChoice = when {
+            value == "yes:$version" -> Yes
+            // The legacy unversioned consent did not cover automatic diagnostics.
+            value == "yes" || value == "leaving" || value?.startsWith("yes:") == true -> PendingLeave
+            value == "no" || value == "deferred" -> No
+            else -> Unknown
+        }
     }
 }
 
@@ -27,7 +36,6 @@ data class EarlyAccessState(
     val choice: EarlyAccessChoice = EarlyAccessChoice.Unknown,
     val joined: Boolean? = null,
     val isLoading: Boolean = false,
-    val shouldPrompt: Boolean = false
 )
 
 data class EarlyAccessIdentity(val userId: String?, val generation: Long) {

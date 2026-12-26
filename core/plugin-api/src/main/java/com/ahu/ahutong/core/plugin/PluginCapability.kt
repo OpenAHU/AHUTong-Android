@@ -14,5 +14,17 @@ enum class PluginCapability {
     PLUGIN_STORAGE,
 
     /** 插件可以使用相机取景与拍照（宿主持有 CAMERA 权限并统一处理运行时授权）。 */
-    CAMERA
+    CAMERA,
+
+    /** 通过系统选择器读取用户选中的单张图片。 */
+    PICK_IMAGE,
+
+    /** 只读当前账号的本学期课表快照。 */
+    SCHEDULE_READ,
+
+    /** 只读当前账号的本地考试安排，不含学籍和座位号。 */
+    EXAM_READ,
+
+    /** 只读当前账号的本地课程成绩，不含学籍和成绩明细。 */
+    GRADE_READ
 }

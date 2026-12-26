@@ -4,10 +4,10 @@ import android.content.Context
 import android.view.View
 
 /** 契约版本：插件 manifest 的 apiLevel 必须 <= 宿主常量。契约只增不减，删除/改签名必须递增。 */
-const val PLUGIN_API_LEVEL = 1
+const val PLUGIN_API_LEVEL = 2
 
 /**
- * 安大通插件契约（v3，方案 A：插件静态自带全部依赖）。
+ * 安大通插件契约（v3/v4，插件静态自带依赖）。API 2 原生页面可直接继承 [PluginActivity]。
  *
  * UI 边界是 **Android View**，不是 Composable：插件自带 Compose 时，`Composer` 会解析到插件
  * 自己的那一份，跨类加载器的 `@Composable` 方法不构成 override。View / Context / Bitmap 等

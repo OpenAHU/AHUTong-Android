@@ -225,6 +225,29 @@ class ScheduleViewModelTest {
     }
 
     @Test
+    fun `three day cache suppresses automatic refresh but not manual refresh`() {
+        val source = FakeScheduleSource().apply {
+            cachedSchedule = listOf(Course())
+            fetchedAtValue = System.currentTimeMillis()
+        }
+        val subject = viewModel(source = source)
+        subject.onScheduleEntered()
+        assertEquals(0, source.refreshCount)
+        subject.refreshSchedule(isRefresh = true)
+        assertEquals(1, source.refreshCount)
+    }
+
+    @Test
+    fun `automatic refresh uses elapsed time and handles clock rollback`() {
+        val policy = com.ahu.ahutong.data.schedule.ScheduleSyncPolicy
+        val now = 10 * policy.INTERVAL_MS
+        assertEquals(true, policy.isDue(null, now))
+        assertEquals(true, policy.isDue(now + 1, now))
+        assertEquals(false, policy.isDue(now - 72L * 3600000 + 1, now))
+        assertEquals(true, policy.isDue(now - 72L * 3600000, now))
+    }
+
+    @Test
     fun `entering the screen seeds from the cache before refreshing`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val cached = listOf(Course())

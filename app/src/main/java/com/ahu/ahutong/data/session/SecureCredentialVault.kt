@@ -15,6 +15,8 @@ object SecureCredentialVault : CredentialVault {
 
     private const val KEY = "password_wisdom"
 
+    private const val KEY_CAMPUS_NET = "password_campus_net"
+
     override fun saveWisdomPassword(password: String) {
         com.ahu.ahutong.core.common.diagnostics.DiagnosticSanitizer.rememberPassword(password)
         if (password.isEmpty()) SecureBoxStore.remove(KEY) else SecureBoxStore.put(KEY, password)
@@ -39,6 +41,29 @@ object SecureCredentialVault : CredentialVault {
     private fun readPassword(): SecureReadResult =
         SecureBoxStore.readOrMigrate(KEY) { SecureBoxStore.legacyString(KEY) }
 
+    internal fun credentialStatus(): String = readPassword().status()
+
+    internal fun campusNetStatus(): String = SecureBoxStore.readOrMigrate(KEY_CAMPUS_NET) {
+        SecureBoxStore.legacyString(KEY_CAMPUS_NET)
+    }.status()
+
+    private fun SecureReadResult.status(): String = when (this) {
+        is SecureReadResult.Value -> if (value.isBlank()) "Missing" else "Stored"
+        SecureReadResult.Missing -> "Missing"
+        is SecureReadResult.Unavailable -> "Unavailable"
+    }
+
     override fun clearWisdomPassword() = SecureBoxStore.remove(KEY)
+
+    override fun saveCampusNetPassword(password: String) {
+        com.ahu.ahutong.core.common.diagnostics.DiagnosticSanitizer.rememberPassword(password)
+        if (password.isEmpty()) SecureBoxStore.remove(KEY_CAMPUS_NET)
+        else SecureBoxStore.put(KEY_CAMPUS_NET, password)
+    }
+
+    override fun campusNetPassword(): String? =
+        SecureBoxStore.readOrMigrate(KEY_CAMPUS_NET) { SecureBoxStore.legacyString(KEY_CAMPUS_NET) }.valueOrNull()
+
+    override fun clearCampusNetPassword() = SecureBoxStore.remove(KEY_CAMPUS_NET)
 }
 

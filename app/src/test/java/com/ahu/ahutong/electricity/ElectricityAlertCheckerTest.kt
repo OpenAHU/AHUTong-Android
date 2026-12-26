@@ -8,6 +8,7 @@ import com.ahu.ahutong.data.model.ElectricityAlertRoom
 import com.ahu.ahutong.data.model.ElectricityController
 import com.ahu.ahutong.data.model.RoomSelectionInfo
 import com.ahu.ahutong.data.recharge.ElectricityDailyUsage
+import com.ahu.ahutong.data.recharge.ElectricityUsageHistory
 import com.ahu.ahutong.data.recharge.ElectricityUsageSnapshot
 import com.ahu.ahutong.data.recharge.ElectricityUsageSource
 import java.time.LocalDate
@@ -157,5 +158,14 @@ class ElectricityAlertCheckerTest {
                 (1L..30L).map { ElectricityDailyUsage(asOf.minusDays(it), 10.0) },
                 asOf.minusDays(30), asOf.minusDays(1)))
         }
+
+        override suspend fun history(
+            controller: ElectricityController,
+            selection: RoomSelectionInfo,
+            startDate: LocalDate,
+            endDate: LocalDate
+        ): AhuResult<ElectricityUsageHistory> = AhuResult.Success(
+            ElectricityUsageHistory(emptyList(), startDate, endDate)
+        )
     }
 }

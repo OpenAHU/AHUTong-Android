@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.preview
 
+import com.ahu.ahutong.BuildConfig
 import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 import com.ahu.ahutong.data.security.SecureBoxStore
 import com.ahu.ahutong.data.server.AhuTong
@@ -43,12 +44,12 @@ object EarlyAccessManager {
         identities = CurrentEarlyAccessIdentity,
         choices = object : EarlyAccessChoiceStore {
             override fun read(userId: String) = EarlyAccessChoice.fromStorage(
-                SecureBoxStore.get(choiceKey(userId))
+                SecureBoxStore.get(choiceKey(userId)), BuildConfig.VERSION_CODE
             )
             override fun write(userId: String, choice: EarlyAccessChoice) {
                 // Account choices must survive logout's clearing of the business user cache box.
                 val key = choiceKey(userId)
-                choice.storageValue?.let { SecureBoxStore.put(key, it) }
+                choice.encode(BuildConfig.VERSION_CODE)?.let { SecureBoxStore.put(key, it) }
                     ?: SecureBoxStore.remove(key)
             }
         }
@@ -63,19 +64,20 @@ object EarlyAccessManager {
         return withContext(Dispatchers.IO) { repository.refresh(observed) }
     }
 
-    suspend fun join(): Result<EarlyAccessState> {
-        val observed = CurrentEarlyAccessIdentity.current()
-        return withContext(Dispatchers.IO) { repository.join(observed) }
+    internal fun hasLegalConsent(): Boolean = runCatching {
+        com.ahu.ahutong.data.dao.AHUCache.run {
+            isPrivacyAccepted() && isAgreementAccepted() && isBusinessAccepted()
+        }
+    }.getOrDefault(false)
+
+    suspend fun join(observed: EarlyAccessIdentity): Result<EarlyAccessState> = withContext(Dispatchers.IO) {
+        if (hasLegalConsent()) repository.join(observed)
+        else Result.failure(IllegalStateException("Consent required"))
     }
 
-    suspend fun leave(): Result<EarlyAccessState> {
-        val observed = CurrentEarlyAccessIdentity.current()
+    suspend fun leave(observed: EarlyAccessIdentity): Result<EarlyAccessState> {
         return withContext(Dispatchers.IO) { repository.leave(observed) }
     }
-
-    fun decline() = repository.decline()
-
-    fun defer() = repository.defer()
 
     fun eligibleUpdateSubject(): String? = repository.eligibleUpdateSubject()
 }

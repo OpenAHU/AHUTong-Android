@@ -2,7 +2,26 @@ package com.ahu.ahutong.ui.plugin
 
 import android.content.Context
 import com.ahu.ahutong.core.plugin.AhuPlugin
-import com.ahu.ahutong.core.plugin.PluginBitmapConsumer
+import com.ahu.ahutong.core.plugin.PluginCourse
+import com.ahu.ahutong.core.plugin.PluginExam
+import com.ahu.ahutong.core.plugin.PluginExamService
+import com.ahu.ahutong.core.plugin.PluginGrade
+import com.ahu.ahutong.core.plugin.PluginGradeService
+import com.ahu.ahutong.data.dao.AHUCache
+import kotlinx.coroutines.CancellationException
+import com.ahu.ahutong.core.plugin.PluginScheduleService
+import com.ahu.ahutong.core.plugin.PluginScheduleCallback
+import com.ahu.ahutong.core.plugin.PluginServices
+import com.ahu.ahutong.data.AHURepository
+import com.ahu.ahutong.data.crawler.gmis.PostgraduateScheduleRepository
+import com.ahu.ahutong.data.preview.CurrentEarlyAccessIdentity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.ahu.ahutong.core.plugin.PluginImagePicker
 import com.ahu.ahutong.core.plugin.PluginCameraService
 import com.ahu.ahutong.core.plugin.PluginCapability
 import com.ahu.ahutong.core.plugin.PluginCapabilityDeniedException
@@ -18,7 +37,6 @@ import com.ahu.ahutong.core.plugin.PluginUriCallback
 import com.ahu.ahutong.data.network.AhuHttp
 import java.io.File
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -26,7 +44,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  * 宿主能力实现（契约 v3）：插件拿到的一切都经过这里。
  *
  * - HTTP：AhuHttp.plain() 的裸客户端——无 CookieJar、无自动登录、无全局拦截器。
- * - 存储/文件：走 [PluginContextWrapper]（插件隔离目录 + `plugin_<id>__<name>` 偏好）。
+ * - 存储/文件：走 [PluginContextWrapper]（插件隔离目录 + `ahup.<length>.<id>.<subject>.<name>` 偏好）。
  * - 相机：宿主持有 CAMERA 权限并统一处理运行时授权；未声明 CAMERA 调用即拒。
  * - 生命周期：宿主路由驱动 [dispatchStart] 等，插件只注册观察者。
  */
@@ -34,19 +52,99 @@ class PluginHostServicesImpl(
     override val pluginContext: Context,
     private val plugin: AhuPlugin,
     private val onClose: () -> Unit,
-    private val themeTokensProvider: () -> PluginThemeTokens
-) : PluginHostServices {
+    private val themeTokensProvider: () -> PluginThemeTokens,
+    private val authorized: Set<PluginCapability> = emptySet(),
+    private val valid: () -> Boolean = { false },
+    private val onUse: (PluginCapability) -> Unit = {}
+) : PluginHostServices, PluginServices {
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    @Volatile private var closed = false
+    private val used = java.util.concurrent.ConcurrentHashMap.newKeySet<PluginCapability>()
+    private val declared = plugin.capabilities.toSet()
 
-    private val httpClient: OkHttpClient by lazy {
-        AhuHttp.plain().build()
+    override fun granted(capability: PluginCapability): Boolean =
+        !closed && capability in declared && capability in authorized && valid()
+
+    private val picker = PluginImagePicker(::pickImage)
+
+    private fun <T> snapshot(capability: PluginCapability, callback: (List<T>?) -> Unit, read: (String) -> List<T>?) {
+        ensure(capability)
+        work.launch {
+            val identity = CurrentEarlyAccessIdentity.current()
+            val owner = identity.userId ?: return@launch
+            if (!granted(capability)) return@launch
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    read(owner)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (identity == CurrentEarlyAccessIdentity.current() && granted(capability)) callback(result)
+        }
+    }
+
+    private val schedule = object : PluginScheduleService {
+        override fun read(callback: PluginScheduleCallback) = snapshot(PluginCapability.SCHEDULE_READ, callback::onResult) { owner ->
+            if (!AHUCache.canUseUndergraduateAcademics()) {
+                PostgraduateScheduleRepository.instance.cachedCurrent(owner)?.timetable?.courses?.map {
+                    PluginCourse(it.name, it.location, it.weekday, it.startSection ?: 0)
+                }
+            } else AHURepository.getCachedSchedule()?.map {
+                PluginCourse(it.name.orEmpty(), it.location.orEmpty(), it.weekday ?: 0, it.startTime ?: 0)
+            }
+        }
+    }
+
+    private val exams = PluginExamService { callback ->
+        snapshot(PluginCapability.EXAM_READ, callback::onResult) {
+            if (!AHUCache.canUseUndergraduateAcademics() || AHUCache.getExamInfoUpdatedAt() <= 0) null
+            else AHUCache.getExamInfo()?.map { PluginExam(it.course.orEmpty(), it.time.orEmpty(), it.location.orEmpty()) }
+        }
+    }
+
+    private val grades = PluginGradeService { callback ->
+        snapshot(PluginCapability.GRADE_READ, callback::onResult) { owner ->
+            val records = if (AHUCache.canUseUndergraduateAcademics()) {
+                AHUCache.getPerProfileGrades().values.filterNotNull()
+            } else listOfNotNull(AHUCache.getPostgraduateGrade(owner))
+            if (records.isEmpty()) return@snapshot null
+            records.flatMap { it.termGradeList.orEmpty() }.flatMap { term ->
+                term.gradeList.orEmpty().map { course ->
+                    PluginGrade(term.schoolYear.orEmpty(), term.term.orEmpty(), course.course.orEmpty(),
+                        course.grade.orEmpty(), course.credit.orEmpty(), course.gradePoint.orEmpty())
+                }
+            }
+        }
+    }
+
+    override fun <T : Any> service(type: Class<T>): T? {
+        val result = when (type) {
+            PluginImagePicker::class.java -> if (granted(PluginCapability.PICK_IMAGE)) picker else null
+            PluginScheduleService::class.java -> if (granted(PluginCapability.SCHEDULE_READ)) schedule else null
+            PluginExamService::class.java -> if (granted(PluginCapability.EXAM_READ)) exams else null
+            PluginGradeService::class.java -> if (granted(PluginCapability.GRADE_READ)) grades else null
+            PluginHttpClient::class.java -> if (granted(PluginCapability.NETWORK)) http() else null
+            PluginStorage::class.java -> if (granted(PluginCapability.PLUGIN_STORAGE)) storage() else null
+            PluginCameraService::class.java -> if (granted(PluginCapability.CAMERA)) camera() else null
+            else -> null
+        }
+        return type.cast(result)
+    }
+
+    private val clientDelegate = lazy {
+        AhuHttp.plain(followRedirects = false, followSslRedirects = false, captureDiagnostics = false,
+            callTimeoutSeconds = 30).build()
     }
 
     private val pluginStorage: PluginStorage by lazy {
-        SharedPrefsPluginStorage(pluginContext)
+        SharedPrefsPluginStorage(pluginContext) { ensure(PluginCapability.PLUGIN_STORAGE) }
     }
 
-    private val cameraService: PluginCameraService by lazy {
-        PluginCameraServiceImpl(pluginContext)
+    private val cameraDelegate = lazy {
+        PluginCameraServiceImpl(pluginContext) { granted(PluginCapability.CAMERA) }
     }
 
     private val lifecycleImpl = PluginLifecycleImpl()
@@ -55,10 +153,18 @@ class PluginHostServicesImpl(
         ensure(PluginCapability.NETWORK)
         return object : PluginHttpClient {
             override fun execute(request: PluginHttpRequest): PluginHttpResponse {
+                ensure(PluginCapability.NETWORK)
                 val body = request.body?.toRequestBody(JSON_MEDIA_TYPE)
                 val builder = Request.Builder().url(request.url)
-                request.headers.forEach { (k, v) -> builder.header(k, v) }
-                val response = httpClient
+                val url = builder.build().url
+                val domains = (plugin as? PluginDescriptor)?.manifest?.domains.orEmpty()
+                require(url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty())
+                require(domains.isEmpty() || url.host in domains)
+                request.headers.forEach { (k, v) ->
+                    require(!k.equals("Host", true))
+                    builder.header(k, v)
+                }
+                val response = clientDelegate.value
                     .newBuilder()
                     .connectTimeout(request.connectTimeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
                     .readTimeout(request.readTimeoutMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -66,10 +172,12 @@ class PluginHostServicesImpl(
                     .newCall(builder.method(request.method, body).build())
                     .execute()
                 return response.use {
+                    val bytes = it.body?.byteStream()?.readLimited(8 * 1024 * 1024) ?: ByteArray(0)
+                    ensure(PluginCapability.NETWORK)
                     PluginHttpResponse(
                         code = it.code,
                         headers = it.headers.toMultimap(),
-                        body = it.body?.bytes() ?: ByteArray(0)
+                        body = bytes
                     )
                 }
             }
@@ -88,15 +196,18 @@ class PluginHostServicesImpl(
 
     override fun camera(): PluginCameraService {
         ensure(PluginCapability.CAMERA)
-        return cameraService
+        return cameraDelegate.value
     }
 
     override fun pickImage(callback: PluginUriCallback) {
-        PluginHostLauncherHub.pickImage { uri -> callback.onResult(uri) }
+        ensure(PluginCapability.PICK_IMAGE)
+        PluginHostLauncherHub.pickImage { uri ->
+            if (granted(PluginCapability.PICK_IMAGE)) callback.onResult(uri)
+        }
     }
 
     override fun close() {
-        onClose()
+        if (!closed) onClose()
     }
 
     override val lifecycle: PluginLifecycle get() = lifecycleImpl
@@ -105,18 +216,29 @@ class PluginHostServicesImpl(
 
     /* ---------------- 路由驱动 ---------------- */
 
-    fun dispatchStart() = lifecycleImpl.dispatch { it.onStart() }
-    fun dispatchResume() = lifecycleImpl.dispatch { it.onResume() }
-    fun dispatchPause() = lifecycleImpl.dispatch { it.onPause() }
-    fun dispatchStop() = lifecycleImpl.dispatch { it.onStop() }
+    fun dispatchStart() = lifecycleImpl.start()
+    fun dispatchResume() = lifecycleImpl.resume()
+    fun dispatchPause() = lifecycleImpl.pause()
+    fun dispatchStop() = lifecycleImpl.stop()
 
     /** 返回 true 表示插件消费了返回键，宿主不再 pop。 */
-    fun dispatchBack(): Boolean = lifecycleImpl.observers.any { it.onBackPressed() }
+    fun dispatchBack(): Boolean = lifecycleImpl.back()
+
+    fun release(instance: AhuPlugin? = null) {
+        if (closed) return
+        closed = true
+        lifecycleImpl.destroy()
+        runCatching { instance?.onDestroy() }
+        work.cancel()
+        if (cameraDelegate.isInitialized()) cameraDelegate.value.release()
+        if (clientDelegate.isInitialized()) clientDelegate.value.dispatcher.cancelAll()
+    }
 
     private fun ensure(capability: PluginCapability) {
-        if (capability !in plugin.capabilities) {
+        if (!granted(capability)) {
             throw PluginCapabilityDeniedException(capability, plugin.meta.id)
         }
+        if (used.add(capability)) onUse(capability)
     }
 
     private companion object {
@@ -125,24 +247,67 @@ class PluginHostServicesImpl(
 }
 
 private class PluginLifecycleImpl : PluginLifecycle {
-    val observers = LinkedHashSet<PluginLifecycleObserver>()
+    private val observers = LinkedHashSet<PluginLifecycleObserver>()
+    private var started = false
+    private var resumed = false
+    private var destroyed = false
 
     override fun addObserver(observer: PluginLifecycleObserver) {
-        observers.add(observer)
+        if (destroyed || !observers.add(observer)) return
+        // AndroidView / ComposeView 可能在宿主已经恢复后才注册。
+        if (started) runCatching { observer.onStart() }
+        if (resumed && observer in observers) runCatching { observer.onResume() }
     }
 
     override fun removeObserver(observer: PluginLifecycleObserver) {
         observers.remove(observer)
     }
 
-    fun dispatch(action: (PluginLifecycleObserver) -> Unit) {
-        observers.toList().forEach { runCatching { action(it) } }
+    fun start() {
+        if (destroyed || started) return
+        started = true
+        dispatch { it.onStart() }
+    }
+
+    fun resume() {
+        if (destroyed || resumed) return
+        start()
+        resumed = true
+        dispatch { it.onResume() }
+    }
+
+    fun pause() {
+        if (!resumed) return
+        resumed = false
+        dispatch { it.onPause() }
+    }
+
+    fun stop() {
+        pause()
+        if (!started) return
+        started = false
+        dispatch { it.onStop() }
+    }
+
+    fun destroy() {
+        destroyed = true
+        stop()
+        observers.clear()
+    }
+
+    fun back(): Boolean = observers.toList().asReversed().any {
+        it in observers && runCatching { it.onBackPressed() }.getOrDefault(false)
+    }
+
+    private fun dispatch(action: (PluginLifecycleObserver) -> Unit) {
+        observers.toList().forEach { if (it in observers) runCatching { action(it) } }
     }
 }
 
-/** 插件隔离 KV：文件由 PluginContextWrapper 命名空间化为 `plugin_<id>__storage`。 */
-private class SharedPrefsPluginStorage(context: Context) : PluginStorage {
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+/** 插件隔离 KV：文件由 PluginContextWrapper 命名空间化为 `ahup.<length>.<id>.<subject>.storage`。 */
+private class SharedPrefsPluginStorage(context: Context, val checkAccess: () -> Unit) : PluginStorage {
+    private val store = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs get() = store.also { checkAccess() }
 
     override fun getString(key: String): String? = prefs.getString(key, null)
     override fun getLong(key: String): Long? = if (prefs.contains(key)) prefs.getLong(key, 0) else null
