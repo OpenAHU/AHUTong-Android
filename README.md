@@ -1,6 +1,10 @@
-# 安大通 · AHUTong
+<p align="center">
+  <img src="pic/logo.png" alt="安大通图标" width="128" height="128" />
+</p>
 
-<p align="left">
+<h1 align="center">安大通 · AHUTong</h1>
+
+<p align="center">
   <img src="https://img.shields.io/badge/version-3.5.2-blue" alt="Version 3.5.2" />
   <img src="https://img.shields.io/badge/Android-8.0%2B-brightgreen" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-lightgrey" alt="arm64-v8a" />
