@@ -60,7 +60,7 @@ class PluginHostServicesImpl(
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile private var closed = false
     private val used = java.util.concurrent.ConcurrentHashMap.newKeySet<PluginCapability>()
-    private val declared = plugin.capabilities.toSet()
+    private val declared = plugin.requestableCapabilities()
 
     override fun granted(capability: PluginCapability): Boolean =
         !closed && capability in declared && capability in authorized && valid()

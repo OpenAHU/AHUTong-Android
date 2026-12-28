@@ -13,17 +13,17 @@ fun earlyAccessSubject(userId: String?): String? = userId?.takeIf { it.isNotBlan
 enum class EarlyAccessChoice {
     Unknown, Yes, No, PendingLeave;
 
-    fun encode(version: Int): String? = when (this) {
+    fun encode(): String? = when (this) {
         Unknown -> null
-        Yes -> "yes:$version"
+        Yes -> "enrolled"
         No -> "no"
         PendingLeave -> "leaving"
     }
 
     companion object {
-        fun fromStorage(value: String?, version: Int): EarlyAccessChoice = when {
-            value == "yes:$version" -> Yes
-            // The legacy unversioned consent did not cover automatic diagnostics.
+        fun fromStorage(value: String?): EarlyAccessChoice = when {
+            value == "enrolled" -> Yes
+            // One-time opt-out for legacy choices. New enrollments survive upgrades.
             value == "yes" || value == "leaving" || value?.startsWith("yes:") == true -> PendingLeave
             value == "no" || value == "deferred" -> No
             else -> Unknown

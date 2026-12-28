@@ -10,7 +10,8 @@ import shutil
 
 ANDROID_MAX_VERSION_CODE = 2_100_000_000
 _VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:(?:release-)?beta|debug)([1-9]\d*))?")
-PREVIEW_CHANGELOG_NOTICE = (
+PREVIEW_CHANGELOG_NOTICE = "您正在参与 Beta 测试。测试版更新较频繁，部分功能可能不稳定。您可以在「关于安大通」中管理内测资格。"
+_PREVIOUS_PREVIEW_NOTICE = (
     "内测版本更新较频繁，部分功能可能不稳定。更新后将自动退出内测，可在「关于安大通」中管理。"
 )
 _STABLE_HEADER = re.compile(r"^(major|minor|patch)\b", re.IGNORECASE)
@@ -49,9 +50,13 @@ def _changelog(text):
 def format_changelog(text, change, version_name, prev_stable=None):
     body = _changelog(text)
     if change == "test":
-        if body.startswith((PREVIEW_CHANGELOG_NOTICE, "注意：您当前的更新通道为beta通道")):
-            return body
-        return f"{PREVIEW_CHANGELOG_NOTICE}\n\n{body}"
+        while body:
+            line, _, rest = body.partition("\n")
+            if (line.strip() not in (PREVIEW_CHANGELOG_NOTICE, _PREVIOUS_PREVIEW_NOTICE)
+                    and not line.startswith("注意：您当前的更新通道为beta通道")):
+                break
+            body = rest.strip()
+        return f"{PREVIEW_CHANGELOG_NOTICE}\n\n{body}" if body else PREVIEW_CHANGELOG_NOTICE
     first_line = body.split("\n", 1)[0].strip()
     if _STABLE_HEADER.match(first_line):
         return body

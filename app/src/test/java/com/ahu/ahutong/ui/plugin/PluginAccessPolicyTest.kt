@@ -1,6 +1,8 @@
 package com.ahu.ahutong.ui.plugin
 
 import com.ahu.ahutong.core.plugin.PluginCapability
+import com.ahu.ahutong.core.plugin.PluginIcon
+import com.ahu.ahutong.core.plugin.PluginMeta
 import java.io.ByteArrayOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +34,7 @@ class PluginAccessPolicyTest {
         }
     }
 
-    @Test fun invalidAndUnknownNativeSignaturesAreDenied() {
+    @Test fun legacyPackagesWithoutManualApprovalRequireTrustedNativeSignatures() {
         val native = manifest.copy(entryClass = "example.Sample")
         for (status in AhupInstaller.SignatureStatus.entries) {
             assertEquals(status == AhupInstaller.SignatureStatus.TRUSTED, installAllowed(native, status, null))
@@ -41,6 +43,36 @@ class PluginAccessPolicyTest {
         assertFalse(installAllowed(manifest, AhupInstaller.SignatureStatus.UNSIGNED, null))
         assertTrue(installAllowed(manifest, AhupInstaller.SignatureStatus.UNKNOWN, null))
         assertFalse(installAllowed(manifest, AhupInstaller.SignatureStatus.TRUSTED, "other"))
+    }
+
+    @Test fun manualApprovalAllowsLocalPackagesWithoutWeakeningOnlineChecks() {
+        val native = manifest.copy(entryClass = "example.Native")
+        val unsigned = native.copy(signature = "", signerCert = "", signerFingerprint = "")
+        val data = byteArrayOf(1)
+        val status = AhupInstaller.verifySignature(unsigned, data, data)
+        assertEquals(AhupInstaller.SignatureStatus.UNSIGNED, status)
+        assertTrue(localInstallAllowed(unsigned, status, null))
+        assertFalse(localInstallAllowed(unsigned, status, "previous"))
+        assertFalse(localInstallAllowed(native, AhupInstaller.SignatureStatus.INVALID, null))
+        assertTrue(localInstallAllowed(native, AhupInstaller.SignatureStatus.UNKNOWN, null))
+        assertFalse(localInstallAllowed(native, AhupInstaller.SignatureStatus.KNOWN, "other"))
+        assertEquals(AhupInstaller.SignatureStatus.INVALID,
+            AhupInstaller.verifySignature(native.copy(signature = ""), data, data))
+        assertTrue(AhupCandidate(unsigned, data, data, data, status, false, true).blocked)
+        assertFalse(AhupCandidate(unsigned, data, data, data, status, false, false).blocked)
+        assertFalse(localPackageDigest(data, data, data) == localPackageDigest(data, data + data, byteArrayOf()))
+    }
+
+    @Test fun localPackagesCannotObtainExamOrGradeGrants() {
+        val caps = PluginCapability.entries.toSet()
+        val spec = manifest.copy(entryClass = "example.Native", capabilities = caps.map { it.name }.toSet())
+        val meta = PluginMeta(spec.id, spec.title, "", PluginIcon.Resource(0), 0L, spec.version, "")
+        val local = PluginDescriptor(spec, meta, "install", null)
+        val online = PluginDescriptor(spec, meta, "install", "digest")
+        val allowed = caps - PluginCapability.GRADE_READ - PluginCapability.EXAM_READ
+        assertEquals(allowed, local.requestableCapabilities())
+        assertEquals(caps, online.requestableCapabilities())
+        assertEquals(allowed, allowedCapabilities(caps.map { it.name }.toSet(), "", local.requestableCapabilities()))
     }
 
     @Test fun signedDemoFromPackagerMatchesHostWhenProvided() {

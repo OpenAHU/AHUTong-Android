@@ -42,7 +42,7 @@ import kotlinx.coroutines.withContext
 
 private const val betaNotice = "参与后将更频繁地收到软件更新。内测功能可能不稳定，建议有软件开发经验的用户参与。\n\n" +
     "应用将在每天首次打开或出现异常时向 Sentry（境外）上传脱敏日志，包括操作记录和网络请求摘要，会增加流量消耗。不上传请求正文或凭证。\n\n" +
-    "更新后自动退出内测，也可随时在「关于安大通」中退出。"
+    "您可以随时在「关于安大通」中退出内测。"
 
 internal fun earlyAccessSummary(state: EarlyAccessState): String = when {
     state.subject == null -> "请先登录"

@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Preview requires both version-scoped consent and current server membership. */
+/** Preview requires both account-scoped consent and current server membership. */
 class EarlyAccessRepository(
     private val api: EarlyAccessApi,
     private val identities: EarlyAccessIdentitySource,

@@ -19,6 +19,7 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
@@ -34,7 +35,9 @@ import com.ahu.ahutong.sdk.RustSDK
 import com.ahu.ahutong.ui.component.ApkUpdateDialog
 import com.ahu.ahutong.ui.screen.settings.AnnouncementDialog
 import com.ahu.ahutong.ui.UnexpectedErrorDialogHost
-import com.ahu.ahutong.core.common.UserNoticeHolder
+import com.ahu.ahutong.ui.components.AppDialog
+import com.ahu.ahutong.ui.components.AppDialogAction
+import com.ahu.ahutong.ui.components.AppDialogActionStyle
 import com.ahu.ahutong.ui.screen.Main
 import com.ahu.ahutong.ui.screen.setup.canUseAuthenticatedPages
 import com.ahu.ahutong.ui.screen.setup.LoginNavigationGate
@@ -208,6 +211,22 @@ class MainActivity : ComponentActivity() {
                             mainViewModel.continueApkDownloadInBackground()
                             Toast.makeText(this@MainActivity, "已转到后台下载", Toast.LENGTH_SHORT).show()
                         }
+                    )
+                }
+
+                installerFailure.value?.let { file ->
+                    val dismiss = { installerFailure.value = null }
+                    AppDialog(
+                        title = "无法打开系统安装器",
+                        subtitle = "请检查设备是否已 Root，以及应用列表隐藏工具或系统模块是否限制了安大通访问安装器。",
+                        onDismiss = dismiss,
+                        actions = listOf(
+                            AppDialogAction("取消", dismiss),
+                            AppDialogAction("手动选择", {
+                                dismiss()
+                                ensureInstallPermissionThen { installApk(file, chooseManually = true) }
+                            }, AppDialogActionStyle.Primary)
+                        )
                     )
                 }
 
@@ -532,7 +551,9 @@ class MainActivity : ComponentActivity() {
 
     // Update download logic moved into MainViewModel
 
-    private fun installApk(apkFile: File) {
+    private val installerFailure = mutableStateOf<File?>(null)
+
+    private fun installApk(apkFile: File, chooseManually: Boolean = false) {
         Log.i("ApkUpdate", "installApk called, file=${apkFile.absolutePath}")
 
         ApkVerifier.verifyBeforeInstall(apkFile)?.let { error ->
@@ -549,20 +570,11 @@ class MainActivity : ComponentActivity() {
                 "${packageName}.fileprovider",
                 apkFile
             )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
+            openApkInstaller(uri, chooseManually)
             Log.i("ApkUpdate", "install intent started")
         } catch (e: Exception) {
             Log.e("ApkUpdate", "start install activity failed", e)
-            val message = "无法打开系统安装器，请稍后重试"
-            mainViewModel.reportApkInstallError(message)
-            if (!UserNoticeHolder.reportUnexpected(e)) {
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-            }
+            installerFailure.value = apkFile
         }
     }
     private fun startLocalService(): Boolean {

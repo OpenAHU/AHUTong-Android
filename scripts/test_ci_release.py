@@ -132,6 +132,10 @@ class PlanningTest(unittest.TestCase):
         beta_plan = ci_release.plan_release(state, gradle("3.4.8", 304008), "test", "- 修复了问题", False)
         self.assertEqual(f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n- 修复了问题", beta_plan["changelog"])
 
+        for old in (ci_release._PREVIOUS_PREVIEW_NOTICE, "注意：您当前的更新通道为beta通道，旧提示"):
+            normalized = ci_release.format_changelog(old + "\n\n- 修复了问题", "test", "3.4.9-beta1")
+            self.assertEqual(beta_plan["changelog"], normalized)
+            self.assertNotIn("自动退出", normalized)
         beta_already = ci_release.plan_release(state, gradle("3.4.8", 304008), "test", f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n- 修复了问题", False)
         self.assertEqual(f"{ci_release.PREVIEW_CHANGELOG_NOTICE}\n\n- 修复了问题", beta_already["changelog"])
 

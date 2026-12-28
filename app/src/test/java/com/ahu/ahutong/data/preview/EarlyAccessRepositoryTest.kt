@@ -29,13 +29,32 @@ class EarlyAccessRepositoryTest {
     }
 
     @Test
-    fun `legacy consent and different version cannot reactivate preview`() = runTest {
-        val saved = EarlyAccessChoice.Yes.encode(42)
-        assertEquals(EarlyAccessChoice.Yes, EarlyAccessChoice.fromStorage(saved, 42))
-        assertEquals(EarlyAccessChoice.No, EarlyAccessChoice.fromStorage("deferred", 42))
-        for (old in listOf("yes", saved, "leaving")) {
+    fun `enrollment survives upgrades until explicit withdrawal`() = runTest {
+        val fixture = Fixture()
+        fixture.repository.join().getOrThrow()
+        val saved = fixture.choices.read("alice").encode()
+        assertEquals("enrolled", saved)
+        fixture.api.onMembership = { EarlyAccessMembership(it, true) }
+        repeat(2) {
+            fixture.choices.write("alice", EarlyAccessChoice.fromStorage(saved))
+            val upgraded = EarlyAccessRepository(fixture.api, fixture.identities, fixture.choices)
+            assertNull(upgraded.eligibleUpdateSubject())
+            upgraded.refresh().getOrThrow()
+            assertEquals(earlyAccessSubject("alice"), upgraded.eligibleUpdateSubject())
+        }
+        assertEquals(listOf("join", "membership", "membership"), fixture.api.calls)
+        fixture.repository.leave().getOrThrow()
+        assertEquals("no", fixture.choices.read("alice").encode())
+        assertEquals("leaving", EarlyAccessChoice.PendingLeave.encode())
+    }
+
+    @Test
+    fun `legacy enrollment is cleared once and failed withdrawals retry`() = runTest {
+        assertEquals(EarlyAccessChoice.No, EarlyAccessChoice.fromStorage("deferred"))
+        assertEquals(EarlyAccessChoice.Unknown, EarlyAccessChoice.fromStorage(null))
+        for (old in listOf("yes", "yes:305015", "leaving")) {
             val fixture = Fixture()
-            fixture.choices.write("alice", EarlyAccessChoice.fromStorage(old, 43))
+            fixture.choices.write("alice", EarlyAccessChoice.fromStorage(old))
             fixture.api.onLeave = { error("offline") }
             assertFalse(fixture.repository.synchronizeIdentity().joined == true)
             assertTrue(fixture.repository.refresh().isFailure)

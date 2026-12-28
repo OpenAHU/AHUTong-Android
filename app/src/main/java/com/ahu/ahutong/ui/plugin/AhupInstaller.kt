@@ -18,6 +18,7 @@ object AhupInstaller {
 
     private const val APK_FILE = "plugin.apk"
     private const val MANIFEST_FILE = "manifest.json"
+    private const val LOCAL_TRUST = "local-trust.sha256"
     private const val SIGNER_FILE = "signer.sha256"
     private const val LIB_PREFIX = "lib/"
     private const val MAX_APK_BYTES = 32 * 1024 * 1024
@@ -99,17 +100,24 @@ object AhupInstaller {
 
         if (manifest.declarative) parsePluginPage(apk, manifest)
         val existing = installedFingerprint(context, manifest.id)
-        val incoming = manifest.signerFingerprint.takeIf { it.isNotBlank() }
-        val signerChanged = existing != null && incoming != null &&
+        val incoming = manifest.signerFingerprint
+        val signerChanged = existing != null &&
             !existing.equals(incoming, ignoreCase = true)
         val status = verifySignature(manifest, apk, icon, existing)
-        return AhupCandidate(manifest, manifestRaw, apk, icon, status, signerChanged)
+        return AhupCandidate(manifest, manifestRaw, apk, icon, status, signerChanged,
+            onlineInstalled = distribution(context, manifest.id) != null)
     }
 
     /** 本地导入必须经过用户开启的开关，不能携带在线来源标记。 */
-    fun install(context: Context, candidate: AhupCandidate) = install(context, candidate, null, null)
+    internal fun trustAndInstall(context: Context, candidate: AhupCandidate) {
+        check(!candidate.blocked) { "无法信任此插件包" }
+        installPackage(context, candidate, null, null)
+    }
 
-    internal fun install(context: Context, candidate: AhupCandidate, source: Component?, entries: List<Component>?) {
+    internal fun install(context: Context, candidate: AhupCandidate, source: Component, entries: List<Component>) =
+        installPackage(context, candidate, source, entries)
+
+    private fun installPackage(context: Context, candidate: AhupCandidate, source: Component?, entries: List<Component>?) {
         val manifest = candidate.manifest
         manifest.validate()
         PluginRegistry.checkBuiltInEntry(manifest)
@@ -120,8 +128,14 @@ object AhupInstaller {
         check(AhupManifest.parse(candidate.manifestRaw.decodeToString()) == manifest)
         val existing = installedFingerprint(context, manifest.id)
         val status = verifySignature(manifest, candidate.apk, candidate.icon, existing)
-        check(installAllowed(manifest, status, existing)) { "插件签名或来源不受信任" }
-        if (source != null) {
+        if (source == null) {
+            check(distribution(context, manifest.id) == null) { "本地插件不能覆盖在线插件" }
+            check(localInstallAllowed(manifest, status, existing)) { "插件签名无效或已变更" }
+            check(candidate.digest == localPackageDigest(candidate.manifestRaw, candidate.apk, candidate.icon)) {
+                "插件包已变更，请重新选择"
+            }
+        } else {
+            check(installAllowed(manifest, status, existing)) { "插件签名或来源不受信任" }
             check(source.accepts(manifest, status) && action(context, source) == ComponentAction.DOWNLOAD) {
                 "在线插件来源、版本或签名不符"
             }
@@ -147,6 +161,8 @@ object AhupInstaller {
             if (source != null) {
                 File(staging, "distribution").writeText(source.sha256)
                 File(staging, "versionCode").writeText(source.code.toString())
+            } else {
+                File(staging, LOCAL_TRUST).writeText(candidate.digest)
             }
             File(staging, "installation").writeText(java.util.UUID.randomUUID().toString())
             check(backup.deleteRecursively())
@@ -197,8 +213,19 @@ object AhupInstaller {
         val icon = File(dir, manifest.iconFile).inputStream().use { it.readLimited(1024 * 1024) }
         val existing = installedFingerprint(context, id)
         val status = verifySignature(manifest, content, icon, existing)
-        check(existing != null && installAllowed(manifest, status, existing)) { "插件签名不受信任" }
-        if (distribution(context, id) != null) check(status == SignatureStatus.TRUSTED) { "在线插件需要受信任的签名" }
+        val trust = File(dir, LOCAL_TRUST)
+        if (distribution(context, id) != null) {
+            check(existing != null && status == SignatureStatus.TRUSTED && installAllowed(manifest, status, existing)) {
+                "在线插件需要受信任的签名"
+            }
+        } else if (trust.isFile) {
+            val raw = File(dir, MANIFEST_FILE).readBytes()
+            check(localInstallAllowed(manifest, status, existing) && AhupManifest.parse(raw.decodeToString()) == manifest &&
+                trust.readText() == localPackageDigest(raw, content, icon)) { "本地插件已变更，请重新导入" }
+        } else {
+            // Legacy installations predate explicit per-package trust.
+            check(existing != null && installAllowed(manifest, status, existing)) { "插件签名不受信任" }
+        }
         return content
     }
 
@@ -224,7 +251,8 @@ object AhupInstaller {
         knownFingerprint: String? = null
     ): SignatureStatus {
         if (manifest.signature.isBlank() || manifest.signerCert.isBlank()) {
-            return SignatureStatus.UNSIGNED
+            return if (manifest.signature.isBlank() && manifest.signerCert.isBlank() && manifest.signerFingerprint.isBlank())
+                SignatureStatus.UNSIGNED else SignatureStatus.INVALID
         }
         return try {
             val cert = java.security.cert.CertificateFactory.getInstance("X.509")
@@ -343,9 +371,11 @@ class AhupCandidate(
     val icon: ByteArray,
     val signatureStatus: AhupInstaller.SignatureStatus,
     /** 同 id 已安装版本的指纹与包内不一致 → 安装按钮必须禁用，先卸载。 */
-    val signerChanged: Boolean
+    val signerChanged: Boolean,
+    val onlineInstalled: Boolean
 ) {
-    val blocked: Boolean get() = signerChanged || !installAllowed(manifest, signatureStatus, null)
+    internal val digest = localPackageDigest(manifestRaw, apk, icon)
+    val blocked: Boolean get() = onlineInstalled || signerChanged || !localInstallAllowed(manifest, signatureStatus, null)
 }
 
 class AhupException(message: String) : Exception(message)
@@ -361,6 +391,28 @@ internal fun signaturePayloadV3(
     version: String,
     entryClass: String
 ): ByteArray = apk + icon + "$id\n$version\n$entryClass".toByteArray(Charsets.UTF_8)
+
+/** Bind manual approval to the exact three files shown at import, including unsigned metadata. */
+internal fun localPackageDigest(raw: ByteArray, content: ByteArray, icon: ByteArray): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    for (part in listOf(raw, content, icon)) {
+        digest.update(java.nio.ByteBuffer.allocate(4).putInt(part.size).array())
+        digest.update(part)
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+internal fun localInstallAllowed(
+    manifest: AhupManifest, status: AhupInstaller.SignatureStatus, previous: String?
+): Boolean {
+    if (previous != null && !previous.equals(manifest.signerFingerprint, true)) return false
+    return when (status) {
+        AhupInstaller.SignatureStatus.INVALID -> false
+        AhupInstaller.SignatureStatus.UNSIGNED -> manifest.signature.isBlank() &&
+            manifest.signerCert.isBlank() && manifest.signerFingerprint.isBlank()
+        else -> true
+    }
+}
 
 internal fun installAllowed(
     manifest: AhupManifest, status: AhupInstaller.SignatureStatus, previous: String?

@@ -35,6 +35,13 @@ import com.ahu.ahutong.ui.haptics.HapticTextButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal val restrictedLocalCapabilities = setOf(PluginCapability.EXAM_READ.name, PluginCapability.GRADE_READ.name)
+
+internal fun AhuPlugin.requestableCapabilities(): Set<PluginCapability> =
+    if (this is PluginDescriptor && distribution == null) capabilities.filterNotTo(mutableSetOf()) {
+        it.name in restrictedLocalCapabilities
+    } else capabilities.toSet()
+
 internal fun capabilityLabel(raw: String): String = when (raw) {
     "NETWORK" -> "访问网络"
     "PLUGIN_STORAGE" -> "读写插件存储"
@@ -81,7 +88,8 @@ internal fun PluginAccess(
     var once by remember(plugin, identity) { mutableStateOf(false) }
     var error by remember(plugin, identity) { mutableStateOf<String?>(null) }
     val saved = entries ?: return
-    val missing = plugin.capabilities - allowedCapabilities(saved, prefix, plugin.capabilities)
+    val requestable = plugin.requestableCapabilities()
+    val missing = requestable - allowedCapabilities(saved, prefix, requestable)
     val disabled = isPluginDisabled(saved, plugin.meta.id, identity.subject)
     val login = identity.userId == null
     val available = plugin !is PluginDescriptor || plugin.available()
@@ -102,12 +110,12 @@ internal fun PluginAccess(
         }
         opened?.let { (instance, pluginContext) ->
             key(prefix, identity.generation) {
-                content(instance, pluginContext, prefix, plugin.capabilities.toSet()) {
+                content(instance, pluginContext, prefix, requestable) {
                     CurrentEarlyAccessIdentity.current() == identity && PluginRegistry.byId(plugin.meta.id) === plugin &&
                         (plugin !is PluginDescriptor || plugin.available()) &&
                         entries?.let { grants ->
                             !isPluginDisabled(grants, plugin.meta.id, identity.subject) &&
-                                (once || plugin.capabilities.all { prefix + it.name in grants })
+                                (once || requestable.all { prefix + it.name in grants })
                         } == true
                 }
             }
@@ -131,7 +139,7 @@ internal fun PluginAccess(
                     HapticTextButton(onClick = {
                         scope.launch {
                             try {
-                                prefs.updatePluginAccess(prefix, plugin.capabilities.map { it.name }.toSet())
+                                prefs.updatePluginAccess(prefix, requestable.map { it.name }.toSet())
                             } catch (failure: java.io.IOException) {
                                 error = "无法保存授权"
                             }
@@ -169,7 +177,9 @@ internal fun PluginPermissionRows(plugin: AhuPlugin, onOpen: () -> Unit) {
     SettingsActionRow(title = plugin.meta.title, value = if (enabled) "已启用" else "已停用",
         onClick = { toggle("disabled") })
     if (enabled) SettingsActionRow(title = "打开插件", onClick = onOpen)
-    plugin.capabilities.forEach { capability ->
+    val requestable = plugin.requestableCapabilities()
+    if (requestable.size != plugin.capabilities.size) Text("本地插件无法通过宿主读取考试和成绩")
+    requestable.forEach { capability ->
         val key = prefix + capability.name + ":"
         val record = usage.firstOrNull { it.startsWith(key) }?.removePrefix(key)
         val recent = record?.substringBefore(':')?.toLongOrNull()?.let { time ->

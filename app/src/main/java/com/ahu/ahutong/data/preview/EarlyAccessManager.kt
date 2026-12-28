@@ -1,6 +1,5 @@
 package com.ahu.ahutong.data.preview
 
-import com.ahu.ahutong.BuildConfig
 import com.ahu.ahutong.data.crawler.net.SessionRefreshCoordinator
 import com.ahu.ahutong.data.security.SecureBoxStore
 import com.ahu.ahutong.data.server.AhuTong
@@ -44,12 +43,12 @@ object EarlyAccessManager {
         identities = CurrentEarlyAccessIdentity,
         choices = object : EarlyAccessChoiceStore {
             override fun read(userId: String) = EarlyAccessChoice.fromStorage(
-                SecureBoxStore.get(choiceKey(userId)), BuildConfig.VERSION_CODE
+                SecureBoxStore.get(choiceKey(userId))
             )
             override fun write(userId: String, choice: EarlyAccessChoice) {
                 // Account choices must survive logout's clearing of the business user cache box.
                 val key = choiceKey(userId)
-                choice.encode(BuildConfig.VERSION_CODE)?.let { SecureBoxStore.put(key, it) }
+                choice.encode()?.let { SecureBoxStore.put(key, it) }
                     ?: SecureBoxStore.remove(key)
             }
         }

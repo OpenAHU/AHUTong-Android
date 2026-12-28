@@ -73,7 +73,7 @@ class PluginQuickInstallState internal constructor(
         busy = true
         scope.launch {
             runCatching {
-                PluginRegistry.update(context) { AhupInstaller.install(context, c) }
+                PluginRegistry.update(context) { AhupInstaller.trustAndInstall(context, c) }
             }.onSuccess {
                 Toast.makeText(context, "插件已安装", Toast.LENGTH_SHORT).show()
                 onInstalled()
@@ -112,10 +112,10 @@ internal fun PluginInstallDialog(
 ) {
     val spec = candidate.manifest
     val status = when {
+        candidate.onlineInstalled -> "本地插件不能覆盖在线插件"
         candidate.signerChanged -> "签名与已安装版本不一致"
         candidate.signatureStatus == AhupInstaller.SignatureStatus.INVALID -> "签名无效"
         candidate.signatureStatus == AhupInstaller.SignatureStatus.UNSIGNED -> "插件未签名"
-        candidate.blocked -> "原生插件需要受信任的签名"
         candidate.signatureStatus == AhupInstaller.SignatureStatus.TRUSTED -> "官方签名"
         candidate.signatureStatus == AhupInstaller.SignatureStatus.KNOWN -> "签名与已安装版本一致"
         else -> "新签名，请核对来源"
@@ -130,13 +130,13 @@ internal fun PluginInstallDialog(
                 label = when {
                     candidate.blocked -> "不可安装"
                     busy -> "安装中…"
-                    else -> "安装"
+                    else -> "信任并安装"
                 },
                 enabled = !busy && !candidate.blocked, onClick = install, style = AppDialogActionStyle.Primary
             )
         )
     ) {
-        Text(if (spec.declarative) "声明式页面，由安大通渲染" else "原生代码与安大通在同一进程运行")
+        Text(if (spec.declarative) "声明式页面，由安大通渲染" else "原生插件与安大通在同一进程运行，可能接触应用数据。")
         Spacer(Modifier.height(8.dp))
         Text("${spec.author} · API ${spec.apiLevel} · ${spec.id}", style = MaterialTheme.typography.bodySmall)
         Text(status, fontWeight = FontWeight.SemiBold,
@@ -145,7 +145,9 @@ internal fun PluginInstallDialog(
             Text(spec.signerFingerprint, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(8.dp))
-        Text("所需权限  " + spec.capabilities.joinToString("、", transform = ::capabilityLabel).ifBlank { "无" })
+        val allowed = spec.capabilities.filterNot { it in restrictedLocalCapabilities }
+        if (allowed.size != spec.capabilities.size) Text("本地插件无法通过宿主读取考试和成绩")
+        Text("可申请权限  " + allowed.joinToString("、", transform = ::capabilityLabel).ifBlank { "无" })
         if (spec.domains.isNotEmpty()) Text(spec.domains.joinToString("、"))
         if (spec.format == 3 && "NETWORK" in spec.capabilities) Text("旧版网络权限不限域名")
     }

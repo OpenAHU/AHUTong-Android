@@ -292,8 +292,8 @@ fun PluginManagerSection(backdrop: Backdrop, onOpen: (String) -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text(
                 "· 只安装你信任来源的 .ahup 包\n" +
-                    "· 原生插件仅接受受信任的签名\n" +
-                    "· 未签名或签名无效的插件无法安装\n" +
+                    "· 本地插件无法通过宿主读取考试和成绩\n" +
+                    "· 未签名插件需手动信任，签名无效的插件无法安装\n" +
                     "· 插件内容由插件作者负责，与安大通无关\n" +
                     "· 关闭开关会卸载本地导入的插件并清空其数据，不影响在线插件",
                 style = MaterialTheme.typography.bodySmall,
@@ -336,7 +336,7 @@ fun PluginManagerSection(backdrop: Backdrop, onOpen: (String) -> Unit) {
     candidate?.let { item ->
         PluginInstallDialog(item, busy, { candidate = null }) {
             runPluginOperation {
-                PluginRegistry.update(context) { AhupInstaller.install(context, item) }
+                PluginRegistry.update(context) { AhupInstaller.trustAndInstall(context, item) }
                 candidate = null
                 listTick++
             }
