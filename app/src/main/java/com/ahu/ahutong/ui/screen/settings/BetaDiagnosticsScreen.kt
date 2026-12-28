@@ -60,7 +60,7 @@ internal fun BetaDiagnosticsScreen(onBack: () -> Unit) {
                 SettingsInfoRow("Build", value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 SettingsInfoRow("Session", value = session.name)
                 SettingsInfoRow("Beta access", value = enrollment)
-                SettingsInfoRow("Beta uploads", value = if (membership.joined == true && journal != null) "Enabled" else "Off")
+                SettingsInfoRow("Beta uploads", value = if (membership.joined == true && journal?.upload == true) "Enabled" else "Off")
                 SettingsInfoRow("Last upload attempt", subtitle = trace.lastUpload)
                 SettingsInfoRow("HTTP requests", value = "${trace.requestCount} total, ${trace.failedCount} failed")
                 SettingsInfoRow("Slowest request", value = if (trace.requestCount == 0L) "None" else "${trace.slowestMs} ms")

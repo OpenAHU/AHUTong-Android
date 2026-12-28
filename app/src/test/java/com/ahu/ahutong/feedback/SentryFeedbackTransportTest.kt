@@ -1,7 +1,10 @@
 package com.ahu.ahutong.feedback
 
+import com.ahu.ahutong.core.common.AhuError
+import com.ahu.ahutong.data.network.StatusEndpoint
 import com.ahu.ahutong.data.preview.BetaJournal
 import com.ahu.ahutong.data.preview.sendBetaBatch
+import com.ahu.ahutong.data.preview.uploadOnOpen
 import com.ahu.ahutong.personalization.action.AppActionId
 import io.sentry.Attachment
 import io.sentry.Hint
@@ -39,10 +42,49 @@ class SentryFeedbackTransportTest {
     }
     @After fun close() { Sentry.close() }
 
+    @Test fun dailyOpenRetriesUntilQueuedAndResetsOnNextLocalDay() {
+        var saved: String? = null
+        var attempts = 0
+        fun open(day: String, queued: Boolean) {
+            uploadOnOpen(day, saved, send = {
+                attempts++
+                queued
+            }, save = { saved = it })
+        }
+        open("2026-12-31", false)
+        assertNull(saved)
+        open("2026-12-31", true)
+        open("2026-12-31", true)
+        assertEquals(2, attempts)
+        open("2027-01-01", true)
+        assertEquals(3, attempts)
+        assertEquals("2027-01-01", saved)
+    }
+
+    @Test fun onlyIssuesTriggerExtraBatchesAndLocalModeNeverQueues() {
+        val journal = BetaJournal(upload = true)
+        journal.action(AppActionId.OPEN_SETTINGS)
+        journal.operation(StatusEndpoint.AHU_ADWMH, null, 10)
+        assertNull(journal.issues.value)
+        journal.operation(StatusEndpoint.AHU_ADWMH, AhuError.Timeout, 100)
+        assertNotNull(journal.issues.value)
+        assertTrue(checkNotNull(journal.drain()).contains("Timeout"))
+        assertNull(journal.issues.value)
+        journal.applicationError()
+        assertNotNull(journal.issues.value)
+        journal.clear()
+        assertNull(journal.issues.value)
+        assertNull(journal.drain())
+        val local = BetaJournal(upload = false)
+        local.applicationError()
+        local.operation(StatusEndpoint.AHU_ADWMH, AhuError.Network, null)
+        assertNull(local.issues.value)
+        assertNull(local.drain())
+    }
+
     @Test fun automaticServiceResultsNeverIncludeErrorDetails() {
         val journal = BetaJournal(upload = true)
-        journal.operation(com.ahu.ahutong.data.network.StatusEndpoint.AHU_ADWMH,
-            com.ahu.ahutong.core.common.AhuError.ProtocolChanged("private-user-data"), 100)
+        journal.operation(StatusEndpoint.AHU_ADWMH, AhuError.ProtocolChanged("private-user-data"), 100)
         val summary = checkNotNull(journal.drain())
         assertTrue(summary.contains("AHU_ADWMH: Protocol changed (100 ms)"))
         assertFalse(summary.contains("private-user-data"))

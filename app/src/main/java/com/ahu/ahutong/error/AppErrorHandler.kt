@@ -23,6 +23,7 @@ object AppErrorHandler {
 
     fun install() {
         FeedbackDiagnostics.setRecordListener { category, message ->
+            if (category == DiagnosticCategory.ERROR) com.ahu.ahutong.data.preview.BetaDiagnostics.applicationError()
             if (Sentry.isEnabled()) Sentry.addBreadcrumb(Breadcrumb().apply {
                 this.category = "app.diagnostics.${category.name.lowercase()}"
                 this.message = message
