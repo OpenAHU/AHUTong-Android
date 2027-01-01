@@ -21,7 +21,7 @@ import java.io.FileOutputStream
 internal class PluginContextWrapper(
     base: Context,
     val pluginId: String,
-    private val subject: String,
+    val subject: String,
     private val pluginResources: Resources,
     private val pluginClassLoader: ClassLoader,
     pluginTheme: Int? = null

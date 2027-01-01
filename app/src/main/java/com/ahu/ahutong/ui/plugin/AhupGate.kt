@@ -44,7 +44,7 @@ internal fun cleanupPluginData(context: Context, pluginId: String) {
     // 新版按插件 ID 长度、ID、账号分箱，兼容旧版 plugin_<id>__<name>，
     // 旧版则是单个 plugin_<id>.xml。按命名分隔符匹配，避免卸载 foo 时删除 foobar。
     val prefsDir = File(context.filesDir.parentFile, "shared_prefs")
-    prefsDir.listFiles()
+    val names = prefsDir.listFiles()
         ?.mapNotNull { file ->
             val xmlName = file.name.removeSuffix(".bak")
             if (!xmlName.endsWith(".xml")) return@mapNotNull null
@@ -54,7 +54,16 @@ internal fun cleanupPluginData(context: Context, pluginId: String) {
             }
         }
         ?.distinct()
-        // Android also invalidates its in-process SharedPreferences cache and removes .bak files.
-        ?.forEach { context.deleteSharedPreferences(it) }
+        .orEmpty()
+    // 加密箱里的值先按索引逐个删掉，再删承载索引的偏好文件。
+    names.filter { it.endsWith(".secure_index") }.forEach { name ->
+        val subject = name.removePrefix("ahup.${pluginId.length}.$pluginId.").removeSuffix(".secure_index")
+        val box = secureBox(pluginId, subject)
+        context.getSharedPreferences(name, Context.MODE_PRIVATE).getStringSet("keys", emptySet()).orEmpty().forEach { key ->
+            com.ahu.ahutong.data.security.SecureBoxStore.remove(box, key)
+        }
+    }
+    // Android also invalidates its in-process SharedPreferences cache and removes .bak files.
+    names.forEach { context.deleteSharedPreferences(it) }
     File(context.filesDir, "ahup_plugins/$pluginId").deleteRecursively()
 }

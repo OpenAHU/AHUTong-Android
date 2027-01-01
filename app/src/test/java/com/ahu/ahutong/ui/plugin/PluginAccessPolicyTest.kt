@@ -69,7 +69,9 @@ class PluginAccessPolicyTest {
         val meta = PluginMeta(spec.id, spec.title, "", PluginIcon.Resource(0), 0L, spec.version, "")
         val local = PluginDescriptor(spec, meta, "install", null)
         val online = PluginDescriptor(spec, meta, "install", "digest")
-        val allowed = caps - PluginCapability.GRADE_READ - PluginCapability.EXAM_READ
+        val allowed = caps.filterNot { it.name in restrictedLocalCapabilities }.toSet()
+        assertEquals(caps - PluginCapability.EXAM_READ - PluginCapability.GRADE_READ - PluginCapability.CARD_READ -
+            PluginCapability.CHAOXING_READ - PluginCapability.PROFILE_READ, allowed)
         assertEquals(allowed, local.requestableCapabilities())
         assertEquals(caps, online.requestableCapabilities())
         assertEquals(allowed, allowedCapabilities(caps.map { it.name }.toSet(), "", local.requestableCapabilities()))

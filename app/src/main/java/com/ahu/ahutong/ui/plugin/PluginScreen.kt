@@ -25,15 +25,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ahu.ahutong.core.plugin.AhuPlugin
 import com.ahu.ahutong.core.plugin.PluginActivity
+import com.ahu.ahutong.core.plugin.PluginThemeStyle
 import com.ahu.ahutong.core.plugin.PluginThemeTokens
-import com.ahu.ahutong.ui.components.AppPageHeader
 
 /** 内置与运行期入口统一在授权之后创建。元数据、权限和域名以注册表记录为准。 */
 @Composable
-internal fun PluginScreen(plugin: AhuPlugin, liquidGlass: Boolean, onBack: () -> Unit) {
+internal fun PluginScreen(plugin: AhuPlugin, themeStyle: PluginThemeStyle, onBack: () -> Unit, onOpenDetail: () -> Unit = {}) {
     val context = LocalContext.current
     val currentBack by rememberUpdatedState(onBack)
-    PluginAccess(plugin, onBack) { instance, pluginContext, accessKey, grants, valid ->
+    val liquidGlass = themeStyle.usesLiquidGlass
+    PluginAccess(plugin, onBack, onOpenDetail) { instance, pluginContext, accessKey, grants, valid ->
         val scheme = MaterialTheme.colorScheme
         val tokens by rememberUpdatedState(PluginThemeTokens(
             isDark = isSystemInDarkTheme(),
@@ -49,12 +50,13 @@ internal fun PluginScreen(plugin: AhuPlugin, liquidGlass: Boolean, onBack: () ->
         val host = remember(instance, pluginContext) {
             PluginHostServicesImpl(
                 pluginContext, plugin, onClose = { currentBack() }, themeTokensProvider = { tokens },
-                authorized = grants, valid = valid, onUse = { PluginRegistry.recordUse(context, plugin, it) }
+                authorized = grants, valid = valid, onUse = { PluginRegistry.recordUse(context, plugin, it) },
+                themeStyleProvider = { themeStyle }
             )
         }
         val back: () -> Unit = { if (!host.dispatchBack()) currentBack() }
         val activity = instance as? PluginActivity
-        val fullScreen = activity?.fullScreen ?: (liquidGlass && instance !is PagePlugin)
+        val fullScreen = activity?.fullScreen ?: (liquidGlass && instance !is PagePlugin && instance !is H5Plugin)
         val registry = LocalSaveableStateRegistry.current
         val stateKey = "plugin-ui:$accessKey"
         val restored = remember(host, registry) {
@@ -69,11 +71,11 @@ internal fun PluginScreen(plugin: AhuPlugin, liquidGlass: Boolean, onBack: () ->
             }
         }
         Column(if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().systemBarsPadding()) {
-            if (!fullScreen) AppPageHeader(title = plugin.meta.title, onBack = back)
+            if (!fullScreen) PluginPageHeader(plugin, onClose = { currentBack() }, onOpenDetail = onOpenDetail)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 // 运行期 View 的自定义 Parcelable 在进程重建时没有对应类加载器。
                 // PluginActivity 仅通过显式保存的基础类型恢复，不交给 AndroidView 自动序列化。
-                CompositionLocalProvider(LocalSaveableStateRegistry provides if (activity == null) registry else null) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides if (activity == null && instance !is H5Plugin) registry else null) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { viewContext ->

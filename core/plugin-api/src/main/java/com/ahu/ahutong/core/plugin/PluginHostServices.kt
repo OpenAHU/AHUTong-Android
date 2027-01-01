@@ -21,8 +21,14 @@ interface PluginHostServices {
     /** 裸 HTTP 客户端。要求声明 [PluginCapability.NETWORK]。阻塞式，调用方必须在后台线程。 */
     fun http(): PluginHttpClient
 
-    /** 插件隔离 KV 存储。要求声明 [PluginCapability.PLUGIN_STORAGE]。 */
+    /** 插件隔离 KV 存储（明文，应用私有目录）。要求声明 [PluginCapability.PLUGIN_STORAGE]。 */
     fun storage(): PluginStorage
+
+    /**
+     * 插件隔离的加密 KV 存储：键值与 [storage] 相同，底层由宿主用 Android Keystore 加密。
+     * 令牌、取餐号、第三方账密这类凭据只能放这里。要求声明 [PluginCapability.PLUGIN_STORAGE]。
+     */
+    fun secureStorage(): PluginStorage
 
     /** 插件私有二进制目录（大文件）。要求声明 [PluginCapability.PLUGIN_STORAGE]。 */
     fun filesDir(): File
@@ -41,6 +47,27 @@ interface PluginHostServices {
 
     /** 主题 token（纯数据，自愿消费）。 */
     fun themeTokens(): PluginThemeTokens
+
+    /**
+     * 宿主当前的主题输入（存储原值），供插件自愿跟随宿主的设计套装；不需要主题的插件可以不调用。
+     * 宿主未覆盖时返回默认值（Material、跟随系统、默认色）。插件调用它要求宿主契约含此方法
+     * （API 2 自首个带插件 SDK 2.0.0 的宿主起）。
+     */
+    fun themeStyle(): PluginThemeStyle = PluginThemeStyle()
+}
+
+/**
+ * 主题输入，全部是宿主设置里的原值，不依赖宿主内部枚举：
+ * [uiTheme] 取 `material` / `miuix` / `liquid_glass` / `radiant_ui`，未知值按 `material` 处理；
+ * [themeColorHex] 为 `default` 或 `#RRGGBB`；[themeMode] 取 `follow_system` / `dark` / `light`。
+ */
+data class PluginThemeStyle(
+    val uiTheme: String = "material",
+    val themeColorHex: String? = "default",
+    val themeMode: String = "follow_system",
+    val hapticFeedback: Boolean = false
+) {
+    val usesLiquidGlass: Boolean get() = uiTheme == "liquid_glass" || uiTheme == "radiant_ui"
 }
 
 /** 未声明、未授权或授权失效时统一拒绝。 */

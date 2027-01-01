@@ -73,7 +73,7 @@ class PluginQuickInstallState internal constructor(
         busy = true
         scope.launch {
             runCatching {
-                PluginRegistry.update(context) { AhupInstaller.trustAndInstall(context, c) }
+                PluginRegistry.installLocal(context, c)
             }.onSuccess {
                 Toast.makeText(context, "插件已安装", Toast.LENGTH_SHORT).show()
                 onInstalled()
@@ -138,7 +138,7 @@ internal fun PluginInstallDialog(
     ) {
         Text(if (spec.declarative) "声明式页面，由安大通渲染" else "原生插件与安大通在同一进程运行，可能接触应用数据。")
         Spacer(Modifier.height(8.dp))
-        Text("${spec.author} · API ${spec.apiLevel} · ${spec.id}", style = MaterialTheme.typography.bodySmall)
+        Text("${spec.author} API ${spec.apiLevel} ${spec.id}", style = MaterialTheme.typography.bodySmall)
         Text(status, fontWeight = FontWeight.SemiBold,
             color = if (candidate.blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         if (spec.signerFingerprint.isNotBlank()) {
@@ -146,7 +146,7 @@ internal fun PluginInstallDialog(
         }
         Spacer(Modifier.height(8.dp))
         val allowed = spec.capabilities.filterNot { it in restrictedLocalCapabilities }
-        if (allowed.size != spec.capabilities.size) Text("本地插件无法通过宿主读取考试和成绩")
+        if (allowed.size != spec.capabilities.size) Text(RESTRICTED_LOCAL_NOTICE)
         Text("可申请权限  " + allowed.joinToString("、", transform = ::capabilityLabel).ifBlank { "无" })
         if (spec.domains.isNotEmpty()) Text(spec.domains.joinToString("、"))
         if (spec.format == 3 && "NETWORK" in spec.capabilities) Text("旧版网络权限不限域名")
