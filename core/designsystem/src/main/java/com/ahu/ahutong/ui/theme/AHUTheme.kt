@@ -14,7 +14,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -58,6 +60,12 @@ data class AhuThemeConfig(
     val componentSlotOverrides: Map<com.ahu.ahutong.ui.theme.pack.ComponentSlotId, com.ahu.ahutong.ui.theme.pack.SlotSource> = emptyMap(),
     val hapticFeedbackEnabled: Boolean = false
 )
+
+/** 用户设置的主题色原值（`DEFAULT_THEME_COLOR` 或 `#RRGGBB`），需要重新取色的页面从这里拿。 */
+val LocalThemeColorHex: ProvidableCompositionLocal<String?> = compositionLocalOf { null }
+
+/** 用户选择的明暗模式（跟随系统时未解析），与 [androidx.compose.foundation.isSystemInDarkTheme] 的解析结果不同。 */
+val LocalThemeMode: ProvidableCompositionLocal<AppThemeMode> = compositionLocalOf { AppThemeMode.FOLLOW_SYSTEM }
 
 @Composable
 fun AHUTheme(config: AhuThemeConfig, content: @Composable () -> Unit) {
@@ -202,7 +210,9 @@ fun AHUTheme(config: AhuThemeConfig, content: @Composable () -> Unit) {
                     LocalIsLiquidGlassEnabled provides liquidGlassTokens.enabled,
                     LocalLiquidGlassTokens provides liquidGlassTokens,
                     LocalComponentPack provides componentPack,
-                    LocalAppHapticsEnabled provides config.hapticFeedbackEnabled
+                    LocalAppHapticsEnabled provides config.hapticFeedbackEnabled,
+                    LocalThemeColorHex provides config.themeColorHex,
+                    LocalThemeMode provides config.themeMode
                 ) {
                     // Keep the root node stable so switching UI libraries never recreates the
                     // navigation subtree. The transparent scaffold is also Miuix's popup host.

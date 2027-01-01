@@ -22,7 +22,7 @@ fun interface AppHapticFeedback {
 }
 
 private val LocalHapticController = staticCompositionLocalOf<AndroidHapticController?> { null }
-internal val LocalAppHapticsEnabled = staticCompositionLocalOf { false }
+val LocalAppHapticsEnabled = staticCompositionLocalOf { false }
 
 /** Reuses one controller while binding each window's feedback to its own visible View. */
 @Composable
