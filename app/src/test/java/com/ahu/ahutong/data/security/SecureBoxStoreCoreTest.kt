@@ -55,6 +55,26 @@ class SecureBoxStoreCoreTest {
     }
 
     @Test
+    fun `a legacy cleanup failure never masks a trusted value`() {
+        secure.values["user_plugin.session"] = "session-json"
+        native.put("user_plugin", "session", "stale")
+        native.failRemove = true
+
+        assertEquals("session-json", core.get("user_plugin", "session"))
+        assertEquals("session-json", core.get("user_plugin", "session"))
+    }
+
+    @Test
+    fun `a legacy cleanup failure never fails a trusted write`() {
+        native.failRemove = true
+
+        core.put("user_plugin", "session", "session-json")
+
+        assertEquals("session-json", secure.values["user_plugin.session"])
+        assertEquals("session-json", core.get("user_plugin", "session"))
+    }
+
+    @Test
     fun `permanently unreadable encrypted data remains fail closed`() {
         secure.values["init.current_user"] = "unreadable"
         native.put("init", "current_user", "stale-user")
@@ -160,6 +180,7 @@ class SecureBoxStoreCoreTest {
     private class FakeBoxStore : BoxKeyValueStore {
         val values = linkedMapOf<String, String>()
         val reads = mutableListOf<String>()
+        var failRemove = false
 
         override fun get(box: String, key: String): String? {
             reads.add(box + "/" + key)
@@ -167,6 +188,7 @@ class SecureBoxStoreCoreTest {
         }
 
         override fun remove(box: String, key: String) {
+            check(!failRemove) { "legacy store unavailable" }
             values.remove(box + "/" + key)
         }
 

@@ -1,5 +1,6 @@
 package com.ahu.ahutong.data.security
 
+import android.util.Log
 import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.sdk.RustSDK
 import com.tencent.mmkv.MMKV
@@ -16,12 +17,15 @@ import com.tencent.mmkv.MMKV
  */
 object SecureBoxStore {
 
+    private const val TAG = "SecureBoxStore"
+
     private const val INIT_BOX = "init"
 
     private val core = SecureBoxStoreCore(
         secure = SecureStorageAdapter,
         nativeKv = RustSdkBoxKv,
-        plaintextKv = LegacyMmkv
+        plaintextKv = LegacyMmkv,
+        onCleanupFailure = { store, error -> Log.w(TAG, "旧副本清理失败（$store），下次读写再试", error) }
     )
 
     /** 用户分箱名：与缓存层共用同一条命名规则，避免多处各自 sanitize。 */

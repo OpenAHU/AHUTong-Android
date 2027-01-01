@@ -25,13 +25,13 @@ internal interface BoxKeyValueStore {
 internal class SecureBoxStoreCore(
     private val secure: SecureStringStore,
     private val nativeKv: BoxKeyValueStore,
-    private val plaintextKv: BoxKeyValueStore
+    private val plaintextKv: BoxKeyValueStore,
+    private val onCleanupFailure: (store: String, error: Throwable) -> Unit = { _, _ -> }
 ) {
 
     fun put(box: String, key: String, value: String) {
         secure.putString(secureKey(box, key), value)
-        nativeKv.remove(box, key)
-        plaintextKv.remove(box, key)
+        cleanupLegacy(box, key)
     }
 
     fun get(box: String, key: String): String? = read(box, key).valueOrNull()
@@ -41,15 +41,13 @@ internal class SecureBoxStoreCore(
             is SecureReadResult.Unavailable -> stored
             is SecureReadResult.Value -> {
                 // 上一次迁移可能在“写入密文”后、删除旧副本前被中断；命中可信副本时继续收尾。
-                nativeKv.remove(box, key)
-                plaintextKv.remove(box, key)
+                cleanupLegacy(box, key)
                 stored
             }
             SecureReadResult.Missing -> {
                 nativeKv.get(box, key)?.let { value ->
                     secure.putString(secureKey(box, key), value)
-                    nativeKv.remove(box, key)
-                    plaintextKv.remove(box, key)
+                    cleanupLegacy(box, key)
                     SecureReadResult.Value(value)
                 } ?: SecureReadResult.Missing
             }
@@ -67,7 +65,7 @@ internal class SecureBoxStoreCore(
             SecureReadResult.Missing -> fallback()?.let { value ->
                 // 空值不写回可信来源（写了等于凭空造一条已知为空的记录），但明文副本照样要删。
                 if (value.isNotEmpty()) put(box, key, value)
-                plaintextKv.remove(box, key)
+                cleanupLegacy(box, key)
                 SecureReadResult.Value(value)
             } ?: SecureReadResult.Missing
         }
@@ -77,8 +75,17 @@ internal class SecureBoxStoreCore(
 
     fun remove(box: String, key: String) {
         secure.remove(secureKey(box, key))
-        nativeKv.remove(box, key)
-        plaintextKv.remove(box, key)
+        cleanupLegacy(box, key)
+    }
+
+    /**
+     * 旧副本的删除只是收尾：可信来源已经读写成功，就不能因为原生 KV 或 MMKV 一时不可用
+     * 把这次读写判成 Unavailable——那会让一份完好的凭据在调用方眼里变成“需要重新登录”。
+     * 删不掉的旧副本留给下一次读写再试。
+     */
+    private fun cleanupLegacy(box: String, key: String) {
+        runCatching { nativeKv.remove(box, key) }.onFailure { onCleanupFailure("native", it) }
+        runCatching { plaintextKv.remove(box, key) }.onFailure { onCleanupFailure("plaintext", it) }
     }
 
     private fun secureKey(box: String, key: String) = box + "." + key
