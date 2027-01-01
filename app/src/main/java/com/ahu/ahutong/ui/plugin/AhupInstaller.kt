@@ -3,6 +3,7 @@ package com.ahu.ahutong.ui.plugin
 import com.ahu.ahutong.core.plugin.isPluginId
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import java.util.Base64
 import android.util.Log
 import com.ahu.ahutong.core.plugin.PLUGIN_API_LEVEL
@@ -20,6 +21,7 @@ object AhupInstaller {
     private const val MANIFEST_FILE = "manifest.json"
     private const val LOCAL_TRUST = "local-trust.sha256"
     private const val SIGNER_FILE = "signer.sha256"
+    private const val SOURCE_FILE = "source"
     private const val LIB_PREFIX = "lib/"
     private const val MAX_APK_BYTES = 32 * 1024 * 1024
 
@@ -99,6 +101,7 @@ object AhupInstaller {
             ?: throw AhupException("E_FORMAT：包内缺少 ${manifest.iconFile}")
 
         if (manifest.declarative) parsePluginPage(apk, manifest)
+        if (manifest.h5) H5Package.validate(apk)
         val existing = installedFingerprint(context, manifest.id)
         val incoming = manifest.signerFingerprint
         val signerChanged = existing != null &&
@@ -135,7 +138,7 @@ object AhupInstaller {
                 "插件包已变更，请重新选择"
             }
         } else {
-            check(installAllowed(manifest, status, existing)) { "插件签名或来源不受信任" }
+            check(installAllowed(source, manifest, status, existing)) { "插件签名或来源不受信任" }
             check(source.accepts(manifest, status) && action(context, source) == ComponentAction.DOWNLOAD) {
                 "在线插件来源、版本或签名不符"
             }
@@ -156,11 +159,13 @@ object AhupInstaller {
                 check(file.setReadOnly())
                 stream.write(candidate.apk)
             }
-            if (!manifest.declarative) extractNativeLibs(candidate.apk, staging)
+            if (manifest.h5) H5Package.extract(candidate.apk, File(staging, "h5"))
+            else if (!manifest.declarative) extractNativeLibs(candidate.apk, staging)
             File(staging, SIGNER_FILE).writeText(manifest.signerFingerprint)
             if (source != null) {
                 File(staging, "distribution").writeText(source.sha256)
                 File(staging, "versionCode").writeText(source.code.toString())
+                File(staging, SOURCE_FILE).writeText(source.source.name.lowercase())
             } else {
                 File(staging, LOCAL_TRUST).writeText(candidate.digest)
             }
@@ -178,8 +183,18 @@ object AhupInstaller {
         }
     }
 
+    fun isInstalled(context: Context, id: String): Boolean = pluginDir(context, id).exists()
+
     fun distribution(context: Context, id: String): String? =
         File(pluginDir(context, id), "distribution").takeIf { it.isFile }?.readText()
+
+    /** 在线安装时的来源（official / community）；本地导入与老包为 null。 */
+    fun source(context: Context, id: String): String? =
+        File(pluginDir(context, id), SOURCE_FILE).takeIf { it.isFile }?.readText()
+
+    /** 插件包是否带了原生库（.so）。原生代码不受宿主能力检查约束，授权前要明确告知。 */
+    fun hasNativeLibs(context: Context, id: String): Boolean =
+        nativeLibDir(context, id, Build.SUPPORTED_ABIS) != null
 
     internal fun componentCode(context: Context, id: String): Long? =
         File(pluginDir(context, id), "versionCode").takeIf { it.isFile }?.readText()?.toLongOrNull()?.takeIf { it > 0 }
@@ -215,9 +230,8 @@ object AhupInstaller {
         val status = verifySignature(manifest, content, icon, existing)
         val trust = File(dir, LOCAL_TRUST)
         if (distribution(context, id) != null) {
-            check(existing != null && status == SignatureStatus.TRUSTED && installAllowed(manifest, status, existing)) {
-                "在线插件需要受信任的签名"
-            }
+            check(existing != null && onlineSignatureAcceptable(source(context, id), status) &&
+                existing.equals(manifest.signerFingerprint, ignoreCase = true)) { "在线插件签名与安装时不一致" }
         } else if (trust.isFile) {
             val raw = File(dir, MANIFEST_FILE).readBytes()
             check(localInstallAllowed(manifest, status, existing) && AhupManifest.parse(raw.decodeToString()) == manifest &&
@@ -349,6 +363,7 @@ object AhupInstaller {
                         "icon.png" -> 1024 * 1024
                         APK_FILE -> MAX_APK_BYTES
                         "page.json" -> 128 * 1024
+                        "h5.zip" -> H5Package.MAX_ZIP_BYTES
                         else -> throw AhupException("插件包包含未知文件")
                     }
                     require(!entry.isDirectory && entry.name !in out)
@@ -414,6 +429,7 @@ internal fun localInstallAllowed(
     }
 }
 
+/** 本地包沿用原规则：可信签名放行，其他签名只允许声明式页面。 */
 internal fun installAllowed(
     manifest: AhupManifest, status: AhupInstaller.SignatureStatus, previous: String?
 ): Boolean {
@@ -424,6 +440,30 @@ internal fun installAllowed(
         else -> false
     }
 }
+
+/**
+ * 在线包按来源分档：官方组件只认宿主可信密钥；社区组件认作者自己的合法签名（TOFU：
+ * 首次安装记录指纹，之后更新必须同一作者）。无效或缺失签名一律拒绝，清单声明的指纹也必须匹配。
+ */
+internal fun installAllowed(
+    source: Component, manifest: AhupManifest, status: AhupInstaller.SignatureStatus, previous: String?
+): Boolean {
+    if (previous != null && !previous.equals(manifest.signerFingerprint, true)) return false
+    if (!source.sourceTrusted) return installAllowed(manifest, status, previous)
+    return onlineSignatureAcceptable(source.source.name.lowercase(), status) && source.accepts(manifest, status)
+}
+
+/**
+ * 已安装在线包的复核规则：安装时已经按当时的信任规则（宿主密钥，或面板背书）放行并记下来源，
+ * 这里只要求签名仍然合法且是同一作者；没有来源记录的是老安装，仍按宿主密钥复核。
+ */
+internal fun onlineSignatureAcceptable(installedSource: String?, status: AhupInstaller.SignatureStatus): Boolean =
+    if (installedSource != null) {
+        status == AhupInstaller.SignatureStatus.KNOWN || status == AhupInstaller.SignatureStatus.UNKNOWN ||
+            status == AhupInstaller.SignatureStatus.TRUSTED
+    } else {
+        status == AhupInstaller.SignatureStatus.TRUSTED
+    }
 
 internal fun signaturePayloadV4(manifest: AhupManifest, content: ByteArray, icon: ByteArray): ByteArray {
     val bytes = ByteArrayOutputStream()

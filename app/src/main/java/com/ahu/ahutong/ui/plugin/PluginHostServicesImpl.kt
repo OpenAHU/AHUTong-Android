@@ -1,19 +1,17 @@
 package com.ahu.ahutong.ui.plugin
 
 import android.content.Context
+import android.util.Log
 import com.ahu.ahutong.core.plugin.AhuPlugin
-import com.ahu.ahutong.core.plugin.PluginCourse
-import com.ahu.ahutong.core.plugin.PluginExam
+import com.ahu.ahutong.core.plugin.PluginCardService
+import com.ahu.ahutong.core.plugin.PluginChaoxingService
 import com.ahu.ahutong.core.plugin.PluginExamService
-import com.ahu.ahutong.core.plugin.PluginGrade
 import com.ahu.ahutong.core.plugin.PluginGradeService
-import com.ahu.ahutong.data.dao.AHUCache
+import com.ahu.ahutong.core.plugin.PluginProfileService
+import com.ahu.ahutong.data.session.SessionStore
 import kotlinx.coroutines.CancellationException
 import com.ahu.ahutong.core.plugin.PluginScheduleService
-import com.ahu.ahutong.core.plugin.PluginScheduleCallback
 import com.ahu.ahutong.core.plugin.PluginServices
-import com.ahu.ahutong.data.AHURepository
-import com.ahu.ahutong.data.crawler.gmis.PostgraduateScheduleRepository
 import com.ahu.ahutong.data.preview.CurrentEarlyAccessIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,11 +30,14 @@ import com.ahu.ahutong.core.plugin.PluginHttpResponse
 import com.ahu.ahutong.core.plugin.PluginLifecycle
 import com.ahu.ahutong.core.plugin.PluginLifecycleObserver
 import com.ahu.ahutong.core.plugin.PluginStorage
+import com.ahu.ahutong.core.plugin.PluginThemeStyle
 import com.ahu.ahutong.core.plugin.PluginThemeTokens
 import com.ahu.ahutong.core.plugin.PluginUriCallback
 import com.ahu.ahutong.data.network.AhuHttp
 import java.io.File
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -55,7 +56,8 @@ class PluginHostServicesImpl(
     private val themeTokensProvider: () -> PluginThemeTokens,
     private val authorized: Set<PluginCapability> = emptySet(),
     private val valid: () -> Boolean = { false },
-    private val onUse: (PluginCapability) -> Unit = {}
+    private val onUse: (PluginCapability) -> Unit = {},
+    private val themeStyleProvider: () -> PluginThemeStyle = { PluginThemeStyle() }
 ) : PluginHostServices, PluginServices {
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile private var closed = false
@@ -67,57 +69,59 @@ class PluginHostServicesImpl(
 
     private val picker = PluginImagePicker(::pickImage)
 
-    private fun <T> snapshot(capability: PluginCapability, callback: (List<T>?) -> Unit, read: (String) -> List<T>?) {
+    /** 读一份快照：门控 + 账号一致性 + 失败不冒充数据。H5 桥与原生 service 共用。 */
+    internal suspend fun <T> readSnapshot(
+        capability: PluginCapability,
+        force: Boolean = false,
+        load: suspend (owner: String, force: Boolean) -> PluginSnapshot<T>
+    ): PluginSnapshot<T>? {
         ensure(capability)
-        work.launch {
-            val identity = CurrentEarlyAccessIdentity.current()
-            val owner = identity.userId ?: return@launch
-            if (!granted(capability)) return@launch
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    read(owner)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
+        val identity = CurrentEarlyAccessIdentity.current()
+        val owner = identity.userId ?: return null
+        if (!granted(capability)) return null
+        val result = withContext(Dispatchers.IO) {
+            try {
+                load(owner, force)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
             }
-            if (identity == CurrentEarlyAccessIdentity.current() && granted(capability)) callback(result)
-        }
+        } ?: return null
+        return if (identity == CurrentEarlyAccessIdentity.current() && granted(capability)) result else null
+    }
+
+    private fun <T> deliver(capability: PluginCapability, callback: (T?) -> Unit, load: suspend (String, Boolean) -> PluginSnapshot<T>) {
+        ensure(capability)
+        work.launch { callback(readSnapshot(capability, load = load)?.data) }
     }
 
     private val schedule = object : PluginScheduleService {
-        override fun read(callback: PluginScheduleCallback) = snapshot(PluginCapability.SCHEDULE_READ, callback::onResult) { owner ->
-            if (!AHUCache.canUseUndergraduateAcademics()) {
-                PostgraduateScheduleRepository.instance.cachedCurrent(owner)?.timetable?.courses?.map {
-                    PluginCourse(it.name, it.location, it.weekday, it.startSection ?: 0)
-                }
-            } else AHURepository.getCachedSchedule()?.map {
-                PluginCourse(it.name.orEmpty(), it.location.orEmpty(), it.weekday ?: 0, it.startTime ?: 0)
-            }
-        }
+        override fun read(callback: com.ahu.ahutong.core.plugin.PluginScheduleCallback) =
+            deliver(PluginCapability.SCHEDULE_READ, callback::onResult) { owner, force -> PluginDataSources.schedule(force, owner) }
     }
 
     private val exams = PluginExamService { callback ->
-        snapshot(PluginCapability.EXAM_READ, callback::onResult) {
-            if (!AHUCache.canUseUndergraduateAcademics() || AHUCache.getExamInfoUpdatedAt() <= 0) null
-            else AHUCache.getExamInfo()?.map { PluginExam(it.course.orEmpty(), it.time.orEmpty(), it.location.orEmpty()) }
+        deliver(PluginCapability.EXAM_READ, callback::onResult) { owner, force ->
+            val user = SessionStore.currentUser()
+            PluginDataSources.exams(force, owner, user?.name.orEmpty())
         }
     }
 
     private val grades = PluginGradeService { callback ->
-        snapshot(PluginCapability.GRADE_READ, callback::onResult) { owner ->
-            val records = if (AHUCache.canUseUndergraduateAcademics()) {
-                AHUCache.getPerProfileGrades().values.filterNotNull()
-            } else listOfNotNull(AHUCache.getPostgraduateGrade(owner))
-            if (records.isEmpty()) return@snapshot null
-            records.flatMap { it.termGradeList.orEmpty() }.flatMap { term ->
-                term.gradeList.orEmpty().map { course ->
-                    PluginGrade(term.schoolYear.orEmpty(), term.term.orEmpty(), course.course.orEmpty(),
-                        course.grade.orEmpty(), course.credit.orEmpty(), course.gradePoint.orEmpty())
-                }
-            }
-        }
+        deliver(PluginCapability.GRADE_READ, callback::onResult) { owner, force -> PluginDataSources.grades(force, owner) }
+    }
+
+    private val card = PluginCardService { callback ->
+        deliver(PluginCapability.CARD_READ, callback::onResult) { _, force -> PluginDataSources.card(force) }
+    }
+
+    private val chaoxing = PluginChaoxingService { callback ->
+        deliver(PluginCapability.CHAOXING_READ, callback::onResult) { _, force -> PluginDataSources.chaoxing(force) }
+    }
+
+    private val profile = PluginProfileService { callback ->
+        deliver(PluginCapability.PROFILE_READ, callback::onResult) { owner, _ -> PluginDataSources.profile(plugin.meta.id, owner) }
     }
 
     override fun <T : Any> service(type: Class<T>): T? {
@@ -126,6 +130,9 @@ class PluginHostServicesImpl(
             PluginScheduleService::class.java -> if (granted(PluginCapability.SCHEDULE_READ)) schedule else null
             PluginExamService::class.java -> if (granted(PluginCapability.EXAM_READ)) exams else null
             PluginGradeService::class.java -> if (granted(PluginCapability.GRADE_READ)) grades else null
+            PluginCardService::class.java -> if (granted(PluginCapability.CARD_READ)) card else null
+            PluginChaoxingService::class.java -> if (granted(PluginCapability.CHAOXING_READ)) chaoxing else null
+            PluginProfileService::class.java -> if (granted(PluginCapability.PROFILE_READ)) profile else null
             PluginHttpClient::class.java -> if (granted(PluginCapability.NETWORK)) http() else null
             PluginStorage::class.java -> if (granted(PluginCapability.PLUGIN_STORAGE)) storage() else null
             PluginCameraService::class.java -> if (granted(PluginCapability.CAMERA)) camera() else null
@@ -143,6 +150,14 @@ class PluginHostServicesImpl(
         SharedPrefsPluginStorage(pluginContext) { ensure(PluginCapability.PLUGIN_STORAGE) }
     }
 
+    private val securePluginStorage: PluginStorage by lazy {
+        SecurePluginStorage(
+            box = secureBox(plugin.meta.id, (pluginContext as? PluginContextWrapper)?.subject ?: "guest"),
+            index = pluginContext.getSharedPreferences("secure_index", Context.MODE_PRIVATE),
+            pluginId = plugin.meta.id
+        ) { ensure(PluginCapability.PLUGIN_STORAGE) }
+    }
+
     private val cameraDelegate = lazy {
         PluginCameraServiceImpl(pluginContext) { granted(PluginCapability.CAMERA) }
     }
@@ -154,12 +169,11 @@ class PluginHostServicesImpl(
         return object : PluginHttpClient {
             override fun execute(request: PluginHttpRequest): PluginHttpResponse {
                 ensure(PluginCapability.NETWORK)
-                val body = request.body?.toRequestBody(JSON_MEDIA_TYPE)
+                val body = request.body?.toRequestBody(pluginBodyMediaType(request.headers) ?: JSON_MEDIA_TYPE)
                 val builder = Request.Builder().url(request.url)
                 val url = builder.build().url
-                val domains = (plugin as? PluginDescriptor)?.manifest?.domains.orEmpty()
-                require(url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty())
-                require(domains.isEmpty() || url.host in domains)
+                val domains = (plugin as? PluginDescriptor)?.manifest?.domains
+                require(PluginNetworkPolicy.allows(url, domains)) { "插件 ${plugin.meta.id} 无权访问 ${url.host}" }
                 request.headers.forEach { (k, v) ->
                     require(!k.equals("Host", true))
                     builder.header(k, v)
@@ -189,6 +203,11 @@ class PluginHostServicesImpl(
         return pluginStorage
     }
 
+    override fun secureStorage(): PluginStorage {
+        ensure(PluginCapability.PLUGIN_STORAGE)
+        return securePluginStorage
+    }
+
     override fun filesDir(): File {
         ensure(PluginCapability.PLUGIN_STORAGE)
         return pluginContext.filesDir
@@ -213,6 +232,8 @@ class PluginHostServicesImpl(
     override val lifecycle: PluginLifecycle get() = lifecycleImpl
 
     override fun themeTokens(): PluginThemeTokens = themeTokensProvider()
+
+    override fun themeStyle(): PluginThemeStyle = themeStyleProvider()
 
     /* ---------------- 路由驱动 ---------------- */
 
@@ -304,6 +325,13 @@ private class PluginLifecycleImpl : PluginLifecycle {
     }
 }
 
+/**
+ * 请求体的媒体类型由插件决定：OkHttp 的桥接拦截器会用 body 自带的 Content-Type 覆盖同名头，
+ * 所以插件给了 Content-Type 就必须用它来构造 body，否则表单会被当成 JSON 发出去。
+ */
+internal fun pluginBodyMediaType(headers: Map<String, String>): MediaType? =
+    headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value?.toMediaTypeOrNull()
+
 /** 插件隔离 KV：文件由 PluginContextWrapper 命名空间化为 `ahup.<length>.<id>.<subject>.storage`。 */
 private class SharedPrefsPluginStorage(context: Context, val checkAccess: () -> Unit) : PluginStorage {
     private val store = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -328,5 +356,53 @@ private class SharedPrefsPluginStorage(context: Context, val checkAccess: () -> 
 
     private companion object {
         const val PREFS_NAME = "storage"
+    }
+}
+
+/** 插件加密箱：按插件 + 账号分箱，卸载清理时按同一规则反查。 */
+internal fun secureBox(pluginId: String, subject: String): String =
+    com.ahu.ahutong.data.security.SecureBoxStore.userBox("plugin:$pluginId:$subject")
+
+/** 凭据级存储：值经宿主 SecureBoxStore（Keystore）加密；键名索引留在插件私有偏好里，供 remove / clear / 卸载清理使用。 */
+private class SecurePluginStorage(
+    private val box: String,
+    private val index: android.content.SharedPreferences,
+    private val pluginId: String,
+    private val checkAccess: () -> Unit
+) : PluginStorage {
+    /** 插件大多把存储异常静默吞掉；宿主这边留一行日志，排查「登录没存上」时才有迹可循。 */
+    private fun <T> audited(op: String, key: String, block: () -> T): T = try {
+        block()
+    } catch (denied: PluginCapabilityDeniedException) {
+        throw denied
+    } catch (failure: Exception) {
+        Log.w("PluginStorage", "插件 $pluginId 加密存储 $op 失败（$key）：${failure.javaClass.simpleName}: ${failure.message}")
+        throw failure
+    }
+
+    private fun keys(): MutableSet<String> {
+        checkAccess()
+        return index.getStringSet("keys", emptySet()).orEmpty().toMutableSet()
+    }
+
+    private fun remember(key: String) {
+        index.edit().putStringSet("keys", keys() + key).apply()
+    }
+
+    private fun forget(key: String) {
+        index.edit().putStringSet("keys", keys() - key).apply()
+    }
+
+    // 先鉴权再动手：被拒绝的调用必须无副作用，不能先删了值再抛异常。
+    override fun getString(key: String): String? { checkAccess(); return audited("读取", key) { com.ahu.ahutong.data.security.SecureBoxStore.get(box, key) } }
+    override fun getLong(key: String): Long? = getString(key)?.toLongOrNull()
+    override fun getBoolean(key: String): Boolean? = getString(key)?.toBooleanStrictOrNull()
+    override fun putString(key: String, value: String) { checkAccess(); audited("写入", key) { com.ahu.ahutong.data.security.SecureBoxStore.put(box, key, value) }; remember(key) }
+    override fun putLong(key: String, value: Long) = putString(key, value.toString())
+    override fun putBoolean(key: String, value: Boolean) = putString(key, value.toString())
+    override fun remove(key: String) { checkAccess(); audited("删除", key) { com.ahu.ahutong.data.security.SecureBoxStore.remove(box, key) }; forget(key) }
+    override fun clear() {
+        keys().forEach { com.ahu.ahutong.data.security.SecureBoxStore.remove(box, it) }
+        index.edit().remove("keys").apply()
     }
 }

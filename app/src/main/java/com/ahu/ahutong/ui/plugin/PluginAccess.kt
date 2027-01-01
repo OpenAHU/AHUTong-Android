@@ -1,12 +1,17 @@
 package com.ahu.ahutong.ui.plugin
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -29,16 +35,21 @@ import com.ahu.ahutong.core.plugin.PluginCapability
 import com.ahu.ahutong.data.dao.PreferencesManager
 import com.ahu.ahutong.data.preview.CurrentEarlyAccessIdentity
 import com.ahu.ahutong.ui.components.AppButton
-import com.ahu.ahutong.ui.components.AppPageHeader
+import com.ahu.ahutong.ui.components.AppButtonVariant
+import com.ahu.ahutong.ui.components.AppModalBottomSheet
 import com.ahu.ahutong.ui.components.SettingsActionRow
-import com.ahu.ahutong.ui.haptics.HapticTextButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal val restrictedLocalCapabilities = setOf(PluginCapability.EXAM_READ.name, PluginCapability.GRADE_READ.name)
+/** 隐私敏感能力只给官方分发的插件；本地导入和社区组件即使声明也拿不到。 */
+internal val restrictedLocalCapabilities = setOf(
+    PluginCapability.EXAM_READ.name, PluginCapability.GRADE_READ.name, PluginCapability.CARD_READ.name,
+    PluginCapability.CHAOXING_READ.name, PluginCapability.PROFILE_READ.name
+)
+internal const val RESTRICTED_LOCAL_NOTICE = "本地插件无法通过宿主读取考试、成绩、一卡通、学习通和个人信息"
 
 internal fun AhuPlugin.requestableCapabilities(): Set<PluginCapability> =
-    if (this is PluginDescriptor && distribution == null) capabilities.filterNotTo(mutableSetOf()) {
+    if (this is PluginDescriptor && untrusted) capabilities.filterNotTo(mutableSetOf()) {
         it.name in restrictedLocalCapabilities
     } else capabilities.toSet()
 
@@ -50,6 +61,9 @@ internal fun capabilityLabel(raw: String): String = when (raw) {
     "SCHEDULE_READ" -> "读取本学期课程、时间和教室"
     "EXAM_READ" -> "读取考试科目、时间和地点"
     "GRADE_READ" -> "读取各学期课程成绩、学分和绩点"
+    "CARD_READ" -> "读取校园卡余额和近 90 天流水"
+    "CHAOXING_READ" -> "读取学习通课程和作业"
+    "PROFILE_READ" -> "读取姓名、校区和账号类型"
     else -> raw
 }
 
@@ -61,6 +75,10 @@ internal fun AhuPlugin.accessKey(subject: String?): String {
 }
 
 internal fun disabledKey(id: String, subject: String?): String = "$id:disabled:${subject ?: "guest"}:"
+/** 用户主动卸载过的插件：目录同步不再自动装回来，只能从插件市场重装。 */
+internal fun uninstalledKey(id: String, subject: String?): String = "$id:uninstalled:${subject ?: "guest"}:"
+internal fun isPluginUninstalled(entries: Set<String>, id: String, subject: String?): Boolean =
+    uninstalledKey(id, subject) + "yes" in entries
 
 /** 停用选择跨安装保留；旧授权按签名和安装实例分箱，只继承停用，不继承授权。 */
 internal fun isPluginDisabled(entries: Set<String>, id: String, subject: String?): Boolean {
@@ -77,6 +95,7 @@ internal fun allowedCapabilities(entries: Set<String>, prefix: String, declared:
 internal fun PluginAccess(
     plugin: AhuPlugin,
     onBack: () -> Unit,
+    onOpenDetail: () -> Unit = {},
     content: @Composable (AhuPlugin, Context, String, Set<PluginCapability>, () -> Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -122,38 +141,104 @@ internal fun PluginAccess(
         }
         return
     }
+    // 权限申请走底部抽屉；其余状态只在页面中间显示一句原因。
+    val needsPrompt = error == null && !disabled && available && !login
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        AppPageHeader(title = plugin.meta.title, onBack = onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
-            when {
-                error != null -> Text(error.orEmpty())
-                disabled -> Text("插件已停用")
-                !available -> Text("当前账号暂无此插件")
-                login -> Text("请先登录校园账号")
-                else -> {
-                    Text("此插件需要以下权限", Modifier.padding(bottom = 16.dp))
-                    missing.forEach { Text(capabilityLabel(it.name), Modifier.padding(vertical = 6.dp)) }
-                    val hosts = (plugin as? PluginDescriptor)?.manifest?.domains.orEmpty()
-                    if (hosts.isNotEmpty()) Text(hosts.joinToString("、"))
-                    AppButton(onClick = { once = true }, modifier = Modifier.padding(top = 20.dp)) { Text("仅本次允许") }
-                    HapticTextButton(onClick = {
-                        scope.launch {
-                            try {
-                                prefs.updatePluginAccess(prefix, requestable.map { it.name }.toSet())
-                            } catch (failure: java.io.IOException) {
-                                error = "无法保存授权"
-                            }
-                        }
-                    }) { Text("始终允许") }
-                    HapticTextButton(onClick = onBack) { Text("拒绝") }
+        PluginPageHeader(plugin, onClose = onBack, onOpenDetail = onOpenDetail)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val message = when {
+                error != null -> error.orEmpty()
+                disabled -> "插件已停用"
+                !available -> "当前账号暂无此插件"
+                login -> "请先登录校园账号"
+                else -> null
+            }
+            if (message != null) Text(message, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (needsPrompt) {
+        PluginPermissionSheet(
+            plugin = plugin,
+            missing = missing,
+            hosts = (plugin as? PluginDescriptor)?.manifest?.domains.orEmpty(),
+            nativeLibs = plugin is PluginDescriptor && AhupInstaller.hasNativeLibs(context, plugin.meta.id),
+            onOnce = { once = true },
+            onAlways = {
+                scope.launch {
+                    try {
+                        prefs.updatePluginAccess(prefix, requestable.map { it.name }.toSet())
+                    } catch (failure: java.io.IOException) {
+                        error = "无法保存授权"
+                    }
+                }
+            },
+            onDeny = onBack
+        )
+    }
+}
+
+/** 像系统权限弹窗一样从底部升起：图标 + 名称、来源说明（非官方时）、所需权限、仅本次允许 / 始终允许 / 拒绝。 */
+@Composable
+private fun PluginPermissionSheet(
+    plugin: AhuPlugin,
+    missing: Set<PluginCapability>,
+    hosts: Set<String>,
+    nativeLibs: Boolean,
+    onOnce: () -> Unit,
+    onAlways: () -> Unit,
+    onDeny: () -> Unit
+) {
+    AppModalBottomSheet(title = plugin.meta.title, onDismissRequest = onDeny) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+            val descriptor = plugin as? PluginDescriptor
+            if (descriptor?.untrusted == true) {
+                UntrustedSourceNotice(
+                    author = plugin.meta.author,
+                    community = descriptor.community,
+                    fingerprint = descriptor.manifest.signerFingerprint,
+                    nativeLibs = nativeLibs
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+            Text("此插件需要以下权限", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+            missing.forEach { capability ->
+                Text(capabilityLabel(capability.name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 4.dp))
+                if (capability == PluginCapability.NETWORK && hosts.isNotEmpty()) {
+                    Text(PluginNetworkPolicy.describe(hosts).joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            Spacer(Modifier.height(20.dp))
+            AppButton(onClick = onOnce, modifier = Modifier.fillMaxWidth()) { Text("仅本次允许") }
+            AppButton(onClick = onAlways, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), variant = AppButtonVariant.Secondary) { Text("始终允许") }
+            AppButton(onClick = onDeny, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), variant = AppButtonVariant.Secondary) { Text("拒绝") }
         }
     }
 }
 
 @Composable
-internal fun PluginPermissionRows(plugin: AhuPlugin, onOpen: () -> Unit) {
+internal fun PluginEnabledRow(plugin: AhuPlugin, title: String = "启用") {
+    val context = LocalContext.current
+    val prefs = remember { PreferencesManager(context.applicationContext) }
+    val subject = CurrentEarlyAccessIdentity.current().subject
+    val entries by prefs.pluginAccess.collectAsState(initial = null)
+    val grants = entries ?: return
+    val scope = rememberCoroutineScope()
+    val enabled = !isPluginDisabled(grants, plugin.meta.id, subject)
+    SettingsActionRow(title = title, value = if (enabled) "已启用" else "已停用", showChevron = false, onClick = {
+        scope.launch {
+            try {
+                prefs.updatePluginAccess(disabledKey(plugin.meta.id, subject), setOf(if (enabled) "yes" else "no"))
+            } catch (failure: java.io.IOException) {
+                android.widget.Toast.makeText(context, "无法保存设置", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    })
+}
+
+/** 逐项权限：范围 / 域名、最近使用时间、已允许 / 未授权，可逐项撤权。 */
+@Composable
+internal fun PluginCapabilityRows(plugin: AhuPlugin) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager(context.applicationContext) }
     val subject = CurrentEarlyAccessIdentity.current().subject
@@ -162,36 +247,35 @@ internal fun PluginPermissionRows(plugin: AhuPlugin, onOpen: () -> Unit) {
     val usage by prefs.pluginUsage.collectAsState(initial = emptySet())
     val grants = entries ?: return
     val scope = rememberCoroutineScope()
-    val enabled = !isPluginDisabled(grants, plugin.meta.id, subject)
-    fun toggle(name: String) {
-        scope.launch {
-            try {
-                if (name == "disabled") {
-                    prefs.updatePluginAccess(disabledKey(plugin.meta.id, subject), setOf(if (enabled) "yes" else "no"))
-                } else prefs.togglePluginAccess(prefix + name)
-            } catch (failure: java.io.IOException) {
-                android.widget.Toast.makeText(context, "无法保存权限", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-    SettingsActionRow(title = plugin.meta.title, value = if (enabled) "已启用" else "已停用",
-        onClick = { toggle("disabled") })
-    if (enabled) SettingsActionRow(title = "打开插件", onClick = onOpen)
     val requestable = plugin.requestableCapabilities()
-    if (requestable.size != plugin.capabilities.size) Text("本地插件无法通过宿主读取考试和成绩")
+    if (requestable.size != plugin.capabilities.size) {
+        Text(RESTRICTED_LOCAL_NOTICE, Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (requestable.isEmpty()) {
+        SettingsActionRow(title = "此插件不需要任何权限", showChevron = false, onClick = {})
+    }
     requestable.forEach { capability ->
         val key = prefix + capability.name + ":"
         val record = usage.firstOrNull { it.startsWith(key) }?.removePrefix(key)
         val recent = record?.substringBefore(':')?.toLongOrNull()?.let { time ->
             val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-            "已在 ${record.substringAfter(':')} 次打开时使用 · 最近 ${date.format(java.util.Date(time))}"
+            "已在 ${record.substringAfter(':')} 次打开时使用 最近 ${date.format(java.util.Date(time))}"
         }
         val domains = if (capability == PluginCapability.NETWORK)
-            (plugin as? PluginDescriptor)?.manifest?.domains?.joinToString("、")?.ifEmpty { "不限域名" } else null
+            (plugin as? PluginDescriptor)?.manifest?.domains?.let(PluginNetworkPolicy::describe)?.joinToString("、")?.ifEmpty { "不限域名" } else null
         SettingsActionRow(title = capabilityLabel(capability.name),
             subtitle = listOfNotNull(domains, recent).joinToString("\n").ifEmpty { null },
             value = if (prefix + capability.name in grants) "已允许" else "未授权",
-            onClick = { toggle(capability.name) })
+            showChevron = false, onClick = {
+            scope.launch {
+                try {
+                    prefs.togglePluginAccess(prefix + capability.name)
+                } catch (failure: java.io.IOException) {
+                    android.widget.Toast.makeText(context, "无法保存权限", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
     }
 }
 
@@ -215,6 +299,27 @@ internal fun PluginLifecycleBinding(host: PluginHostServicesImpl, instance: AhuP
         onDispose {
             owner.lifecycle.removeObserver(observer)
             host.dispatchStop()
+        }
+    }
+}
+
+/** 非官方插件的来源说明：作者、签名方式、指纹、是否含原生代码。放在权限列表之前，用户必须看到。 */
+@Composable
+private fun UntrustedSourceNotice(author: String, community: Boolean, fingerprint: String, nativeLibs: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("非官方插件", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+            if (community) Text("社区", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(6.dp))
+        val lines = buildList {
+            add("作者：${author.ifBlank { "未填写" }}")
+            add("由作者自行签名，并非安大通官方发布。")
+            if (fingerprint.length >= 8) add("签名指纹 ${fingerprint.take(8).uppercase()}，后续更新必须保持一致。")
+            if (nativeLibs) add("包含原生代码，拥有与安大通相同的运行权限。")
+        }
+        lines.forEach {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

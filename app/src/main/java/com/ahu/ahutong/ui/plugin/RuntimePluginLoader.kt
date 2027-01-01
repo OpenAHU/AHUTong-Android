@@ -7,6 +7,7 @@ import com.ahu.ahutong.core.plugin.AhuPlugin
 import com.ahu.ahutong.core.plugin.PluginIcon
 import com.ahu.ahutong.core.plugin.PluginMeta
 import com.ahu.ahutong.core.plugin.PluginCapability
+import java.io.File
 
 /**
  * 运行期插件装载（方案 A）。
@@ -41,7 +42,8 @@ object RuntimePluginLoader {
                 val icon = AhupInstaller.iconFile(context, id, manifest.iconFile).inputStream().use {
                     it.readLimited(1024 * 1024)
                 }
-                PluginDescriptor(manifest, manifest.toMeta(icon), AhupInstaller.installation(context, id), distribution, code)
+                PluginDescriptor(manifest, manifest.toMeta(icon), AhupInstaller.installation(context, id), distribution, code,
+                    AhupInstaller.source(context, id) == ComponentSource.COMMUNITY.name.lowercase())
             }
                 .onFailure {
                     // 反射包装的异常剥到根因（InvocationTargetException 的 message 恒为 null）
@@ -70,6 +72,14 @@ object RuntimePluginLoader {
         if (manifest.declarative) {
             return PagePlugin(plugin, parsePluginPage(content, manifest)) to context
         }
+        if (manifest.h5) {
+            val dir = File(AhupInstaller.apkFile(context, id).parentFile, "h5")
+            if (!File(dir, H5Package.ENTRY).isFile) {
+                dir.deleteRecursively()
+                H5Package.extract(content, dir)
+            }
+            return H5Plugin(plugin, dir) to context
+        }
         val apk = AhupInstaller.apkFile(context, id)
         if (!apk.isFile) {
             throw AhupException("插件 $id 是旧格式（v1/v2），当前版本不再支持，请用新版 SDK 重新打包")
@@ -83,8 +93,10 @@ object RuntimePluginLoader {
             parent = context.classLoader
         )
         val archive = PluginResources.load(context, apk.absolutePath)
+        // base 必须是宿主 Activity：弹窗 / 菜单 / Popup 这类新窗口要拿它的 token；
+        // 文件、偏好、类加载器与资源仍由 PluginContextWrapper 隔离。
         val pluginContext = PluginContextWrapper(
-            base = context.applicationContext,
+            base = context,
             pluginId = id,
             subject = subject,
             pluginResources = archive.resources,
@@ -124,9 +136,13 @@ internal class PluginDescriptor(
     override val meta: PluginMeta,
     val installation: String,
     val distribution: String?,
-    val code: Long? = null
+    val code: Long? = null,
+    /** 从插件市场安装的社区组件（作者自签）。 */
+    val community: Boolean = false
 ) : AhuPlugin {
     override val capabilities = manifest.capabilities.mapTo(mutableSetOf(), PluginCapability::valueOf)
+    /** 不是官方密钥签名的运行期插件：本地导入或社区组件。授权前要明确告知来源。 */
+    val untrusted: Boolean get() = distribution == null || community
     fun available(): Boolean = distribution == null || ComponentCatalog.includes(meta.id, distribution, meta.version, code)
 
     override fun createContentView(context: Context, host: com.ahu.ahutong.core.plugin.PluginHostServices): android.view.View =

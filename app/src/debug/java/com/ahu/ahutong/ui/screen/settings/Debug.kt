@@ -58,11 +58,19 @@ import com.ahu.ahutong.data.gray.GrayOverride
 import com.ahu.ahutong.data.gray.GrayReleaseManager
 import com.ahu.ahutong.data.mock.MockScenarioController
 import com.ahu.ahutong.notification.CourseReminderScheduler
+import com.ahu.ahutong.ui.components.AppDialog
+import com.ahu.ahutong.ui.components.AppDialogAction
+import com.ahu.ahutong.ui.components.AppDialogActionStyle
 import com.ahu.ahutong.ui.components.LiquidToggle
 import com.ahu.ahutong.ui.components.AppPageHeader
 import com.ahu.ahutong.ui.components.LocalAppUiTheme
 import com.ahu.ahutong.ui.components.appLiquidGlassSceneBackground
 import com.ahu.ahutong.ui.components.appLiquidGlassSurface
+import com.ahu.ahutong.ui.plugin.ComponentCatalog
+import com.ahu.ahutong.ui.plugin.DebugCatalogSource
+import com.ahu.ahutong.ui.plugin.PluginRegistry
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.ahu.ahutong.ui.screen.main.home.recallLine
 import com.ahu.ahutong.ui.screen.main.home.terminalLine
 import com.ahu.ahutong.ui.screen.setup.OnboardingState
@@ -736,6 +744,65 @@ fun Debug(
                     refreshGrayStates()
                     onGrayStateChanged()
                     Toast.makeText(context, "已清除缓存", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        DebugSection(
+            title = "插件",
+            subtitle = "目录源与自动安装标记，仅调试包",
+            cardColor = cardColor
+        ) {
+            var catalogBase by remember { mutableStateOf(DebugCatalogSource.base() ?: "") }
+            var showCatalogSource by remember { mutableStateOf(false) }
+            DebugActionRow(
+                title = "目录源（调试）",
+                subtitle = DebugCatalogSource.base()?.let { it.toHttpUrl().host } ?: "正式",
+                onClick = {
+                    catalogBase = DebugCatalogSource.base() ?: ""
+                    showCatalogSource = true
+                }
+            )
+            if (showCatalogSource) {
+                AppDialog(
+                    title = "目录源（调试）",
+                    onDismiss = { showCatalogSource = false },
+                    actions = listOf(
+                        AppDialogAction(label = "恢复默认", style = AppDialogActionStyle.Neutral, onClick = {
+                            DebugCatalogSource.set(null)
+                            ComponentCatalog.invalidate()
+                            catalogBase = ""
+                            showCatalogSource = false
+                        }),
+                        AppDialogAction(label = "保存", enabled = catalogBase.isBlank() || catalogBase.toHttpUrlOrNull() != null, onClick = {
+                            DebugCatalogSource.set(catalogBase)
+                            ComponentCatalog.invalidate()
+                            showCatalogSource = false
+                        })
+                    )
+                ) {
+                    OutlinedTextField(
+                        value = catalogBase,
+                        onValueChange = { catalogBase = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("例如 http://127.0.0.1:8787") }
+                    )
+                }
+            }
+            DebugActionRow(
+                title = "清除已卸载标记（调试）",
+                subtitle = "清掉后目录里的自动组件会再次自动安装，并立即重新同步",
+                onClick = {
+                    scope.launch {
+                        val cleared = PluginRegistry.clearUninstalledMarkers(context)
+                        val synced = PluginRegistry.syncCatalog(context, force = true)
+                        Toast.makeText(context, when {
+                            !synced -> "部分插件未能同步"
+                            cleared > 0 -> "已清除 $cleared 个已卸载标记，已重新同步"
+                            else -> "没有已卸载标记，已重新同步"
+                        }, Toast.LENGTH_SHORT).show()
+                    }
                 }
             )
         }

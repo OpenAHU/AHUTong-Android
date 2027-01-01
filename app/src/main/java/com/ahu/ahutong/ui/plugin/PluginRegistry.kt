@@ -14,6 +14,7 @@ import java.util.ServiceLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,11 @@ object PluginRegistry {
 
     private var initialized = false
     private var lastCatalogCheck: Pair<List<Component>, Long>? = null
+
+    /** 最近一次目录同步完成的时间（elapsedRealtime），设置页展示用。 */
+    @Volatile
+    var lastCatalogCheckElapsed: Long = 0L
+        private set
     private val syncMutex = Mutex()
     private val reloadMutex = Mutex()
     private val initializationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -113,9 +119,16 @@ object PluginRegistry {
             }
             if (previous != entries) reload(context)
             var success = true
+            val prefs = PreferencesManager(context.applicationContext)
+            val subject = CurrentEarlyAccessIdentity.current().subject
+            val uninstalled = runCatching { prefs.pluginAccess.first() }.getOrDefault(emptySet())
             for (item in entries) {
                 currentCoroutineContext().ensureActive()
                 if (!ComponentCatalog.isCurrent(entries) || !AHUCache.isPrivacyAccepted()) return@sync false
+                // 只进市场的和社区组件在用户安装前不自动装；卸载过的不再装回。已安装的照常跟进更新，
+                // 否则目录换版本后老包会因不在清单里而失效。
+                if (isPluginUninstalled(uninstalled, item.id, subject)) continue
+                if (!item.autoInstalls(AhupInstaller.isInstalled(context, item.id))) continue
                 try {
                     when (reloadMutex.withLock { AhupInstaller.action(context, item) }) {
                         ComponentAction.SKIP -> continue
@@ -133,8 +146,56 @@ object PluginRegistry {
                 }
             }
             lastCatalogCheck = entries to now
+            lastCatalogCheckElapsed = now
             success
         }
+    }
+
+    /**
+     * 用户在插件市场点「安装」：走和自动安装一样的下载、校验、安装链路，装完清除“已卸载”标记。
+     * 失败原因原样抛出给页面展示。
+     */
+    internal suspend fun installFromMarket(context: Context, item: Component) = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            val entries = ComponentCatalog.refresh()
+            val current = entries.firstOrNull { it.id == item.id } ?: throw AhupException("插件已下架")
+            check(ComponentCatalog.isCurrent(entries) && AHUCache.isPrivacyAccepted()) { "插件清单已变化" }
+            val candidate = ComponentCatalog.download(context, current, entries)
+            update(context) { AhupInstaller.install(context, candidate, current, entries) }
+            runCatching {
+                PreferencesManager(context.applicationContext)
+                    .updatePluginAccess(uninstalledKey(current.id, CurrentEarlyAccessIdentity.current().subject), emptySet())
+            }
+        }
+    }
+
+    /** 本地导入：装完清掉“已卸载”标记——用户亲手装回来的，目录同步不必再管它。 */
+    internal suspend fun installLocal(context: Context, candidate: AhupCandidate) = withContext(Dispatchers.IO) {
+        update(context) { AhupInstaller.trustAndInstall(context, candidate) }
+        runCatching {
+            PreferencesManager(context.applicationContext)
+                .updatePluginAccess(uninstalledKey(candidate.manifest.id, CurrentEarlyAccessIdentity.current().subject), emptySet())
+        }
+    }
+
+    /** 用户主动卸载（任何来源）：清包、清数据、清授权，并记“已卸载”，目录同步不再自动装回。 */
+    internal suspend fun uninstallByUser(context: Context, id: String) = withContext(Dispatchers.IO) {
+        val prefs = PreferencesManager(context.applicationContext)
+        val subject = CurrentEarlyAccessIdentity.current().subject
+        update(context) {
+            AhupInstaller.uninstall(context, id)
+            cleanupPluginData(context, id)
+        }
+        prefs.updatePluginAccess("$id:", emptySet())
+        prefs.updatePluginAccess(uninstalledKey(id, subject), setOf("yes"))
+    }
+
+    /** 调试用：清掉全部「已卸载」标记，让目录里的自动组件可以再次自动安装。返回清掉的条数。 */
+    internal suspend fun clearUninstalledMarkers(context: Context): Int {
+        val prefs = PreferencesManager(context.applicationContext)
+        val markers = prefs.pluginAccess.first().filter { it.contains(":uninstalled:") }
+        for (marker in markers) prefs.updatePluginAccess(marker.removeSuffix("yes"), emptySet())
+        return markers.size
     }
 
     internal fun recordUse(context: Context, plugin: AhuPlugin, capability: PluginCapability) {
