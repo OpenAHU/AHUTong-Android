@@ -7,5 +7,6 @@
     <cache-path name="feedback_exports" path="feedback-exports/" />
     <cache-path name="wall_images" path="wall-images/" />
     <cache-path name="annual_share" path="annual-share/" />
+    <cache-path name="plugin_share" path="plugin-share/" />
     <external-path name="public_repository" path="Download/ahutong/" />
 </paths>

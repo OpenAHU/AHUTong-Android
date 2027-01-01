@@ -29,14 +29,20 @@ data class AhupManifest(
     val domains: Set<String> = emptySet()
 ) {
     val declarative: Boolean get() = format == 4 && entryClass == "declarative"
-    val contentFile: String get() = if (declarative) "page.json" else "plugin.apk"
+    /** H5 插件：载荷是 h5.zip，页面在宿主 WebView 里跑，只能经桥取数据。 */
+    val h5: Boolean get() = format == 4 && entryClass == "h5"
+    val contentFile: String get() = when {
+        declarative -> "page.json"
+        h5 -> "h5.zip"
+        else -> "plugin.apk"
+    }
 
     fun validate() {
         require(isPluginId(id) && iconFile == "icon.png") { "插件标识或图标路径无效" }
         require(format in 3..CURRENT_FORMAT && apiLevel in 1..com.ahu.ahutong.core.plugin.PLUGIN_API_LEVEL)
         require(if (format == 3) apiLevel == 1 && domains.isEmpty() else apiLevel == 2)
         require(capabilities.all { name -> com.ahu.ahutong.core.plugin.PluginCapability.entries.any { it.name == name } })
-        require(domains.all { it.matches(Regex("[a-z0-9][a-z0-9.-]{0,251}[.][a-z]{2,63}")) })
+        require(domains.all(PluginNetworkPolicy::isValidEntry)) { "domains 只能是主机名或 http://主机[:端口]" }
         require(format != 4 || ("NETWORK" in capabilities) == domains.isNotEmpty())
         require(!declarative || capabilities.all { it == "SCHEDULE_READ" })
         require(format != 3 || capabilities.all { it in setOf("NETWORK", "PLUGIN_STORAGE", "CAMERA") })
