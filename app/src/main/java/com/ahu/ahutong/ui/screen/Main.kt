@@ -127,6 +127,8 @@ import com.ahu.ahutong.ui.screen.settings.AnnouncementDialog
 import com.ahu.ahutong.ui.screen.settings.AnnouncementScreen
 import com.ahu.ahutong.ui.screen.settings.ServiceStatusScreen
 import com.ahu.ahutong.ui.screen.settings.AiSettings
+import com.ahu.ahutong.ui.screen.settings.PluginDetailScreen
+import com.ahu.ahutong.ui.screen.settings.PluginMarketScreen
 import com.ahu.ahutong.ui.screen.settings.PluginSettingsScreen
 import com.ahu.ahutong.ui.screen.settings.OfficialTrialScreen
 import com.ahu.ahutong.ui.screen.settings.Preferences
@@ -861,7 +863,20 @@ fun Main(
                 val plugin = plugins.firstOrNull { it.meta.id == pluginId }
                 if (plugin != null) {
                     com.ahu.ahutong.ui.plugin.PluginScreen(
-                        plugin, appUiTheme.usesLiquidGlass, onBack = { navController.popBackStack() }
+                        plugin,
+                        com.ahu.ahutong.core.plugin.PluginThemeStyle(
+                            uiTheme = appUiTheme.storageValue,
+                            themeColorHex = com.ahu.ahutong.ui.theme.LocalThemeColorHex.current,
+                            themeMode = com.ahu.ahutong.ui.theme.LocalThemeMode.current.storageValue,
+                            hapticFeedback = com.ahu.ahutong.ui.haptics.LocalAppHapticsEnabled.current
+                        ),
+                        onBack = { navController.popBackStack() },
+                        onOpenDetail = {
+                            navController.navigate("settings__plugin/${plugin.meta.id}") {
+                                launchSingleTop = true
+                                popUpTo("settings__plugin/${plugin.meta.id}") { inclusive = true }
+                            }
+                        }
                     )
                 } else {
                     val missingPlugin: @Composable () -> Unit = {
@@ -933,7 +948,27 @@ fun Main(
             animatedComposable("settings__plugins") {
                 PluginSettingsScreen(
                     onBack = { navController.popBackStack() },
-                    onOpen = { navController.navigate("plugin/$it") }
+                    onOpenDetail = { navController.navigate("settings__plugin/$it") },
+                    onOpenMarket = { navController.navigate("settings__plugin_market") }
+                )
+            }
+            animatedComposable("settings__plugin_market") {
+                PluginMarketScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenDetail = { navController.navigate("settings__plugin/$it") },
+                    onOpen = { navController.navigate("plugin/$it") { launchSingleTop = true } }
+                )
+            }
+            animatedComposable("settings__plugin/{pluginId}") { entry ->
+                PluginDetailScreen(
+                    pluginId = entry.arguments?.getString("pluginId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onOpen = {
+                        navController.navigate("plugin/$it") {
+                            launchSingleTop = true
+                            popUpTo("plugin/$it") { inclusive = true }
+                        }
+                    }
                 )
             }
             animatedComposable("settings__about") {

@@ -3,7 +3,6 @@ package com.ahu.ahutong.ui.screen.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,7 @@ import com.ahu.ahutong.ui.plugin.PluginManagerSection
 private const val PLUGIN_TEMPLATE_URL = "https://github.com/OpenAHU/AHUTong-Android/blob/master/docs/plugins.md"
 
 @Composable
-fun PluginSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun PluginSettingsScreen(onBack: () -> Unit, onOpenDetail: (String) -> Unit, onOpenMarket: () -> Unit = {}) {
     val context = LocalContext.current
     SettingsBackdropContainer(modifier = Modifier.fillMaxSize()) { backdrop ->
         SettingsPageLayout(
@@ -30,25 +29,23 @@ fun PluginSettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             onBack = onBack,
             backdrop = backdrop
         ) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                PluginManagerSection(backdrop = backdrop, onOpen = onOpen)
-                Text(
-                    text = "插件开发指南",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 24.dp)
-                        .clickable {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PLUGIN_TEMPLATE_URL)))
-                            }.onFailure {
-                                Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center
-                )
-            }
+            PluginManagerSection(backdrop = backdrop, onOpenDetail = onOpenDetail, onOpenMarket = onOpenMarket)
+            Text(
+                text = "插件开发指南",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clickable {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PLUGIN_TEMPLATE_URL)))
+                        }.onFailure {
+                            Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
