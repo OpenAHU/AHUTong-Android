@@ -33,7 +33,7 @@
 | `:core:network` | `AhuHttp`、`AhuRetrofit`、`CampusHttp`、`NetworkLogging`、`AliyunDns`、`SessionRefreshCoordinator` | 禁止依赖业务仓储、缓存、凭据、UI |
 | `:core:storage` | `SettingsStore`、`CourseReminderSettings` 等设置接口与失败策略 | 禁止存放凭据、业务实现、UI |
 | `:core:auth` | `AhuSession`、`AhuSessionState`、`CredentialVault`、`SecureStorage` | 禁止依赖爬虫、缓存实现、UI |
-| `:core:plugin-api` | v3 插件零第三方依赖契约（`PLUGIN_API_LEVEL = 1`、`AhuPlugin`、`PluginHostServices`） | 禁止在公开签名出现第三方库、Kotlin lambda、协程、Composable、`Result` |
+| `:core:plugin-api` | 插件零第三方依赖契约（AHUP v4 / `PLUGIN_API_LEVEL = 2`、`AhuPlugin`、`PluginActivity`、`PluginHostServices`、`PluginServices`） | 禁止在公开签名出现第三方库、Kotlin lambda、协程、Composable、`Result`；契约只增不减 |
 | `:core:plugin-platform` | 独立插件编译期 BOM（版本须与 `gradle/libs.versions.toml` 同步） | 禁止引入未对齐宿主的库版本 |
 | `:data:*` | 域端口接口、协议 DTO、纯业务策略与可测试计算 | 禁止依赖 `:app` 内部实现、`ui.*`、`reminder.*`、`notification.*`、`appwidget.*` |
 | `:feature:*` | 页面状态（ViewModel）与 Compose UI，测试与 fake 同模块 | 禁止 `:feature:a` 依赖 `:feature:b`、直连爬虫/存储实现、把测试留在 `:app` |
@@ -78,7 +78,7 @@ Session start 时扫描 `.agents/skills/*/SKILL.md` frontmatter；涉及以下�
 |---|---|
 | `ahutong-architecture-guard` | 新增/拆分模块、调整依赖、接口/适配器、会话/存储/网络/R8 规则修改 |
 | `ahutong-ui-design` | 新增或重构页面、组件、主题槽位（Theme Park）、Liquid Glass、Haptics 与界面文案 |
-| `ahutong-plugin-dev` | 开发/修改 `:core:plugin-api`、宿主插件加载器、内置或 `.ahup` v3 插件 |
+| `ahutong-plugin-dev` | 开发/修改 `:core:plugin-api`、宿主插件加载器、H5 桥、`plugin-sdk/`、内置或 `.ahup` 插件 |
 | `ahutong-ci-verify` | 提交前全量自检、修复 CI 检查、Gradle 依赖锁定或构建脚本调整 |
 
 ## 7. 编译、测试与合并前验证
