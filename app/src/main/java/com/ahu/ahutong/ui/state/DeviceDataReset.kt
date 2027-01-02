@@ -1,6 +1,8 @@
 package com.ahu.ahutong.ui.state
 
 import android.content.Context
+import com.ahu.ahutong.appwidget.ElectricityWidgetCache
+import com.ahu.ahutong.appwidget.WidgetUpdateScheduler
 import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.data.crawler.manager.CookieManager
@@ -63,10 +65,12 @@ class DeviceDataReset @Inject constructor(
         Store.clearAll(context)
         PersistentCookieJar.clearPersisted(context)
         ExpressStore.clearAll()
+        ElectricityWidgetCache(context).clearAll()
         AHUCache.clearAll()
         sharedSchedules.clear()
         RustSDK.initSafe("")
         CookieManager.cookieJar.clear()
         CookieManager.cookieJar.clearSession()
+        WidgetUpdateScheduler.renderCached(context)
     }
 }

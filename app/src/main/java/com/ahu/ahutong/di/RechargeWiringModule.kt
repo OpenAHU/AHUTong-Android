@@ -1,5 +1,7 @@
 package com.ahu.ahutong.di
 
+import com.ahu.ahutong.appwidget.AppWidgetElectricityReadModel
+import com.ahu.ahutong.core.storage.WidgetElectricityReadModel
 import com.ahu.ahutong.data.recharge.CardRechargeSource
 import com.ahu.ahutong.data.recharge.BathroomDepositSource
 import com.ahu.ahutong.ui.state.RechargeDispatcher
@@ -62,6 +64,12 @@ abstract class RechargeWiringModule {
     abstract fun bindElectricityDepositSource(
         implementation: RepositoryElectricityDepositSource
     ): ElectricityDepositSource
+
+    @Binds
+    @Singleton
+    abstract fun bindWidgetElectricityReadModel(
+        implementation: AppWidgetElectricityReadModel
+    ): WidgetElectricityReadModel
 
     companion object {
 

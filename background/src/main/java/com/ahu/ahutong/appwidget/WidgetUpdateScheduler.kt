@@ -2,7 +2,9 @@ package com.ahu.ahutong.appwidget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -30,7 +32,10 @@ class WidgetUpdateScheduler : BroadcastReceiver() {
                     scheduleNext = { if (shouldRefresh) scheduleNext(appContext) }
                 ) {
                     WidgetRenderWorker.enqueue(appContext)
-                    if (shouldRefresh) requestScheduleRefresh(appContext)
+                    if (shouldRefresh) {
+                        requestScheduleRefresh(appContext)
+                        requestElectricityRefresh(appContext)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -45,8 +50,16 @@ class WidgetUpdateScheduler : BroadcastReceiver() {
         const val ACTION_UPDATE_WIDGETS = "com.ahu.ahutong.appwidget.ACTION_UPDATE_WIDGETS"
         const val ACTION_RENDER_WIDGETS = "com.ahu.ahutong.appwidget.ACTION_RENDER_WIDGETS"
         const val ACTION_REFRESH_SCHEDULE = "com.ahu.ahutong.appwidget.ACTION_REFRESH_SCHEDULE_FROM_NETWORK"
+        const val ACTION_REFRESH_ELECTRICITY = "com.ahu.ahutong.appwidget.ACTION_REFRESH_ELECTRICITY_FROM_NETWORK"
         private const val REQUEST_CODE = 3001
         private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        fun hasAnyActiveWidget(context: Context): Boolean {
+            val manager = AppWidgetManager.getInstance(context)
+            return manager.getAppWidgetIds(ComponentName(context, ScheduleAppWidgetReceiver::class.java)).isNotEmpty() ||
+                manager.getAppWidgetIds(ComponentName(context, ScheduleAdaptiveWidgetProvider::class.java)).isNotEmpty() ||
+                manager.getAppWidgetIds(ComponentName(context, ElectricityCardWidgetProvider::class.java)).isNotEmpty()
+        }
 
         fun renderCached(context: Context) {
             context.sendBroadcast(Intent(context, WidgetUpdateScheduler::class.java).apply {
@@ -59,6 +72,15 @@ class WidgetUpdateScheduler : BroadcastReceiver() {
                 Intent(ACTION_REFRESH_SCHEDULE).setClassName(
                     context.packageName,
                     "com.ahu.ahutong.appwidget.WidgetScheduleRefreshReceiver"
+                )
+            )
+        }
+
+        fun requestElectricityRefresh(context: Context) {
+            context.sendBroadcast(
+                Intent(ACTION_REFRESH_ELECTRICITY).setClassName(
+                    context.packageName,
+                    "com.ahu.ahutong.appwidget.WidgetElectricityRefreshReceiver"
                 )
             )
         }

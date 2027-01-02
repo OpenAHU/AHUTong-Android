@@ -1,8 +1,10 @@
 package com.ahu.ahutong.data.adapter
 
 import android.util.Log
+import com.ahu.ahutong.appwidget.WidgetUpdateScheduler
 import com.ahu.ahutong.core.common.AhuError
 import com.ahu.ahutong.core.common.AhuResult
+import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.data.crawler.api.ycard.YcardApi
 import com.ahu.ahutong.data.crawler.model.ycard.ElectricityAccountPayInfoResponse
 import com.ahu.ahutong.data.crawler.model.ycard.ElectricityCampusApiResponse
@@ -148,13 +150,17 @@ class RepositoryElectricityDepositSource @Inject constructor() : ElectricityDepo
 
     override fun selectedController(): ElectricityController = AHUCache.getElectricityController()
 
-    override fun saveController(controller: ElectricityController) =
+    override fun saveController(controller: ElectricityController) {
         AHUCache.setElectricityController(controller)
+        WidgetUpdateScheduler.renderCached(AppEnvironmentHolder.context())
+    }
 
     override fun roomSelection(): RoomSelectionInfo? = AHUCache.getRoomSelection()
 
-    override fun saveRoomSelection(selection: RoomSelectionInfo) =
+    override fun saveRoomSelection(selection: RoomSelectionInfo) {
         AHUCache.saveRoomSelection(selection)
+        WidgetUpdateScheduler.renderCached(AppEnvironmentHolder.context())
+    }
 
     override fun depositHistory(): List<ElectricityDepositHistoryItem> =
         AHUCache.getElectricityDepositHistory()

@@ -187,6 +187,19 @@
         </receiver>
 
         <receiver
+            android:name=".appwidget.ElectricityCardWidgetProvider"
+            android:exported="false"
+            android:label="电费与校园卡">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/electricity_card_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".appwidget.WidgetUpdateScheduler"
             android:exported="false">
             <intent-filter>
@@ -196,6 +209,10 @@
 
         <receiver
             android:name=".appwidget.WidgetScheduleRefreshReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".appwidget.WidgetElectricityRefreshReceiver"
             android:exported="false" />
 
         <receiver

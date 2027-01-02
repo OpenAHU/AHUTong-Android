@@ -11,8 +11,10 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="4dp">
 
         <TextView
             android:id="@+id/adaptive_test_title_small"
@@ -29,6 +31,23 @@
             android:layout_height="wrap_content"
             android:text="03-09 / 周一"
             android:textSize="10sp"/>
+
+        <TextView
+            android:id="@+id/widget_next_course_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/schedule_next_pill_bg"
+            android:gravity="center"
+            android:minHeight="24dp"
+            android:paddingStart="8dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2dp"
+            android:text="1/2 ▸"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView

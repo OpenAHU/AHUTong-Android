@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import android.util.Log
 import com.ahu.ahutong.core.common.CourseReminderControl
 import com.ahu.ahutong.core.common.UserNoticeHolder
+import com.ahu.ahutong.core.storage.DesktopWidgetSettings
 import com.ahu.ahutong.core.storage.HomeHeroSlot
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.data.repository.RepositoryAccelerationSource
@@ -103,6 +104,19 @@ class PreferencesViewModel @Inject constructor(
 
     private val _showQRCode = MutableStateFlow(false)
     val showQRCode: StateFlow<Boolean> = _showQRCode.asStateFlow()
+
+    private val _scheduleWidgetSingleCourseMode = MutableStateFlow(false)
+    val scheduleWidgetSingleCourseMode: StateFlow<Boolean> =
+        _scheduleWidgetSingleCourseMode.asStateFlow()
+
+    private val _electricityWidgetShowIntervalUsage = MutableStateFlow(false)
+    val electricityWidgetShowIntervalUsage: StateFlow<Boolean> =
+        _electricityWidgetShowIntervalUsage.asStateFlow()
+
+    private val _electricityWidgetUsageWindowMinutes =
+        MutableStateFlow(DesktopWidgetSettings.DEFAULT_USAGE_WINDOW_MINUTES)
+    val electricityWidgetUsageWindowMinutes: StateFlow<Int> =
+        _electricityWidgetUsageWindowMinutes.asStateFlow()
 
     private val _heroPriority = MutableStateFlow(
         settings.homeHeroPrioritySnapshot() ?: HomeHeroSlot.DEFAULT_ORDER
@@ -219,6 +233,21 @@ class PreferencesViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            settings.scheduleWidgetSingleCourseMode.collect {
+                _scheduleWidgetSingleCourseMode.value = it
+            }
+        }
+        viewModelScope.launch {
+            settings.electricityWidgetShowIntervalUsage.collect {
+                _electricityWidgetShowIntervalUsage.value = it
+            }
+        }
+        viewModelScope.launch {
+            settings.electricityWidgetUsageWindowMinutes.collect {
+                _electricityWidgetUsageWindowMinutes.value = it
+            }
+        }
+        viewModelScope.launch {
             settings.homeHeroPriority.collect {
                 _heroPriority.value = HomeHeroSlot.normalize(it)
             }
@@ -276,6 +305,18 @@ class PreferencesViewModel @Inject constructor(
 
     fun setHapticFeedbackEnabled(value: Boolean) {
         writeSetting { settings.setHapticFeedbackEnabled(value) }
+    }
+
+    fun setScheduleWidgetSingleCourseMode(value: Boolean) {
+        writeSetting { settings.setScheduleWidgetSingleCourseMode(value) }
+    }
+
+    fun setElectricityWidgetShowIntervalUsage(value: Boolean) {
+        writeSetting { settings.setElectricityWidgetShowIntervalUsage(value) }
+    }
+
+    fun setElectricityWidgetUsageWindowMinutes(value: Int) {
+        writeSetting { settings.setElectricityWidgetUsageWindowMinutes(value) }
     }
 
     /**

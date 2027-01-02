@@ -12,8 +12,10 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import com.ahu.ahutong.appwidget.WidgetUpdateScheduler
 import com.ahu.ahutong.core.storage.PaymentKeyboardSetting
 import com.ahu.ahutong.core.storage.CourseReminderSettings
+import com.ahu.ahutong.core.storage.DesktopWidgetSettings
 import com.ahu.ahutong.core.storage.HomeHeroSlot
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.core.storage.StartupThemePreferences
@@ -32,6 +34,9 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 private const val HOME_HERO_PRIORITY_MIRROR_KEY = "home_hero_priority"
+private const val SCHEDULE_WIDGET_SINGLE_COURSE_MIRROR_KEY = "schedule_widget_single_course_mode"
+private const val ELECTRICITY_WIDGET_SHOW_INTERVAL_MIRROR_KEY = "electricity_widget_show_interval_usage"
+private const val ELECTRICITY_WIDGET_USAGE_WINDOW_MIRROR_KEY = "electricity_widget_usage_window_minutes"
 
 object PreferencesKeys {
     val SHOW_QR_CODE = booleanPreferencesKey("show_qr_code")
@@ -89,12 +94,16 @@ object PreferencesKeys {
 
     /** 校园网认证页保存的账号（非凭据，密码走 CredentialVault）；空串表示未保存。 */
     val CAMPUS_NET_ACCOUNT = stringPreferencesKey("campus_net_account")
+
+    val SCHEDULE_WIDGET_SINGLE_COURSE_MODE = booleanPreferencesKey("schedule_widget_single_course_mode")
+    val ELECTRICITY_WIDGET_SHOW_INTERVAL_USAGE = booleanPreferencesKey("electricity_widget_show_interval_usage")
+    val ELECTRICITY_WIDGET_USAGE_WINDOW_MINUTES = intPreferencesKey("electricity_widget_usage_window_minutes")
 }
 
 private val Context.dataStore by preferencesDataStore(name = "user_pref")
 
 class PreferencesManager @Inject constructor(@param:ApplicationContext private val context: Context) :
-    SettingsStore, PaymentKeyboardSetting, CourseReminderSettings {
+    SettingsStore, PaymentKeyboardSetting, CourseReminderSettings, DesktopWidgetSettings {
 
 
     private val startupThemeMirror by lazy {
@@ -607,4 +616,83 @@ class PreferencesManager @Inject constructor(@param:ApplicationContext private v
             else prefs[PreferencesKeys.CAMPUS_NET_ACCOUNT] = value
         }
     }
+
+    override val scheduleWidgetSingleCourseMode: Flow<Boolean> = preferences { prefs ->
+        prefs[PreferencesKeys.SCHEDULE_WIDGET_SINGLE_COURSE_MODE] ?: false
+    }.onEach { value ->
+        if (settingsMirror.getBoolean(SCHEDULE_WIDGET_SINGLE_COURSE_MIRROR_KEY, false) != value) {
+            settingsMirror.edit().putBoolean(SCHEDULE_WIDGET_SINGLE_COURSE_MIRROR_KEY, value).apply()
+        }
+    }
+
+    override suspend fun setScheduleWidgetSingleCourseMode(value: Boolean) {
+        editPreferences { it[PreferencesKeys.SCHEDULE_WIDGET_SINGLE_COURSE_MODE] = value }
+        withContext(Dispatchers.IO) {
+            settingsMirror.edit().putBoolean(SCHEDULE_WIDGET_SINGLE_COURSE_MIRROR_KEY, value).commit()
+        }
+        WidgetUpdateScheduler.renderCached(context)
+    }
+
+    override fun scheduleWidgetSingleCourseModeSnapshot(): Boolean = runCatching {
+        settingsMirror.getBoolean(SCHEDULE_WIDGET_SINGLE_COURSE_MIRROR_KEY, false)
+    }.getOrDefault(false)
+
+    override val electricityWidgetShowIntervalUsage: Flow<Boolean> = preferences { prefs ->
+        prefs[PreferencesKeys.ELECTRICITY_WIDGET_SHOW_INTERVAL_USAGE] ?: false
+    }.onEach { value ->
+        if (settingsMirror.getBoolean(ELECTRICITY_WIDGET_SHOW_INTERVAL_MIRROR_KEY, false) != value) {
+            settingsMirror.edit().putBoolean(ELECTRICITY_WIDGET_SHOW_INTERVAL_MIRROR_KEY, value).apply()
+        }
+    }
+
+    override suspend fun setElectricityWidgetShowIntervalUsage(value: Boolean) {
+        editPreferences { it[PreferencesKeys.ELECTRICITY_WIDGET_SHOW_INTERVAL_USAGE] = value }
+        withContext(Dispatchers.IO) {
+            settingsMirror.edit().putBoolean(ELECTRICITY_WIDGET_SHOW_INTERVAL_MIRROR_KEY, value).commit()
+        }
+        WidgetUpdateScheduler.renderCached(context)
+    }
+
+    override fun electricityWidgetShowIntervalUsageSnapshot(): Boolean = runCatching {
+        settingsMirror.getBoolean(ELECTRICITY_WIDGET_SHOW_INTERVAL_MIRROR_KEY, false)
+    }.getOrDefault(false)
+
+    override val electricityWidgetUsageWindowMinutes: Flow<Int> = preferences { prefs ->
+        (prefs[PreferencesKeys.ELECTRICITY_WIDGET_USAGE_WINDOW_MINUTES]
+            ?: DesktopWidgetSettings.DEFAULT_USAGE_WINDOW_MINUTES)
+            .coerceIn(
+                DesktopWidgetSettings.MIN_USAGE_WINDOW_MINUTES,
+                DesktopWidgetSettings.MAX_USAGE_WINDOW_MINUTES
+            )
+    }.onEach { value ->
+        if (settingsMirror.getInt(
+                ELECTRICITY_WIDGET_USAGE_WINDOW_MIRROR_KEY,
+                DesktopWidgetSettings.DEFAULT_USAGE_WINDOW_MINUTES
+            ) != value
+        ) {
+            settingsMirror.edit().putInt(ELECTRICITY_WIDGET_USAGE_WINDOW_MIRROR_KEY, value).apply()
+        }
+    }
+
+    override suspend fun setElectricityWidgetUsageWindowMinutes(value: Int) {
+        val clamped = value.coerceIn(
+            DesktopWidgetSettings.MIN_USAGE_WINDOW_MINUTES,
+            DesktopWidgetSettings.MAX_USAGE_WINDOW_MINUTES
+        )
+        editPreferences { it[PreferencesKeys.ELECTRICITY_WIDGET_USAGE_WINDOW_MINUTES] = clamped }
+        withContext(Dispatchers.IO) {
+            settingsMirror.edit().putInt(ELECTRICITY_WIDGET_USAGE_WINDOW_MIRROR_KEY, clamped).commit()
+        }
+        WidgetUpdateScheduler.renderCached(context)
+    }
+
+    override fun electricityWidgetUsageWindowMinutesSnapshot(): Int = runCatching {
+        settingsMirror.getInt(
+            ELECTRICITY_WIDGET_USAGE_WINDOW_MIRROR_KEY,
+            DesktopWidgetSettings.DEFAULT_USAGE_WINDOW_MINUTES
+        ).coerceIn(
+            DesktopWidgetSettings.MIN_USAGE_WINDOW_MINUTES,
+            DesktopWidgetSettings.MAX_USAGE_WINDOW_MINUTES
+        )
+    }.getOrDefault(DesktopWidgetSettings.DEFAULT_USAGE_WINDOW_MINUTES)
 }

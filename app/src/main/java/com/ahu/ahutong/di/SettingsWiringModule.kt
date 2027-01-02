@@ -3,6 +3,7 @@ package com.ahu.ahutong.di
 import com.ahu.ahutong.core.storage.SettingsStore
 import com.ahu.ahutong.core.storage.PaymentKeyboardSetting
 import com.ahu.ahutong.core.storage.CourseReminderSettings
+import com.ahu.ahutong.core.storage.DesktopWidgetSettings
 import com.ahu.ahutong.data.commits.AhuCommitStatsSource
 import com.ahu.ahutong.data.dao.PreferencesManager
 import com.ahu.ahutong.data.commits.CommitStatsSource
@@ -59,6 +60,13 @@ abstract class SettingsWiringModule {
     abstract fun bindCourseReminderSettings(
         implementation: PreferencesManager
     ): CourseReminderSettings
+
+    /** 桌面小组件只读显示模式与统计窗口，不持有写入口。 */
+    @Binds
+    @Singleton
+    abstract fun bindDesktopWidgetSettings(
+        implementation: PreferencesManager
+    ): DesktopWidgetSettings
 
     @Binds
     @Singleton

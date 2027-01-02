@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.core.storage.CourseReminderSettings
+import com.ahu.ahutong.core.storage.DesktopWidgetSettings
+import com.ahu.ahutong.core.storage.WidgetElectricityReadModel
 import com.ahu.ahutong.data.schedule.ScheduleReadModel
 import com.ahu.ahutong.data.schedule.ScheduleHolidaySource
 import com.ahu.ahutong.data.schedule.WidgetScheduleReadModel
@@ -31,6 +33,8 @@ interface BackgroundEntryPoint {
     fun scheduleReadModel(): ScheduleReadModel
     fun scheduleHolidaySource(): ScheduleHolidaySource
     fun widgetScheduleReadModel(): WidgetScheduleReadModel
+    fun widgetElectricityReadModel(): WidgetElectricityReadModel
+    fun desktopWidgetSettings(): DesktopWidgetSettings
     /** 提醒要读学习通的作业与日程，也要写自己的记账——因此给的是窄视图，不是整个 Store。 */
     fun chaoxingReminderStore(): ChaoxingReminderStore
 }
@@ -55,6 +59,12 @@ internal fun scheduleReadModel(): ScheduleReadModel = backgroundEntryPoint().sch
 
 internal fun widgetScheduleReadModel(): WidgetScheduleReadModel = backgroundEntryPoint().widgetScheduleReadModel()
 
+internal fun widgetElectricityReadModel(): WidgetElectricityReadModel =
+    backgroundEntryPoint().widgetElectricityReadModel()
+
+internal fun desktopWidgetSettings(): DesktopWidgetSettings =
+    backgroundEntryPoint().desktopWidgetSettings()
+
 internal fun chaoxingReminderStore(): ChaoxingReminderStore =
     backgroundEntryPoint().chaoxingReminderStore()
 
@@ -67,3 +77,12 @@ internal fun launchIntent(context: Context): Intent =
         ?: Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setPackage(context.packageName)
+
+/**
+ * 通过宿主已公开的快捷方式路由参数打开对应页面，避免后台模块依赖具体 Activity 类。
+ */
+internal fun launchShortcutIntent(context: Context, route: String): Intent =
+    launchIntent(context).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        putExtra("com.ahu.ahutong.extra.SHORTCUT_ROUTE", route)
+    }

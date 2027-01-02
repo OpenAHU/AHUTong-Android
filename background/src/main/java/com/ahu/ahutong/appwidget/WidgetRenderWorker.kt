@@ -45,6 +45,13 @@ class WidgetRenderWorker(context: Context, parameters: WorkerParameters) : Corou
                         )
                         ScheduleAdaptiveWidgetProvider().renderCachedWidgets(applicationContext, manager, ids)
                     },
+                    electricity = {
+                        val manager = AppWidgetManager.getInstance(applicationContext)
+                        val ids = manager.getAppWidgetIds(
+                            ComponentName(applicationContext, ElectricityCardWidgetProvider::class.java)
+                        )
+                        ElectricityCardWidgetProvider().renderCachedWidgets(applicationContext, manager, ids)
+                    },
                     onFailure = { style, error -> Log.w(TAG, "Unable to render $style widgets", error) }
                 )
             }

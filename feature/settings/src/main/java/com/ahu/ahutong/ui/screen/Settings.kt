@@ -144,7 +144,7 @@ fun Settings(
         add(
             SettingsSearchEntry(
                 title = "主页设置",
-                keywords = listOf("主页", "校园卡", "付款码", "二维码", "上屏", "优先级", "排序", "主标题", "hero", "卡片"),
+                keywords = listOf("主页", "校园卡", "付款码", "二维码", "上屏", "优先级", "排序", "主标题", "hero", "卡片", "桌面小组件", "电费小组件", "耗电量", "单节切换", "堆叠"),
                 open = onOpenCampusCard
             )
         )

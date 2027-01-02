@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ahu.ahutong.appwidget.WidgetUpdateScheduler
+import com.ahu.ahutong.core.common.AppEnvironmentHolder
 import com.ahu.ahutong.data.AHURepository
 import com.ahu.ahutong.data.dao.AHUCache
 import com.ahu.ahutong.ext.launchSafe
@@ -150,7 +152,10 @@ class DiscoveryViewModel @Inject constructor(
 
     private fun applyCardBalance(newBalance: Double, transitionBalanceValue: Double?, mock: Boolean) {
         balance = newBalance
-        if (!mock) AHUCache.saveCardBalance(newBalance)
+        if (!mock) {
+            AHUCache.saveCardBalance(newBalance)
+            WidgetUpdateScheduler.renderCached(AppEnvironmentHolder.context())
+        }
         transitionBalance = transitionBalanceValue ?: transitionBalance
         behaviorRuntime.onBusinessContextChanged(
             newBalanceBucket = when {

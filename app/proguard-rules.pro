@@ -77,6 +77,8 @@
 # The automatic electricity query/prompt dates must survive R8 and app upgrades as stable JSON.
 -keep class com.ahu.ahutong.electricity.ElectricityAlertMarker { *; }
 -keep class com.ahu.ahutong.electricity.ElectricityRoomForecast { *; }
+# Desktop electricity widget per-account JSON cache (ElectricityBalanceSample is covered by data.model.**).
+-keep class com.ahu.ahutong.appwidget.StoredElectricityWidgetState { *; }
 -keep class com.ahu.ahutong.ui.screen.main.ElectricityDepositKt { *; }
 -keep class com.ahu.ahutong.ui.screen.main.home.ElectricityPaymentKt { *; }
 -keep class com.ahu.ahutong.data.dao.AHUCache { *; }

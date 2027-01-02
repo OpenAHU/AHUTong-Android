@@ -35,7 +35,8 @@ data class ElectricityUsageSnapshot(
     val remainingKwh: Double,
     val dailyUsage: List<ElectricityDailyUsage>,
     val periodStart: LocalDate,
-    val periodEnd: LocalDate
+    val periodEnd: LocalDate,
+    val unitPrice: Double? = null
 )
 
 data class ElectricityUsageForecast(

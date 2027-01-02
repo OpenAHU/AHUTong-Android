@@ -47,8 +47,9 @@ class RepositoryElectricityUsageSource @Inject constructor() : ElectricityUsageS
             is AhuResult.Failure -> return@withRoomParams result
             is AhuResult.Success -> result.value
         }
+        val unitPrice = ElectricityUsageProtocol.unitPrice(balanceBody)
         val periodStart = asOf.minusDays(30)
-        loadElectricityUsageSnapshot(asOf, balance) {
+        loadElectricityUsageSnapshot(asOf, balance, unitPrice) {
             collectElectricityUsagePages { page ->
                 fetchHistoryPage(controller, params, periodStart, asOf, page)
             }
@@ -169,6 +170,7 @@ class RepositoryElectricityUsageSource @Inject constructor() : ElectricityUsageS
 internal suspend fun loadElectricityUsageSnapshot(
     asOf: LocalDate,
     balance: Double,
+    unitPrice: Double? = null,
     history: suspend () -> AhuResult<List<ElectricityDailyUsage>>
 ): AhuResult<ElectricityUsageSnapshot> {
     val periodStart = asOf.minusDays(30)
@@ -180,7 +182,8 @@ internal suspend fun loadElectricityUsageSnapshot(
     return AhuResult.Success(ElectricityUsageSnapshot(
         asOf, balance,
         records.filter { !it.date.isBefore(periodStart) && !it.date.isAfter(periodEnd) },
-        periodStart, periodEnd
+        periodStart, periodEnd,
+        unitPrice = unitPrice
     ))
 }
 

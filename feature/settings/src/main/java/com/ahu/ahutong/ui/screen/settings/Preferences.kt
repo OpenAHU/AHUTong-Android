@@ -88,6 +88,9 @@ fun Preferences(
     }
 
     val showQRCode by viewModel.showQRCode.collectAsState()
+    val scheduleWidgetSingleCourseMode by viewModel.scheduleWidgetSingleCourseMode.collectAsState()
+    val electricityWidgetShowIntervalUsage by viewModel.electricityWidgetShowIntervalUsage.collectAsState()
+    val electricityWidgetUsageWindowMinutes by viewModel.electricityWidgetUsageWindowMinutes.collectAsState()
     val heroPriority by viewModel.heroPriority.collectAsState()
     val personalizationEnabled by viewModel.personalizationEnabled.collectAsState()
     val canteenUploadConsent by viewModel.canteenUploadConsent.collectAsState()
@@ -203,6 +206,43 @@ fun Preferences(
                     showDivider = false,
                     onHorizontalDragActiveChange = onToggleHorizontalDragActiveChange
                 )
+            }
+
+            if (section == PreferencesSection.HOME) SettingsSection(
+                title = "桌面小组件",
+                modifier = Modifier.padding(horizontal = 16.dp),
+                backdrop = backdrop
+            ) {
+                SettingsToggleRow(
+                    title = "课表组件单节切换",
+                    subtitle = "堆叠小组件防误滑，每次显示一节并按按钮循环切换",
+                    selected = scheduleWidgetSingleCourseMode,
+                    onSelectedChange = viewModel::setScheduleWidgetSingleCourseMode,
+                    backdrop = backdrop,
+                    onHorizontalDragActiveChange = onToggleHorizontalDragActiveChange
+                )
+                SettingsToggleRow(
+                    title = "电费组件显示周期耗电",
+                    subtitle = "在电费与校园卡小组件底栏展示近期耗电量",
+                    selected = electricityWidgetShowIntervalUsage,
+                    onSelectedChange = viewModel::setElectricityWidgetShowIntervalUsage,
+                    backdrop = backdrop,
+                    showDivider = electricityWidgetShowIntervalUsage,
+                    onHorizontalDragActiveChange = onToggleHorizontalDragActiveChange
+                )
+                if (electricityWidgetShowIntervalUsage) {
+                    SettingsSelectRow(
+                        title = "耗电统计周期",
+                        selected = electricityWidgetUsageWindowMinutes,
+                        choices = listOf(
+                            SettingsChoice(30, "30 分钟"),
+                            SettingsChoice(60, "1 小时"),
+                            SettingsChoice(120, "2 小时")
+                        ),
+                        onSelected = viewModel::setElectricityWidgetUsageWindowMinutes,
+                        showDivider = false
+                    )
+                }
             }
 
             if (section == PreferencesSection.HOME) SettingsSection(

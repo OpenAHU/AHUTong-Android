@@ -120,10 +120,9 @@ class ScheduleAppWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        val adaptiveIds = AppWidgetManager.getInstance(context).getAppWidgetIds(
-            ComponentName(context, ScheduleAdaptiveWidgetProvider::class.java)
-        )
-        if (adaptiveIds.isEmpty()) WidgetUpdateScheduler.cancel(context)
+        if (!WidgetUpdateScheduler.hasAnyActiveWidget(context)) {
+            WidgetUpdateScheduler.cancel(context)
+        }
     }
 }
 

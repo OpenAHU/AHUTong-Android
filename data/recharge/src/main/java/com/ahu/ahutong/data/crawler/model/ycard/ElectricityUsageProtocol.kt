@@ -22,6 +22,17 @@ object ElectricityUsageProtocol {
         raw.toDouble().also { require(it.isFinite()) }
     }
 
+    /** 可选解析电费单价（元/度）；字段缺失或格式不同时返回 null，不影响主流程。 */
+    fun unitPrice(body: String): Double? = runCatching {
+        val response = JsonParser.parseString(body).asJsonObject
+        val info = response.getAsJsonObject("map")
+            ?.getAsJsonObject("showData")
+            ?.get("信息")
+            ?.asString
+            ?: return@runCatching null
+        UNIT_PRICE.find(info)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    }.getOrNull()
+
     fun history(body: String): AhuResult<ElectricityUsageHistoryPage> = parse(body) { response ->
         // A recordType-only response is the metadata request, not an empty usage history.
         val data = response.getAsJsonArray("data") ?: error("缺少用电记录")
@@ -55,6 +66,7 @@ object ElectricityUsageProtocol {
     }
 
     private val BALANCE = Regex("房间当前剩余电量\\s*[:：]?\\s*([+-]?\\d+(?:\\.\\d+)?)\\s*(?:度|[，,]|$)")
+    private val UNIT_PRICE = Regex("单价\\s*[:：]?\\s*(\\d+(?:\\.\\d+)?)\\s*元")
     // 电控 C 会出现 ".5度" 这类省略前导零的写法。
     private val ENERGY = Regex("((?:\\d+(?:\\.\\d+)?|\\.\\d+))\\s*度")
 }

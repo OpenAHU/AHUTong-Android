@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="elec_widget_bg">#EB181F2A</color>
+    <color name="elec_widget_stroke">#26FFFFFF</color>
+    <color name="elec_widget_panel_bg">#222C3C</color>
+    <color name="elec_widget_panel_card_bg">#1C2D45</color>
+    <color name="elec_widget_text_primary">#F8FAFC</color>
+    <color name="elec_widget_text_secondary">#94A3B8</color>
+    <color name="elec_widget_refresh_bg">#2460A5FA</color>
+    <color name="elec_widget_qr_bg">#292DD4BF</color>
+    <color name="elec_widget_scan_bg">#2460A5FA</color>
+    <color name="elec_widget_usage_bg">#29FBBF24</color>
+    <color name="elec_widget_usage_text">#FCD34D</color>
+
+    <color name="elec_widget_kwh_normal">#2DD4BF</color>
+    <color name="elec_widget_kwh_warning">#FBBF24</color>
+    <color name="elec_widget_kwh_critical">#F87171</color>
+    <color name="elec_widget_card_accent">#60A5FA</color>
+</resources>

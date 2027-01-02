@@ -165,4 +165,22 @@ interface SettingsStore {
         get() = kotlinx.coroutines.flow.flowOf("")
 
     suspend fun setCampusNetAccount(value: String) {}
+
+    /** 课表桌面小组件单节循环切换模式（适配堆叠卡片防误滑）。 */
+    val scheduleWidgetSingleCourseMode: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+
+    suspend fun setScheduleWidgetSingleCourseMode(value: Boolean) {}
+
+    /** 电费与校园卡桌面小组件底栏是否展示周期耗电量。 */
+    val electricityWidgetShowIntervalUsage: Flow<Boolean>
+        get() = kotlinx.coroutines.flow.flowOf(false)
+
+    suspend fun setElectricityWidgetShowIntervalUsage(value: Boolean) {}
+
+    /** 电费桌面小组件周期耗电统计窗口（分钟）。 */
+    val electricityWidgetUsageWindowMinutes: Flow<Int>
+        get() = kotlinx.coroutines.flow.flowOf(DesktopWidgetSettings.DEFAULT_USAGE_WINDOW_MINUTES)
+
+    suspend fun setElectricityWidgetUsageWindowMinutes(value: Int) {}
 }
